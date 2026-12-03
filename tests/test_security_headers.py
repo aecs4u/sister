@@ -293,6 +293,11 @@ def test_google_3d_sources_are_added_only_on_the_3d_page():
     assert "googleapis" not in client.get("/other").headers["content-security-policy"]
 
 
+def test_extra_frame_sources_keep_the_frames_the_package_allows():
+    out = apply_nonce_policy("frame-src 'self' https://*.clerk.com", "n", {"frame-src": "https://example.test"})
+    assert "frame-src 'self' https://*.clerk.com https://*.google.com https://example.test" in out
+
+
 def test_clerk_sources_are_added_only_on_the_clerk_auth_pages():
     from fastapi import FastAPI
     from starlette.responses import PlainTextResponse
@@ -342,8 +347,14 @@ def test_production_clerk_domain_is_allowed_on_the_clerk_auth_pages(monkeypatch)
     app.add_middleware(CspNonceMiddleware)
     client = TestClient(app)
     login = client.get("/auth/login").headers["content-security-policy"]
-    assert "https://clerk.example.com" in next(d for d in login.split("; ") if d.startswith("connect-src"))
-    assert "clerk.example.com" not in client.get("/other").headers["content-security-policy"]
+    directives = {d.split()[0]: d.split()[1:] for d in login.split("; ")}
+    for name in ("script-src", "connect-src"):
+        assert "https://clerk.example.com" in directives[name]
+    # Clerk's bot protection
+    assert {"https://challenges.cloudflare.com", "https://*.protect.clerk.com"} <= set(directives["script-src"])
+    assert "https://challenges.cloudflare.com" in directives["frame-src"]
+    other = client.get("/other").headers["content-security-policy"]
+    assert "clerk.example.com" not in other and "cloudflare" not in other and "protect.clerk" not in other
 
 
 def test_clerk_frontend_origin_rejects_anything_but_a_host_name():

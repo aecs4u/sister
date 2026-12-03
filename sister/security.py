@@ -53,9 +53,11 @@ _CADASTRAL_MAP_SOURCES = {
 # to the Clerk frontend API; only these two pages get those sources (no other page, no other script host).
 _CLERK_AUTH_PATHS = ("/auth/login", "/auth/clerk/callback")
 _CLERK_SOURCES = {
-    "script-src": "https://cdn.jsdelivr.net",
+    # challenges.cloudflare.com and *.protect.clerk.com serve Clerk's bot protection (scripts and a challenge frame).
+    "script-src": "https://cdn.jsdelivr.net https://challenges.cloudflare.com https://*.protect.clerk.com",
     "connect-src": "https://*.clerk.accounts.dev https://clerk-telemetry.com",
     "img-src": "https://img.clerk.com",
+    "frame-src": "https://challenges.cloudflare.com",
 }
 
 _HOSTNAME_RE = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$", re.IGNORECASE)
@@ -84,7 +86,8 @@ def _clerk_sources() -> dict[str, str]:
     origin = clerk_frontend_origin(key)
     if origin is None:
         return _CLERK_SOURCES
-    return {**_CLERK_SOURCES, "connect-src": f"{_CLERK_SOURCES['connect-src']} {origin}"}
+    widened = {name: f"{_CLERK_SOURCES[name]} {origin}" for name in ("script-src", "connect-src")}
+    return {**_CLERK_SOURCES, **widened}
 
 
 def _uses_cadastral_map(path: str, query_string: str) -> bool:
@@ -115,7 +118,9 @@ def apply_nonce_policy(csp: str, nonce: str, extra_sources: dict[str, str] | Non
     *extra_sources* (directive -> sources) widens the named directives for one page, e.g. the Google 3D map.
     """
     replacements = {"script-src": f"'self' 'nonce-{nonce}' blob:", **_STRICT_DIRECTIVES}
-    for name, sources in (extra_sources or {}).items():
+    extra = dict(extra_sources or {})
+    extra_frames = extra.pop("frame-src", "").split()  # appended below to the frames the package already allows
+    for name, sources in extra.items():
         replacements[name] = f"{replacements[name]} {sources}" if name in replacements else sources
     directives = []
     seen = set()
@@ -136,6 +141,7 @@ def apply_nonce_policy(csp: str, nonce: str, extra_sources: dict[str, str] | Non
                 sources.append("'self'")
             if "https://*.google.com" not in sources:
                 sources.append("https://*.google.com")
+            sources.extend(source for source in extra_frames if source not in sources)
             directives.append(f"{tokens[0]} {' '.join(sources)}")
             frame_src_seen = True
         else:
@@ -144,7 +150,7 @@ def apply_nonce_policy(csp: str, nonce: str, extra_sources: dict[str, str] | Non
         if name not in seen:
             directives.append(f"{name} {value}")
     if not frame_src_seen:
-        directives.append("frame-src 'self' https://*.google.com")
+        directives.append(" ".join(["frame-src", "'self'", "https://*.google.com", *extra_frames]))
     return "; ".join(directives)
 
 
