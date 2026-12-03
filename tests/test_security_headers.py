@@ -352,6 +352,7 @@ def test_production_clerk_domain_is_allowed_on_the_clerk_auth_pages(monkeypatch)
         assert "https://clerk.example.com" in directives[name]
     # Clerk's bot protection
     assert {"https://challenges.cloudflare.com", "https://*.protect.clerk.com"} <= set(directives["script-src"])
+    assert "https://*.protect.clerk.com" in directives["connect-src"]
     assert "https://challenges.cloudflare.com" in directives["frame-src"]
     other = client.get("/other").headers["content-security-policy"]
     assert "clerk.example.com" not in other and "cloudflare" not in other and "protect.clerk" not in other
