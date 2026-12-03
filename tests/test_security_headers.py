@@ -195,9 +195,7 @@ def test_server_errors_are_generic_and_include_a_request_id():
 
     class _Theme:
         def render(self, template_name, _request, **context):
-            return HTMLResponse(
-                f"{template_name}:{context['status_code']}:{context.get('request_id') or ''}"
-            )
+            return HTMLResponse(f"{template_name}:{context['status_code']}:{context.get('request_id') or ''}")
 
     app = FastAPI()
     app.state.theme_setup = _Theme()
@@ -320,3 +318,40 @@ def test_clerk_sources_are_added_only_on_the_clerk_auth_pages():
         assert "https://*.clerk.accounts.dev" in next(d for d in csp.split("; ") if d.startswith("connect-src"))
     for path in ("/auth/forgot-password", "/other"):
         assert "jsdelivr" not in client.get(path).headers["content-security-policy"]
+
+
+def _publishable_key(host: str, kind: str = "live") -> str:
+    import base64
+
+    return f"pk_{kind}_" + base64.b64encode(f"{host}$".encode()).decode().rstrip("=")
+
+
+def test_production_clerk_domain_is_allowed_on_the_clerk_auth_pages(monkeypatch):
+    from fastapi import FastAPI
+    from starlette.responses import PlainTextResponse
+    from starlette.testclient import TestClient
+
+    monkeypatch.setenv("CLERK_PUBLISHABLE_KEY", _publishable_key("clerk.example.com"))
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @app.get("/auth/login")
+    @app.get("/other")
+    async def view():
+        return PlainTextResponse("ok", headers={"Content-Security-Policy": PACKAGE_CSP})
+
+    app.add_middleware(CspNonceMiddleware)
+    client = TestClient(app)
+    login = client.get("/auth/login").headers["content-security-policy"]
+    assert "https://clerk.example.com" in next(d for d in login.split("; ") if d.startswith("connect-src"))
+    assert "clerk.example.com" not in client.get("/other").headers["content-security-policy"]
+
+
+def test_clerk_frontend_origin_rejects_anything_but_a_host_name():
+    from sister.security import clerk_frontend_origin
+
+    assert clerk_frontend_origin(_publishable_key("clerk.example.com")) == "https://clerk.example.com"
+    assert clerk_frontend_origin(_publishable_key("a-b-1.clerk.accounts.dev", "test")) == (
+        "https://a-b-1.clerk.accounts.dev"
+    )
+    for bad in ("", "sk_live_abc", "pk_live_!!!", _publishable_key("evil.com; script-src *"), _publishable_key("x")):
+        assert clerk_frontend_origin(bad) is None
