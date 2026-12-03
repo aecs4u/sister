@@ -9,6 +9,9 @@ nonce. Interactive API docs (Swagger UI / ReDoc, third-party bundles loaded from
 
 from __future__ import annotations
 
+import base64
+import os
+import re
 import secrets
 from urllib.parse import parse_qs
 
@@ -55,6 +58,34 @@ _CLERK_SOURCES = {
     "img-src": "https://img.clerk.com",
 }
 
+_HOSTNAME_RE = re.compile(r"^[a-z0-9-]+(\.[a-z0-9-]+)+$", re.IGNORECASE)
+
+
+def clerk_frontend_origin(publishable_key: str) -> str | None:
+    """Return the Frontend API origin encoded in a Clerk publishable key (``pk_live_<base64 of "host$">``).
+
+    Production instances use their own domain, which the ``*.clerk.accounts.dev`` wildcard does not cover. Anything that
+    does not decode to a plain host name is rejected, so a malformed key cannot inject text into the policy.
+    """
+    parts = publishable_key.strip().split("_", 2)
+    if len(parts) != 3 or parts[0] != "pk" or parts[1] not in ("test", "live"):
+        return None
+    try:
+        decoded = base64.b64decode(parts[2] + "=" * (-len(parts[2]) % 4), validate=True).decode("ascii")
+    except ValueError:  # binascii.Error and UnicodeDecodeError are both subclasses
+        return None
+    host = decoded.removesuffix("$")
+    return f"https://{host}" if _HOSTNAME_RE.fullmatch(host) else None
+
+
+def _clerk_sources() -> dict[str, str]:
+    """The Clerk page sources, widened to the Frontend API of the configured instance."""
+    key = os.getenv("CLERK_PUBLISHABLE_KEY") or os.getenv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY") or ""
+    origin = clerk_frontend_origin(key)
+    if origin is None:
+        return _CLERK_SOURCES
+    return {**_CLERK_SOURCES, "connect-src": f"{_CLERK_SOURCES['connect-src']} {origin}"}
+
 
 def _uses_cadastral_map(path: str, query_string: str) -> bool:
     """Return whether a rendered UI route can request cadastral base-map tiles."""
@@ -64,8 +95,7 @@ def _uses_cadastral_map(path: str, query_string: str) -> bool:
     if len(parts) == 2 and parts[0] in {"persons", "companies", "results"}:
         return True
     return parts[0] == "documents" and (
-        (len(parts) == 2 and parts[1].isdigit())
-        or (len(parts) == 3 and parts[1].isdigit() and parts[2] == "plan")
+        (len(parts) == 2 and parts[1].isdigit()) or (len(parts) == 3 and parts[1].isdigit() and parts[2] == "plan")
     )
 
 
@@ -134,7 +164,7 @@ class CspNonceMiddleware:
         if scope["path"] in _GOOGLE_3D_PATHS:
             extra = _GOOGLE_3D_SOURCES
         elif document_path in _CLERK_AUTH_PATHS:
-            extra = _CLERK_SOURCES
+            extra = _clerk_sources()
         elif _uses_cadastral_map(scope["path"], query):
             extra = _CADASTRAL_MAP_SOURCES
         else:
