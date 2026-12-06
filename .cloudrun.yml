@@ -1,0 +1,56 @@
+# SISTER deployment manifest for the shared Cloud Run workflow.
+service: sister-service
+runtime_service_account: sister-runtime@apps-aecs4u.iam.gserviceaccount.com
+public: true
+
+resources:
+  memory: 512Mi
+  cpu: "1"
+  min_instances: 0
+  max_instances: 3
+  concurrency: 80
+  timeout: 300
+  execution_environment: gen2
+  port: 8080
+
+docker:
+  target: runtime
+  token_build_args: true
+
+env:
+  ENVIRONMENT: production
+  SISTER_OUTPUTS_DIR: /app/outputs
+  BROWSER_HEADLESS: "true"
+  REQUIRE_AUTHENTICATION: "true"
+  USE_CLERK_AUTH: "true"
+  CLERK_AFTER_SIGN_IN_URL: /web/
+  CLERK_AFTER_SIGN_UP_URL: /web/
+
+secrets:
+  DATABASE_DSN: SISTER_DATABASE_URL
+  SISTER_DATABASE_DSN_NEON: SISTER_DATABASE_URL
+  SECRET_KEY: SISTER_SECRET_KEY
+  API_KEY: SISTER_API_KEY
+  SHUTDOWN_API_KEY: SISTER_SHUTDOWN_API_KEY
+  ADE_USERNAME: SISTER_ADE_USERNAME
+  ADE_PASSWORD: SISTER_ADE_PASSWORD
+  ADE_AUTH_METHOD: SISTER_ADE_AUTH_METHOD
+  ADE_SPID_PROVIDER: SISTER_ADE_SPID_PROVIDER
+  GOOGLE_CLIENT_ID: SISTER_GOOGLE_CLIENT_ID
+  GOOGLE_CLIENT_SECRET: SISTER_GOOGLE_CLIENT_SECRET
+  CLERK_PUBLISHABLE_KEY: SISTER_CLERK_PUBLISHABLE_KEY
+  CLERK_SECRET_KEY: SISTER_CLERK_SECRET_KEY
+  LOGFIRE_TOKEN: SISTER_LOGFIRE_TOKEN
+
+migrate:
+  job: sister-migrate
+  command: alembic
+  args: [upgrade, head]
+  env:
+    ENVIRONMENT: production
+  secrets:
+    DATABASE_DSN: SISTER_DATABASE_URL
+    SISTER_DATABASE_DSN_NEON: SISTER_DATABASE_URL
+  timeout: 600
+
+health: /health
