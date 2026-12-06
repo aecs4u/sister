@@ -2,9 +2,8 @@
 
 Sources (both local PostgreSQL databases, read with short-lived asyncpg connections):
 
-* ``omi`` (``omi`` schema, the normalised tables): ``zone_version`` / ``quotation_fact`` for the quotes of every
-  published semester, ``zone_quote_benchmark_summary`` / ``zone_quote_benchmark_sample`` for persisted, indexed
-  comparison distributions, and ``municipality_version`` / ``sales_record`` / ``sales_measure`` for NTN.
+* ``omi`` (``omi_v2_ref`` export schema): ``v_zone_period`` / ``v_quotation`` for quotes, ``v_zone_benchmark`` /
+  ``v_zone_benchmark_sample`` for exact indexed comparison distributions, and ``v_sales`` for NTN.
 * ``aecs4u-stats`` (``STATS_POSTGRES_DSN``): ISTAT resident population (``istat``), MEF IRPEF income (``mef_irpef``),
   ISTAT house price index (``serving.istat_house_price_index``) and the Eurostat NUTS3 series (``eurostat``).
 
@@ -43,21 +42,20 @@ _retry_at: dict[str, float] = {}
 
 _OMI_SQL = """
 WITH zz AS MATERIALIZED (
-    SELECT z.zone_version_id AS zona_id, zm.zone_municipality_id AS municipality_id,
-           pr.province_id, r.region_id, p.year AS anno, p.semester AS semestre, z.zone_name AS zona,
-           z.market_band AS fascia, z.zone_description AS zona_descrizione, z.zone_link AS link_zona,
-           zm.municipality_name AS comune, pr.province_name AS provincia, r.region_name AS regione,
-           administrative.code_value AS cod_comune_amm, cadastral.code_value AS cod_comune_catastale,
-           istat.code_value::float8 AS cod_comune_istat, p.year * 10 + p.semester AS period
-    FROM omi.zone_municipality zm
-    JOIN omi.zone_version z ON z.zone_municipality_id = zm.zone_municipality_id
-    JOIN omi.period p ON p.period_id = z.period_id
-    LEFT JOIN omi.province pr ON pr.province_id = zm.province_id
-    LEFT JOIN omi.region r ON r.region_id = zm.region_id
-    LEFT JOIN omi.municipality_code istat ON istat.municipality_code_id = zm.istat_code_id
-    LEFT JOIN omi.municipality_code cadastral ON cadastral.municipality_code_id = zm.cadastral_code_id
-    LEFT JOIN omi.municipality_code administrative ON administrative.municipality_code_id = zm.administrative_code_id
-    WHERE administrative.code_value = $1 OR cadastral.code_value = $1 OR istat.code_value = ($3::float8)::bigint::text
+    SELECT zone.zone_key, zone.municipality_key, zone.province_key, zone.region_key,
+           zone.year AS anno, zone.semester AS semestre, zone.zone_name AS zona,
+           zone.market_band AS fascia, zone.zone_description AS zona_descrizione,
+           zone.zone_link AS link_zona, zone.municipality_name AS comune,
+           zone.province_name AS provincia, zone.region_name AS regione,
+           zone.administrative_code AS cod_comune_amm,
+           zone.cadastral_code AS cod_comune_catastale,
+           zone.istat_code AS cod_comune_istat,
+           zone.year * 10 + zone.semester AS period
+    FROM omi_v2_ref.v_zone_period AS zone
+    WHERE zone.administrative_code = $1
+       OR zone.cadastral_code = $1
+       OR ($3::float8 IS NOT NULL
+           AND zone.istat_code = ($3::float8)::bigint::text)
 ),
 bounds AS (
     SELECT (SELECT max(period) FROM zz) AS newest,
@@ -68,28 +66,33 @@ sel AS MATERIALIZED (
     WHERE UPPER(zz.zona) = $2 OR zz.period = bounds.newest OR zz.period = bounds.zone_newest
 )
 SELECT zz.anno, zz.semestre, zz.zona, zz.fascia, zz.zona_descrizione, zz.link_zona, zz.comune, zz.provincia,
-       zz.municipality_id, zz.province_id, zz.region_id,
-       zz.regione, zz.cod_comune_amm, zz.cod_comune_istat, pt.source_code AS cod_tipologia, pt.type_name AS tipologia,
-       cs.status_code AS stato_conservazione, ps.state_code AS stato_prevalente,
-       f.purchase_min::float8 AS prezzo_min, f.purchase_max::float8 AS prezzo_max,
-       sp.class_code AS superficie_nl_compravendita, f.rental_min::float8 AS locazione_min,
-       f.rental_max::float8 AS locazione_max, sr.class_code AS superficie_nl_locazione
+       zz.municipality_key, zz.province_key, zz.region_key,
+       zz.regione, zz.cod_comune_amm, zz.cod_comune_istat,
+       quotation.property_type_code AS cod_tipologia,
+       quotation.property_type AS tipologia,
+       quotation.conservation_status_code AS stato_conservazione,
+       quotation.prevalent_state_code AS stato_prevalente,
+       quotation.purchase_min::float8 AS prezzo_min,
+       quotation.purchase_max::float8 AS prezzo_max,
+       quotation.purchase_surface_class AS superficie_nl_compravendita,
+       quotation.rental_min::float8 AS locazione_min,
+       quotation.rental_max::float8 AS locazione_max,
+       quotation.rental_surface_class AS superficie_nl_locazione
 FROM sel AS zz
-JOIN omi.quotation_fact f ON f.zone_version_id = zz.zona_id
-LEFT JOIN omi.property_type pt ON pt.property_type_id = f.property_type_id
-LEFT JOIN omi.conservation_status cs ON cs.conservation_status_id = f.conservation_status_id
-LEFT JOIN omi.prevalent_state ps ON ps.prevalent_state_id = f.prevalent_state_id
-LEFT JOIN omi.surface_class sp ON sp.surface_class_id = f.purchase_surface_id
-LEFT JOIN omi.surface_class sr ON sr.surface_class_id = f.rental_surface_id
+JOIN omi_v2_ref.v_quotation AS quotation
+  ON quotation.zone_key = zz.zone_key
+ AND quotation.year = zz.anno
+ AND quotation.semester = zz.semestre
+ AND quotation.zone_name = zz.zona
 """
 
 _OMI_BENCHMARK_SQL = """
 WITH target AS (
-    SELECT $1::bigint AS municipality_id, $2::bigint AS province_id, $3::bigint AS region_id
+    SELECT $1::text AS municipality_key, $2::text AS province_key, $3::text AS region_key
 ),
 matched AS (
-    SELECT b.*, t.municipality_id, t.province_id, t.region_id
-    FROM omi.zone_quote_benchmark_summary b
+    SELECT b.*
+    FROM omi_v2_ref.v_zone_benchmark AS b
     CROSS JOIN target t
     WHERE b.period_year = $4 AND b.period_semester = $5
       AND b.property_type_code = $6::integer
@@ -97,10 +100,10 @@ matched AS (
       AND b.market_band = upper(trim($8))
       AND ((b.measure = 'sale' AND b.surface_class_code = $9)
         OR (b.measure = 'rent' AND b.surface_class_code = $10))
-      AND ((b.scope_code = 'comune' AND b.scope_id = t.municipality_id)
-        OR (b.scope_code = 'provincia' AND b.scope_id = t.province_id)
-        OR (b.scope_code = 'regione' AND b.scope_id = t.region_id)
-        OR (b.scope_code = 'italia' AND b.scope_id = 0))
+      AND ((b.scope_code = 'comune' AND b.scope_key = 'comune:' || t.municipality_key)
+        OR (b.scope_code = 'provincia' AND b.scope_key = t.province_key)
+        OR (b.scope_code = 'regione' AND b.scope_key = t.region_key)
+        OR (b.scope_code = 'italia' AND b.scope_key = 'IT'))
 )
 SELECT b.measure, b.scope_code AS scope, b.sample_unit, b.sample_count,
        b.mean_value, b.median_value AS median, b.q1_value AS q1, b.q3_value AS q3,
@@ -111,7 +114,7 @@ LEFT JOIN LATERAL (
                CASE WHEN b.measure = 'sale' THEN $11::float8 ELSE $12::float8 END)::integer AS below_count,
            count(*) FILTER (WHERE s.sample_value =
                CASE WHEN b.measure = 'sale' THEN $11::float8 ELSE $12::float8 END)::integer AS equal_count
-    FROM omi.zone_quote_benchmark_sample s
+    FROM omi_v2_ref.v_zone_benchmark_sample AS s
     WHERE s.period_year = b.period_year
       AND s.period_semester = b.period_semester
       AND s.property_type_code = b.property_type_code
@@ -120,7 +123,7 @@ LEFT JOIN LATERAL (
       AND s.measure = b.measure
       AND s.surface_class_code = b.surface_class_code
       AND s.scope_code = b.scope_code
-      AND s.scope_id = b.scope_id
+      AND s.scope_key = b.scope_key
 ) r ON true
 ORDER BY CASE b.measure WHEN 'sale' THEN 1 ELSE 2 END,
          CASE b.scope_code WHEN 'comune' THEN 1 WHEN 'provincia' THEN 2 WHEN 'regione' THEN 3 ELSE 4 END
@@ -130,36 +133,24 @@ ORDER BY CASE b.measure WHEN 'sale' THEN 1 ELSE 2 END,
 # volumes (``OMI_COMUNE``, the Belfiore code), as before: the sales rows of 79 historic comuni do not yet share the zone's
 # ISTAT key, so a lookup by ``istat_code`` would lose their history.
 _NTN_SQL = """
-WITH mv AS MATERIALIZED (
-    SELECT m.municipality_version_id, p.year AS anno
-    FROM omi.municipality_code c
-    JOIN omi.municipality_code_system cs ON cs.code_system_id = c.code_system_id AND cs.system_code = 'OMI_COMUNE'
-    JOIN omi.municipality_version_code vc ON vc.municipality_code_id = c.municipality_code_id
-    JOIN omi.municipality_version m ON m.municipality_version_id = vc.municipality_version_id
-    JOIN omi.period p ON p.period_id = m.period_id
-    WHERE c.code_value = $1
-)
-SELECT mv.anno,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'residential' AND si.indicator_code = 'ntn_totale')::float8 AS ntn_totale,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'residential' AND si.indicator_code = 'ntn_fino_50mq')::float8 AS ntn_fino_50mq,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'residential' AND si.indicator_code = 'ntn_50_85mq')::float8 AS ntn_50_85mq,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'residential' AND si.indicator_code = 'ntn_85_115mq')::float8 AS ntn_85_115mq,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'residential' AND si.indicator_code = 'ntn_115_145mq')::float8 AS ntn_115_145mq,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'residential' AND si.indicator_code = 'ntn_oltre_145mq')::float8 AS ntn_oltre_145mq,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'commercial' AND si.indicator_code = 'ntn_uffici')::float8 AS ntn_uffici,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'commercial' AND si.indicator_code = 'ntn_negozi_lab')::float8 AS ntn_negozi_lab,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'commercial' AND si.indicator_code = 'ntn_depositi_comm_autorimesse')::float8 AS ntn_depositi_comm_autorimesse,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'commercial' AND si.indicator_code = 'ntn_depositi_comm')::float8 AS ntn_depositi_comm,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'commercial' AND si.indicator_code = 'ntn_produttivo')::float8 AS ntn_produttivo,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'accessory' AND si.indicator_code = 'ntn_box')::float8 AS ntn_box,
-       max(sm.value_numeric) FILTER (WHERE ac.class_code = 'accessory' AND si.indicator_code = 'ntn_depositi_pertinenziali')::float8 AS ntn_depositi_pertinenziali
-FROM mv
-LEFT JOIN omi.sales_record rec ON rec.municipality_version_id = mv.municipality_version_id
-LEFT JOIN omi.sales_measure sm ON sm.sales_record_id = rec.sales_record_id
-LEFT JOIN omi.sales_indicator si ON si.sales_indicator_id = sm.sales_indicator_id
-LEFT JOIN omi.asset_class ac ON ac.asset_class_id = rec.asset_class_id
-GROUP BY mv.municipality_version_id, mv.anno
-ORDER BY mv.anno
+SELECT year AS anno,
+       max(value_numeric) FILTER (WHERE asset_class = 'residential' AND indicator_code = 'ntn_totale')::float8 AS ntn_totale,
+       max(value_numeric) FILTER (WHERE asset_class = 'residential' AND indicator_code = 'ntn_fino_50mq')::float8 AS ntn_fino_50mq,
+       max(value_numeric) FILTER (WHERE asset_class = 'residential' AND indicator_code = 'ntn_50_85mq')::float8 AS ntn_50_85mq,
+       max(value_numeric) FILTER (WHERE asset_class = 'residential' AND indicator_code = 'ntn_85_115mq')::float8 AS ntn_85_115mq,
+       max(value_numeric) FILTER (WHERE asset_class = 'residential' AND indicator_code = 'ntn_115_145mq')::float8 AS ntn_115_145mq,
+       max(value_numeric) FILTER (WHERE asset_class = 'residential' AND indicator_code = 'ntn_oltre_145mq')::float8 AS ntn_oltre_145mq,
+       max(value_numeric) FILTER (WHERE asset_class = 'commercial' AND indicator_code = 'ntn_uffici')::float8 AS ntn_uffici,
+       max(value_numeric) FILTER (WHERE asset_class = 'commercial' AND indicator_code = 'ntn_negozi_lab')::float8 AS ntn_negozi_lab,
+       max(value_numeric) FILTER (WHERE asset_class = 'commercial' AND indicator_code = 'ntn_depositi_comm_autorimesse')::float8 AS ntn_depositi_comm_autorimesse,
+       max(value_numeric) FILTER (WHERE asset_class = 'commercial' AND indicator_code = 'ntn_depositi_comm')::float8 AS ntn_depositi_comm,
+       max(value_numeric) FILTER (WHERE asset_class = 'commercial' AND indicator_code = 'ntn_produttivo')::float8 AS ntn_produttivo,
+       max(value_numeric) FILTER (WHERE asset_class = 'accessory' AND indicator_code = 'ntn_box')::float8 AS ntn_box,
+       max(value_numeric) FILTER (WHERE asset_class = 'accessory' AND indicator_code = 'ntn_depositi_pertinenziali')::float8 AS ntn_depositi_pertinenziali
+FROM omi_v2_ref.v_sales
+WHERE omi_comune_code = $1
+GROUP BY year
+ORDER BY year
 """
 
 
@@ -809,7 +800,7 @@ async def _fetch_omi(comune: str, zona: str) -> tuple[list[Any], list[Any], list
                         try:
                             benchmark_rows = await connection.fetch(
                                 _OMI_BENCHMARK_SQL,
-                                target_row["municipality_id"], target_row["province_id"], target_row["region_id"],
+                                target_row["municipality_key"], target_row["province_key"], target_row["region_key"],
                                 point["anno"], point["semestre"], int(main["code"]), main["state"],
                                 target_row["fascia"], target_row["superficie_nl_compravendita"],
                                 target_row["superficie_nl_locazione"], point["mid"], point["affitto_mid"],

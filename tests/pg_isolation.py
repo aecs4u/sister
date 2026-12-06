@@ -97,6 +97,8 @@ def _apply_table_migrations(engine, schema: str, istat_schema: str) -> None:
         "20261209_local_users.py",
         "20261210_aecs4u_users.py",
         "20261212_ft_municipalities_view.py",
+        "20261213_retarget_istat_municipalities.py",
+        "20261214_retarget_istat_v1_ref.py",
     ):
         path = migration_dir / name
         spec = importlib.util.spec_from_file_location(f"_{path.stem}_migration", path)

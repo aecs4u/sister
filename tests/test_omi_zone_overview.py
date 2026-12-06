@@ -414,11 +414,11 @@ def test_cache_ttl_comes_from_the_environment(monkeypatch):
     assert cache_ttl_seconds() == 30 * 86400
 
 
-def test_transaction_volume_query_reads_the_normalised_sales_tables():
+def test_transaction_volume_query_reads_the_flat_v2_sales_view():
     sql = overview._NTN_SQL
-    assert "omi_flat" not in sql and "omi_core" not in sql and "public." not in sql
-    for table in ("omi.municipality_version", "omi.sales_record", "omi.sales_measure", "omi.sales_indicator"):
-        assert table in sql
+    assert "FROM omi_v2_ref.v_sales" in sql
+    for legacy in ("omi_flat", "omi_core", "omi.sales_record", "omi.sales_measure", "omi.sales_indicator"):
+        assert legacy not in sql
     for column in (
         "ntn_totale",
         "ntn_oltre_145mq",
@@ -429,3 +429,22 @@ def test_transaction_volume_query_reads_the_normalised_sales_tables():
     ):
         assert f"AS {column}" in sql
     assert sql.count("$1") == 1
+
+
+def test_omi_overview_queries_use_the_public_v2_contract():
+    for sql in (overview._OMI_SQL, overview._OMI_BENCHMARK_SQL, overview._NTN_SQL):
+        assert "omi_v2_ref." in sql
+        for legacy in ("omi_core.", "omi_flat.", "omi.zone_version", "omi.quotation_fact", "zone_quote_benchmark_sample"):
+            assert legacy not in sql
+    assert "v_zone_benchmark_sample" in overview._OMI_BENCHMARK_SQL
+    assert "scope_key" in overview._OMI_BENCHMARK_SQL
+
+
+def test_omi_overview_uses_public_identifiers_for_benchmark_scope():
+    assert "zone.municipality_key" in overview._OMI_SQL
+    assert "zone.province_key" in overview._OMI_SQL
+    assert "zone.region_key" in overview._OMI_SQL
+    assert "'comune:' || t.municipality_key" in overview._OMI_BENCHMARK_SQL
+    assert "b.scope_key = t.province_key" in overview._OMI_BENCHMARK_SQL
+    assert "b.scope_key = t.region_key" in overview._OMI_BENCHMARK_SQL
+    assert "s.scope_key = b.scope_key" in overview._OMI_BENCHMARK_SQL

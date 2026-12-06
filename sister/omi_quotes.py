@@ -1,8 +1,8 @@
-"""Official OMI quotes (Agenzia delle Entrate) read from the local PostgreSQL ``omi`` database, ``omi`` schema.
+"""Official OMI quotes (Agenzia delle Entrate) read from the PostgreSQL ``omi`` database.
 
-The normalised tables ``zone_version`` (one row per zone and semester) and ``quotation_fact`` (one row per zone,
-typology and conservation state), with their small dimension tables, hold the published quotes. The legacy
-``public.omi_ref_zone`` / ``omi_fact_quotazioni_valori`` copies are no longer read. OMI quotes cover buildings only (abitazioni, box,
+The flat ``omi_v2_ref.v_zone_period`` and ``omi_v2_ref.v_quotation`` views expose stable OMI and ISTAT keys, typed
+values, and display labels. Internal surrogate identifiers and legacy star tables are not part of this reader.
+OMI quotes cover buildings only (abitazioni, box,
 negozi, uffici, ...): there are no land / agricultural typologies, so nothing here can value terreni.
 
 Connection: ``OMI_POSTGRES_DSN``, otherwise the database part of ``STATS_POSTGRES_DSN`` / legacy
@@ -113,61 +113,65 @@ OMI_TYPOLOGY_LABELS: dict[int, str] = {
 
 _QUOTES_SQL = """
 WITH zz AS MATERIALIZED (
-    SELECT p.year AS anno, p.semester AS semestre, z.zone_version_id AS zona_id, z.zone_name AS zona,
-           z.market_band AS fascia, z.zone_description AS zona_descrizione
-    FROM omi.zone_municipality zm
-    JOIN omi.zone_version z ON z.zone_municipality_id = zm.zone_municipality_id
-    JOIN omi.period p ON p.period_id = z.period_id
-    LEFT JOIN omi.municipality_code istat ON istat.municipality_code_id = zm.istat_code_id
-    LEFT JOIN omi.municipality_code cadastral ON cadastral.municipality_code_id = zm.cadastral_code_id
-    LEFT JOIN omi.municipality_code administrative ON administrative.municipality_code_id = zm.administrative_code_id
-    WHERE (administrative.code_value = $1 OR cadastral.code_value = $1
-           OR ($3::float8 IS NOT NULL AND istat.code_value = ($3::float8)::bigint::text))
-      AND UPPER(z.zone_name) = $2
+    SELECT candidate.zone_key, candidate.year AS anno,
+           candidate.semester AS semestre, candidate.zone_name AS zona,
+           candidate.market_band AS fascia,
+           candidate.zone_description AS zona_descrizione
+    FROM omi_v2_ref.v_zone_period AS candidate
+    WHERE (candidate.administrative_code = $1 OR candidate.cadastral_code = $1
+           OR ($3::float8 IS NOT NULL
+               AND RIGHT(COALESCE(candidate.istat_code, ''), 6) =
+                   LPAD(($3::float8)::bigint::text, 6, '0')))
+      AND UPPER(candidate.zone_name) = $2
 ),
 latest AS (
     SELECT anno, semestre FROM zz ORDER BY anno DESC, semestre DESC LIMIT 1
 )
-SELECT DISTINCT zz.anno, zz.semestre, zz.zona, zz.fascia, zz.zona_descrizione, pt.source_code AS cod_tipologia,
-       pt.type_name AS tipologia, cs.status_code AS stato_conservazione, ps.state_code AS stato_prevalente,
-       f.purchase_min::float8 AS prezzo_min, f.purchase_max::float8 AS prezzo_max,
-       sp.class_code AS superficie_nl_compravendita
+SELECT DISTINCT zz.anno, zz.semestre, zz.zona, zz.fascia, zz.zona_descrizione,
+       quotation.property_type_code AS cod_tipologia,
+       quotation.property_type AS tipologia,
+       quotation.conservation_status_code AS stato_conservazione,
+       quotation.prevalent_state_code AS stato_prevalente,
+       quotation.purchase_min::float8 AS prezzo_min,
+       quotation.purchase_max::float8 AS prezzo_max,
+       quotation.purchase_surface_class AS superficie_nl_compravendita
 FROM zz
 JOIN latest ON latest.anno = zz.anno AND latest.semestre = zz.semestre
-JOIN omi.quotation_fact f ON f.zone_version_id = zz.zona_id
-LEFT JOIN omi.property_type pt ON pt.property_type_id = f.property_type_id
-LEFT JOIN omi.conservation_status cs ON cs.conservation_status_id = f.conservation_status_id
-LEFT JOIN omi.prevalent_state ps ON ps.prevalent_state_id = f.prevalent_state_id
-LEFT JOIN omi.surface_class sp ON sp.surface_class_id = f.purchase_surface_id
+JOIN omi_v2_ref.v_quotation AS quotation
+  ON quotation.zone_key = zz.zone_key
+ AND quotation.year = zz.anno
+ AND quotation.semester = zz.semestre
 """
 
 _COMUNE_QUOTES_SQL = """
 WITH zz AS MATERIALIZED (
-    SELECT p.year AS anno, p.semester AS semestre, z.zone_version_id AS zona_id, z.zone_name AS zona,
-           z.market_band AS fascia, z.zone_description AS zona_descrizione
-    FROM omi.zone_municipality zm
-    JOIN omi.zone_version z ON z.zone_municipality_id = zm.zone_municipality_id
-    JOIN omi.period p ON p.period_id = z.period_id
-    LEFT JOIN omi.municipality_code istat ON istat.municipality_code_id = zm.istat_code_id
-    LEFT JOIN omi.municipality_code cadastral ON cadastral.municipality_code_id = zm.cadastral_code_id
-    LEFT JOIN omi.municipality_code administrative ON administrative.municipality_code_id = zm.administrative_code_id
-    WHERE (administrative.code_value = $1 OR cadastral.code_value = $1
-           OR ($2::float8 IS NOT NULL AND istat.code_value = ($2::float8)::bigint::text))
+    SELECT candidate.zone_key, candidate.year AS anno,
+           candidate.semester AS semestre, candidate.zone_name AS zona,
+           candidate.market_band AS fascia,
+           candidate.zone_description AS zona_descrizione
+    FROM omi_v2_ref.v_zone_period AS candidate
+    WHERE (candidate.administrative_code = $1 OR candidate.cadastral_code = $1
+           OR ($2::float8 IS NOT NULL
+               AND RIGHT(COALESCE(candidate.istat_code, ''), 6) =
+                   LPAD(($2::float8)::bigint::text, 6, '0')))
 ),
 latest AS (
     SELECT anno, semestre FROM zz ORDER BY anno DESC, semestre DESC LIMIT 1
 )
-SELECT DISTINCT zz.anno, zz.semestre, zz.zona, zz.fascia, zz.zona_descrizione, pt.source_code AS cod_tipologia,
-       pt.type_name AS tipologia, cs.status_code AS stato_conservazione, ps.state_code AS stato_prevalente,
-       f.purchase_min::float8 AS prezzo_min, f.purchase_max::float8 AS prezzo_max,
-       sp.class_code AS superficie_nl_compravendita
+SELECT DISTINCT zz.anno, zz.semestre, zz.zona, zz.fascia, zz.zona_descrizione,
+       quotation.property_type_code AS cod_tipologia,
+       quotation.property_type AS tipologia,
+       quotation.conservation_status_code AS stato_conservazione,
+       quotation.prevalent_state_code AS stato_prevalente,
+       quotation.purchase_min::float8 AS prezzo_min,
+       quotation.purchase_max::float8 AS prezzo_max,
+       quotation.purchase_surface_class AS superficie_nl_compravendita
 FROM zz
 JOIN latest ON latest.anno = zz.anno AND latest.semestre = zz.semestre
-JOIN omi.quotation_fact f ON f.zone_version_id = zz.zona_id
-LEFT JOIN omi.property_type pt ON pt.property_type_id = f.property_type_id
-LEFT JOIN omi.conservation_status cs ON cs.conservation_status_id = f.conservation_status_id
-LEFT JOIN omi.prevalent_state ps ON ps.prevalent_state_id = f.prevalent_state_id
-LEFT JOIN omi.surface_class sp ON sp.surface_class_id = f.purchase_surface_id
+JOIN omi_v2_ref.v_quotation AS quotation
+  ON quotation.zone_key = zz.zone_key
+ AND quotation.year = zz.anno
+ AND quotation.semester = zz.semestre
 """
 
 

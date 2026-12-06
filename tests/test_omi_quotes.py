@@ -94,6 +94,17 @@ def test_dsn_is_none_when_nothing_is_configured(monkeypatch):
     assert omi_dsn() is None
 
 
+def test_postgres_quote_queries_use_the_public_v2_contract():
+    for sql in (omi_quotes._QUOTES_SQL, omi_quotes._COMUNE_QUOTES_SQL):
+        assert "FROM omi_v2_ref.v_zone_period AS candidate" in sql
+        assert "JOIN omi_v2_ref.v_quotation AS quotation" in sql
+        assert "candidate.administrative_code = $1" in sql
+        assert "candidate.cadastral_code = $1" in sql
+        assert "RIGHT(COALESCE(candidate.istat_code, ''), 6)" in sql
+        assert "omi.zone_version" not in sql
+        assert "omi.quotation_fact" not in sql
+
+
 async def test_unconfigured_database_means_no_data_source_not_no_quote(monkeypatch):
     for name in ("OMI_POSTGRES_DSN", "STATS_POSTGRES_DSN", "CADASTRAL_POSTGRES_DSN"):
         monkeypatch.delenv(name, raising=False)

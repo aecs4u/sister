@@ -1,6 +1,25 @@
 -- Durable, indexed distributions used by the OMI zone valuation page.
--- Run against the PostgreSQL database whose normalized source tables are in schema omi.
--- Re-run CALL omi.refresh_zone_quote_benchmarks() after each normalized OMI data import.
+-- Run against database omi, preferably through refresh_omi_zone_quote_benchmarks.sh,
+-- which checks free PostgreSQL data-volume capacity before materializing the samples.
+-- With omi_v2 installed, refresh directly from the normalized source. The legacy
+-- builder below is used only before the versioned procedure has been installed.
+\set ON_ERROR_STOP on
+SELECT current_database() = 'omi' AS is_omi_database \gset
+\if :is_omi_database
+\else
+\echo 'Refusing to refresh OMI benchmark data outside database omi'
+\quit 3
+\endif
+
+SELECT to_regprocedure('omi_v2.refresh_zone_quote_benchmarks()') IS NOT NULL
+       AS omi_v2_installed \gset
+\if :omi_v2_installed
+BEGIN;
+SET LOCAL lock_timeout = '5s';
+CALL omi_v2.refresh_zone_quote_benchmarks();
+COMMIT;
+\else
+SET lock_timeout = '5s';
 
 CREATE TABLE IF NOT EXISTS omi.zone_quote_benchmark_sample (
     period_year smallint NOT NULL,
@@ -186,3 +205,4 @@ $refresh$;
 REVOKE ALL ON PROCEDURE omi.refresh_zone_quote_benchmarks() FROM PUBLIC;
 
 CALL omi.refresh_zone_quote_benchmarks();
+\endif

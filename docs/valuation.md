@@ -156,20 +156,19 @@ every listed example against the function. Change a multiplier in both places an
 
 ## Stima OMI (`omi_quotes.py`)
 
-Source: the local PostgreSQL database **`omi`**, schema `public` (official Agenzia delle Entrate quotes, semiannual):
+Source: the local PostgreSQL database **`omi`**, read through the stable export schema `omi_v2_ref` (the source views are prepared but still need the live build):
 
-- `omi_ref_zone`: one row per zone and semester (`anno`, `semestre`, `zona`, `cod_comune_amm`, `zona_key`, ...).
-- `omi_fact_quotazioni_valori`: one row per zone, typology and state (`cod_tipologia`, `tipologia`, `stato_conservazione`,
-  `stato_prevalente`, `prezzo_min`, `prezzo_max` in EUR/m2, `superficie_nl_compravendita` L = lorda / N = netta).
+- `v_zone_period`: one row per zone and semester (`year`, `semester`, `zone_name`, `administrative_code`, `zone_key`, ...).
+- `v_quotation`: one row per zone, typology and state (`property_type_code`, `property_type`, `conservation_status_code`,
+  `prevalent_state_code`, `purchase_min`, `purchase_max` in EUR/m2, `purchase_surface_class` L = lorda / N = netta).
 
 Gotchas learned on the real data:
 
-- Match the visura's comune code with **`cod_comune_amm`** (`G273` for Palermo). `cod_comune_catastale` is OMI's own code
+- Match the visura's comune code with **`administrative_code`** (`G273` for Palermo). `cadastral_code` is OMI's own code
   (`U1AA`) and does not match.
-- Zone rows can be duplicated (section `''` vs `' '`), hence `SELECT DISTINCT`.
-- The quote SQL filters `omi.zone_municipality` / `omi.zone_version` first and selects the newest semester before
-  joining `omi.quotation_fact` by `zone_version_id`, avoiding the full historical join. The indexes it relies on
-  (`omi_core_zone_version_municipality_idx`, `omi_core_quotation_fact_zone_idx`) belong to the normalised `omi` schema.
+- Historical source rows can differ by whitespace in section codes; the export views expose the stable natural `zone_key`.
+- Quote SQL filters `v_zone_period` by municipality and selects the newest semester before joining `v_quotation` on
+  `zone_key` and period. Consumers use the public contract rather than internal surrogate IDs or table indexes.
   Results are cached for `OMI_CACHE_DAYS` (30 days, 512 entries, memory only) and lookups run concurrently, bounded.
 - **OMI has no land typologies**: the latest semester contains only building types (codes 1, 5-10 and 13-22).
   `zornade.zornade_zone_omi` in `aecs4u-stats` has "Seminativo/Uliveto/Vigneto" rows, but they are not land prices (Barolo's
@@ -277,10 +276,9 @@ database cannot be reached the stored copy is served even when expired (the page
 stats context is reused for only 5 minutes; an unknown comune is not stored; `&refresh=true` re-reads the databases.
 Back-off after a database failure is 60 s. The older per-category lookup in `omi_quotes.py` uses the same TTL (memory only):
 
-- **`omi`** (`OMI_POSTGRES_DSN`, see above): every published semester of the zone (`omi_ref_zone` x
-  `omi_fact_quotazioni_valori`, 2004 onwards), including the rent columns `locazione_min/max` (text with decimal comma,
-  parsed by `parse_number`), plus the comune's newest release and the zone's own last release for the comparison with the
-  other zones; comune NTN from `omi_ref_comuni` / `omi_fact_compravendite_*` (empty for small markets: Capri has no
+- **`omi`** (`OMI_POSTGRES_DSN`, see above): every published semester of the zone (`v_zone_period` joined to
+  `v_quotation`, 2004 onwards), including typed rental ranges, plus the comune's newest release and the zone's own last
+  release for comparison with other zones; comune NTN from `v_sales` (empty for small markets: Capri has no
   residential NTN after 2018).
 - **`aecs4u-stats`** (`STATS_POSTGRES_DSN`): `istat.comune_population_by_year`, `mef_irpef.income_average_comune` /
   `income_average_italia`, `serving.istat_house_price_index` (Italy, all dwellings: measure `4` = index 2015=100,
@@ -335,7 +333,7 @@ to each overview. Tests: `tests/test_omi_zone_overview.py`.
 - **Coverage.** `asset_value_coverage` / `asset_value_coverage_note`: units valued over distinct units, and the share of the buildings'
   cadastral value they carry. The card note keeps this sentence even when the long method text is shortened.
 - **Zone and category descriptions.** OMI zone options read "R1 · Residuale Montana (Extraurbana / rurale)" (`omi_quotes.zone_description`,
-  `zona_descrizione` and `fascia` of `omi_ref_zone`); the buildings table has a "Descrizione categoria" column from
+  `zone_description` and `market_band` from `v_zone_period`); the buildings table has a "Descrizione categoria" column from
   `cadastral_categories.py` (complete D.M. 28/1998 list; the `cadastral_category` table lacks many).
 
 ## Limits to keep in mind
