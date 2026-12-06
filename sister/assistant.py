@@ -95,8 +95,13 @@ def build_tool_service(
 ) -> Any:
     """Build the shared typed service that backs both the agent and MCP adapters."""
     try:
-        from aecs4u_assistant_tools import ToolEffect, ToolErrorCode, ToolRegistry, ToolService
-        from aecs4u_assistant_tools import ToolServiceError
+        from aecs4u_assistant_tools import (
+            ToolEffect,
+            ToolErrorCode,
+            ToolRegistry,
+            ToolService,
+            ToolServiceError,
+        )
     except ImportError as exc:
         raise RuntimeError(
             "Install the SISTER assistant extra (aecs4u-assistant-tools) to expose assistant tools."

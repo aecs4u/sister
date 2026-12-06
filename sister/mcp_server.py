@@ -13,8 +13,8 @@ from .environment import load_environment
 
 load_environment()
 
-from .client import VisuraClient
-from .query_forms import QUERY_FORMS, get_query_form, validate_params
+from .client import VisuraClient  # noqa: E402
+from .query_forms import QUERY_FORMS, get_query_form, validate_params  # noqa: E402
 
 PREVIEW_TTL_SECONDS = 15 * 60
 MAX_PREVIEWS = 100
