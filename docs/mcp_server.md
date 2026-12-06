@@ -1,5 +1,7 @@
 # MCP locale per SISTER
 
+Per usare gli strumenti da un client LLM, consulta anche la [guida utente al server MCP](mcp_user_guide.md).
+
 Il progetto include un server [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) locale. Un client LLM
 compatibile può consultare i tipi di query e lo storico, controllare lo stato del servizio e preparare o inviare una
 query usando la stessa definizione dei parametri della CLI.
@@ -9,7 +11,7 @@ query usando la stessa definizione dei parametri della CLI.
 Il server MCP è un client dell'API SISTER: non avvia il browser e non esegue il login al portale. Avvia prima il servizio
 SISTER e assicurati che la sessione del portale sia attiva. L'API predefinita è `http://localhost:8025`.
 
-Installa la dipendenza facoltativa e avvia il server:
+Installa l'extra MCP e avvia il server:
 
 ```bash
 uv sync --extra mcp
@@ -30,6 +32,13 @@ Il formato esatto dipende dal client; conserva comando, argomenti e directory di
 `VISURA_API_URL`; la chiave API con `VISURA_API_KEY` (oppure `API_KEY`, lo stesso nome usato dal servizio). Se non
 imposti l'URL, viene usato `http://localhost:8025`. Il processo carica le variabili dal `.env` del progetto. Non inserire
 chiavi API nella configurazione condivisa o nel repository.
+
+L'identità MCP locale deriva dal processo che avvia il server: `SISTER_MCP_PRINCIPAL_ID` può sostituirla; se non è
+impostata viene usato `local:<utente-sistema>`. Per impostazione iniziale sono disponibili solo strumenti con scope
+`sister:read`. Puoi configurare gli scope separati da virgola con `SISTER_MCP_SCOPES`. Per abilitare strumenti di
+scrittura, configura sia lo scope `sister:write` sia `SISTER_MCP_ALLOW_WRITES=true`. Gli invii richiedono comunque
+`confirm_submission=true` o `confirm_start=true` per l'azione esatta; abilita inoltre l'approvazione delle chiamate
+con effetti esterni nel client MCP.
 
 ## Strumenti disponibili
 
@@ -70,8 +79,31 @@ consultato con `mortgage_search_status`.
 5. Se la risposta contiene ID di richiesta, usa `get_request` per consultarne stato e dati. Se il portale richiede un
    CAPTCHA, una persona deve completarlo nella sessione browser SISTER.
 
-La conferma è un requisito del flusso dello strumento. Le annotazioni MCP possono aiutare il client a mostrare una
-richiesta di approvazione, ma il comportamento dipende dal client: abilita le conferme per le azioni con effetti esterni.
+La conferma è un requisito del flusso dello strumento. Il server MCP non può sapere se il client ha mostrato una
+richiesta all'utente: configura il client in modo che chieda conferma prima di inviare `confirm_submission=true` o
+`confirm_start=true`.
+
+## Creare un agente LLM in un host
+
+SISTER espone `sister.assistant.create_agent` per costruire un agente PydanticAI usando gli strumenti registrati nel
+servizio condiviso `aecs4u-assistant-tools`. L'host fornisce il modello e un `ToolContext` autenticato; SISTER non
+sceglie provider, credenziali o cronologia. Installa `uv sync --extra agent` per aggiungere l'adattatore PydanticAI:
+
+```python
+from aecs4u_assistant_tools import ToolContext
+from sister.assistant import create_agent
+
+agent = create_agent(
+    model=host_model,
+    context=ToolContext(principal_id="user-123", scopes={"sister:read"}),
+)
+result = await agent.run("Elenca i tipi di query disponibili.")
+```
+
+Per rendere disponibili le scritture, l'host deve passare anche lo scope `sister:write` e
+`attributes={"allow_sister_writes": True}`. L'adattatore PydanticAI contrassegna tali strumenti come soggetti ad
+approvazione, e i parametri `confirm_submission` e `confirm_start` continuano a richiedere la conferma specifica
+dell'utente.
 
 ## Dati e compatibilità
 

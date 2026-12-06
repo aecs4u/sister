@@ -60,8 +60,14 @@ dependencies = [
 floor-plan-ocr = [
     "ocular[promptflow]",
 ]
+assistant = [
+    "aecs4u-assistant-tools>=0.1.0",
+]
 mcp = [
-    "mcp>=2.0.0,<3",
+    "aecs4u-assistant-tools[mcp]>=0.1.0",
+]
+agent = [
+    "aecs4u-assistant-tools[agent]>=0.1.0",
 ]
 # Portal automation and UI audits need Playwright; they run on a workstation next to the shared Chrome, never in production.
 browser = [
@@ -95,6 +101,7 @@ aecs4u-theme = { git = "https://github.com/aecs4u/aecs4u-theme.git", branch = "m
 land_registry = { git = "https://github.com/aecs4u/land-registry.git", branch = "main" }
 aecs4u-workflow = { git = "https://github.com/aecs4u/aecs4u-workflow.git", branch = "main" }
 ocular = { git = "https://github.com/aecs4u/ocular.git", branch = "main" }
+aecs4u-assistant-tools = { git = "https://github.com/aecs4u/aecs4u-assistant.git", subdirectory = "packages/tool_service", branch = "main" }
 
 [tool.uv]
 # Keep the OCR extra's older upstream caps from locking vulnerable releases.

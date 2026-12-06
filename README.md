@@ -61,6 +61,7 @@ Entrambe le richieste vengono accodate ed eseguite sequenzialmente su un singolo
 - **CLI integrata** — 25+ comandi query (incl. ispezioni ipotecarie), 10 workflow presets (7 standard + 3 multi-hop), batch, requests, history, db management
 - **Client Python** — `VisuraClient` asincrono con polling automatico e timeout configurabili
 - **Server MCP locale** — query, anteprima, invio controllato, risultati e storico per client LLM (extra facoltativo)
+- **Agente LLM integrabile** — factory PydanticAI basata sul servizio condiviso `aecs4u-assistant-tools`; il model provider resta a carico dell'host (`uv sync --extra agent`)
 - **Cache intelligente** — evita richieste duplicate; prima di ripetere una query già scaricata la CLI chiede conferma
 - **Database SQLModel** — tabelle strutturate (immobili, intestati) + Alembic migrations
 - **Autenticazione SPID/CIE** via [`aecs4u-auth`](https://github.com/aecs4u/aecs4u-auth) con keep-alive e recovery automatico
@@ -134,6 +135,7 @@ sister/
 │   ├── form_config.py      # Web UI form group definitions
 │   ├── utils.py            # Automazione SISTER: run_visura(), parse_table()
 │   ├── client.py           # VisuraClient — async HTTP client con polling
+│   ├── assistant.py        # Tool service condiviso, factory agente e contesto MCP locale
 │   ├── mcp_server.py       # Server MCP locale su stdio (extra opzionale)
 │   ├── cli.py              # CLI Typer: query, app, batch, documents, build, audit, db
 │   ├── command_tools/      # Operational commands exposed through the sister CLI
@@ -1019,7 +1021,7 @@ uv run sister requests list --provincia Roma --limit 10
 - [Estrazione HTML, documenti e dati tipizzati](docs/data_extraction.md)
 - [Sessione SISTER nel browser](docs/portal_session.md) e [gestione CAPTCHA](docs/captcha_pages.md)
 - [Eseguire una lista Markdown in sessione](docs/run_list_in_session.md)
-- [Server MCP locale per client LLM](docs/mcp_server.md)
+- [Guida utente al server MCP](docs/mcp_user_guide.md) e [configurazione tecnica](docs/mcp_server.md)
 - [Nomi e manutenzione dei documenti scaricati](docs/document_file_naming.md)
 - [Batch Recrowd: visure soggetto](docs/recrowd_storica_analitica_batch.md) e [visure per immobile](docs/recrowd_immobile_storica_analitica_batch.md)
 - [Job di due diligence da documenti](docs/document_due_diligence_batch.md) e [grafo proprietari/immobili](docs/dossier_graph.md)
