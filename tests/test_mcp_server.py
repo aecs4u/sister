@@ -89,7 +89,7 @@ async def test_mortgage_tools_validate_confirmation_and_dispatch(monkeypatch):
             "ordinals": [2, 4],
             "ordinal": None,
             "portal_request_id": "portal-1",
-            "document_format": "PDF",
+            "format": "PDF",
         },
     )
 
