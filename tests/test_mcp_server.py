@@ -105,9 +105,7 @@ async def test_mcp_operations_block_paid_queries(monkeypatch):
     preview = mcp_server.preview_query("ipotecaria-immobile", {"provincia": "Trieste"})
     assert preview["valid"] and preview["paid"] is True
 
-    submitted = await mcp_server.submit_query(
-        preview_id=preview["preview_id"], confirm_submission=True
-    )
+    submitted = await mcp_server.submit_query(preview_id=preview["preview_id"], confirm_submission=True)
 
     assert submitted["submitted"] is False and submitted["paid"] is True
     assert "admin review flow" in submitted["error"]
@@ -289,9 +287,7 @@ async def test_expired_preview_cannot_submit(monkeypatch):
     )
     now[0] += mcp_server.PREVIEW_TTL_SECONDS + 1
 
-    result = await mcp_server.submit_query(
-        preview_id=preview["preview_id"], confirm_submission=True
-    )
+    result = await mcp_server.submit_query(preview_id=preview["preview_id"], confirm_submission=True)
 
     assert result["submitted"] is False
     assert "not found or expired" in result["error"]
@@ -337,15 +333,11 @@ async def test_submit_query_requires_confirmation_and_consumes_preview_once(monk
         {"provincia": "Trieste", "comune": "TRIESTE", "foglio": 9, "particella": 166},
     )
 
-    refused = await mcp_server.submit_query(
-        preview_id=preview["preview_id"], confirm_submission=False
-    )
+    refused = await mcp_server.submit_query(preview_id=preview["preview_id"], confirm_submission=False)
     assert refused["submitted"] is False
     assert client.calls == []
 
-    submitted = await mcp_server.submit_query(
-        preview_id=preview["preview_id"], confirm_submission=True
-    )
+    submitted = await mcp_server.submit_query(preview_id=preview["preview_id"], confirm_submission=True)
     assert submitted["submitted"] is True
     assert submitted["request_ids"] == ["request-1"]
     assert client.calls == [
@@ -365,9 +357,7 @@ async def test_submit_query_requires_confirmation_and_consumes_preview_once(monk
         )
     ]
 
-    duplicate = await mcp_server.submit_query(
-        preview_id=preview["preview_id"], confirm_submission=True
-    )
+    duplicate = await mcp_server.submit_query(preview_id=preview["preview_id"], confirm_submission=True)
     assert duplicate["submitted"] is False
     assert "not found or expired" in duplicate["error"]
     assert len(client.calls) == 1
@@ -383,9 +373,7 @@ async def test_submit_query_force_bypasses_previous_result_reuse_only_when_reque
         {"provincia": "Trieste", "comune": "TRIESTE", "foglio": 9, "particella": 166},
     )
 
-    await mcp_server.submit_query(
-        preview_id=preview["preview_id"], confirm_submission=True, force=True
-    )
+    await mcp_server.submit_query(preview_id=preview["preview_id"], confirm_submission=True, force=True)
 
     assert client.calls[0][1]["force"] is True
     assert client.calls[0][1]["reuse_previous"] is False
@@ -408,9 +396,7 @@ async def test_submit_query_reports_reused_stale_response_without_claiming_new_s
         {"provincia": "Trieste", "comune": "TRIESTE", "foglio": 9, "particella": 166},
     )
 
-    result = await mcp_server.submit_query(
-        preview_id=preview["preview_id"], confirm_submission=True
-    )
+    result = await mcp_server.submit_query(preview_id=preview["preview_id"], confirm_submission=True)
 
     assert result["submitted"] is False
     assert result["used_previous_result"] is True
@@ -428,9 +414,7 @@ async def test_read_tools_delegate_and_validate_history_limit(monkeypatch):
         "status": "completed",
         "data": {"rows": []},
     }
-    assert await mcp_server.search_history(provincia="Trieste", limit=1) == {
-        "items": [{"request_id": "request-1"}]
-    }
+    assert await mcp_server.search_history(provincia="Trieste", limit=1) == {"items": [{"request_id": "request-1"}]}
     assert await mcp_server.sister_health() == {"status": "healthy", "authenticated": True}
 
     invalid_limit = await mcp_server.search_history(limit=51)

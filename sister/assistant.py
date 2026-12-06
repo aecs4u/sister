@@ -30,9 +30,7 @@ class PreviewQueryInput(_ToolInput):
 
 class SubmitQueryInput(_ToolInput):
     preview_id: str = Field(description="Unexpired preview_id returned by preview_query.")
-    confirm_submission: bool = Field(
-        description="Set true only after the user confirms this exact preview."
-    )
+    confirm_submission: bool = Field(description="Set true only after the user confirms this exact preview.")
     force: bool = Field(
         default=False,
         description="Bypass prior-result reuse and repeat the request only if the user explicitly asks.",
@@ -253,9 +251,7 @@ def create_agent(
         from aecs4u_assistant_tools.agent import create_agent as create_shared_agent
         from aecs4u_assistant_tools.agent import create_service_toolset
     except ImportError as exc:
-        raise RuntimeError(
-            "Install aecs4u-assistant-tools[agent] to create a SISTER LLM agent."
-        ) from exc
+        raise RuntimeError("Install aecs4u-assistant-tools[agent] to create a SISTER LLM agent.") from exc
 
     service = build_tool_service(policy=policy, audit_sink=audit_sink)
     toolset = create_service_toolset(service, context)

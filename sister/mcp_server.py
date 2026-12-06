@@ -88,11 +88,7 @@ def _query_description(spec) -> dict[str, Any]:
 
 
 def _prune_previews(now: float) -> None:
-    expired = [
-        key
-        for key, value in _prepared_queries.items()
-        if now - value.created_at > PREVIEW_TTL_SECONDS
-    ]
+    expired = [key for key, value in _prepared_queries.items() if now - value.created_at > PREVIEW_TTL_SECONDS]
     for key in expired:
         _prepared_queries.pop(key, None)
 
@@ -220,9 +216,7 @@ async def submit_query(
         or stale
         or (result.get("timestamp") is not None and "data" in result)
     )
-    new_request_sent = result.get("status") in {"queued", "processing"} or (
-        bool(ids) and not used_previous_result
-    )
+    new_request_sent = result.get("status") in {"queued", "processing"} or (bool(ids) and not used_previous_result)
     return {
         "submitted": new_request_sent,
         "used_previous_result": used_previous_result,
@@ -240,9 +234,11 @@ async def submit_query(
         "message": (
             "New request(s) accepted; some results were reused."
             if new_request_sent and used_previous_result
-            else "A previous result was returned; no new request was sent."
-            if used_previous_result
-            else result.get("message", "SISTER accepted the query.")
+            else (
+                "A previous result was returned; no new request was sent."
+                if used_previous_result
+                else result.get("message", "SISTER accepted the query.")
+            )
         ),
         "force": force,
     }
@@ -336,9 +332,7 @@ def create_server(
     try:
         from aecs4u_assistant_tools.mcp_server import create_mcp_server
     except ImportError as exc:
-        raise RuntimeError(
-            "Install aecs4u-assistant-tools[mcp] to enable the SISTER MCP server."
-        ) from exc
+        raise RuntimeError("Install aecs4u-assistant-tools[mcp] to enable the SISTER MCP server.") from exc
 
     from .assistant import build_tool_service, local_mcp_context
 
