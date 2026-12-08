@@ -95,7 +95,7 @@ dependencies = [
 [[package]]
 name = "aecs4u-domain"
 version = "0.34.0"
-source = { git = "https://github.com/aecs4u/aecs4u-domain.git?branch=main#470d7610e14e94347d7463e0a2e022b5e052c6c7" }
+source = { git = "https://github.com/aecs4u/aecs4u-domain.git?branch=main#9d7aae291814d3011c7c243a9324f1813deaa114" }
 dependencies = [
     { name = "geoalchemy2" },
     { name = "humanize" },
