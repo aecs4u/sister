@@ -7,7 +7,7 @@
 {% block extra_css %}
 <meta name="csrf-token" content="{{ csrf_token(request) }}">
     {% include "components/sister_meta_links.html" %}
-    <link rel="stylesheet" href="/static/css/sister.css?v=20261103b">
+    <link rel="stylesheet" href="/static/css/sister.css?v=20261215a">
 {% endblock %}
 
 {# The theme renders the sidebar open and hides it from JS after load; with a saved "hidden" preference that was a visible
@@ -23,6 +23,7 @@
     <a class="btn btn-sm btn-link{% if request.url.path == '/forms' %} active{% endif %}" href="/forms"{% if request.url.path == '/forms' %} aria-current="page"{% endif %}><i class="fas fa-clipboard-list me-1" aria-hidden="true"></i>Query</a>
     <a class="btn btn-sm btn-link{% if request.url.path.startswith('/documents') %} active{% endif %}" href="/documents"{% if request.url.path.startswith('/documents') %} aria-current="page"{% endif %}><i class="fas fa-file-lines me-1" aria-hidden="true"></i>Documenti</a>
     <a class="btn btn-sm btn-link{% if request.url.path == '/favorites' %} active{% endif %}" href="/favorites"{% if request.url.path == '/favorites' %} aria-current="page"{% endif %}><i class="fas fa-heart me-1" aria-hidden="true"></i>Preferiti</a>
+    <a class="btn btn-sm btn-link{% if request.url.path.startswith('/valuation/cases') %} active{% endif %}" href="/valuation/cases"{% if request.url.path.startswith('/valuation/cases') %} aria-current="page"{% endif %}><i class="fas fa-folder-open me-1" aria-hidden="true"></i>Fascicoli</a>
     <a class="btn btn-sm btn-link{% if request.url.path == '/valuation' %} active{% endif %}" href="/valuation"><i class="fas fa-scale-balanced me-1" aria-hidden="true"></i>Metodo di valutazione</a>
     <a class="btn btn-sm btn-link{% if request.url.path == '/guide' %} active{% endif %}" href="/guide"><i class="fas fa-book-open me-1" aria-hidden="true"></i>Guida</a>
 </nav>
@@ -88,6 +89,12 @@
             <a class="nav-link{% if request.url.path == '/favorites' %} active{% endif %}" href="/favorites">
                 <i class="fas fa-heart"></i>
                 <span>I miei preferiti</span>
+            </a>
+        </div>
+        <div class="nav-item">
+            <a class="nav-link{% if request.url.path.startswith('/valuation/cases') %} active{% endif %}" href="/valuation/cases">
+                <i class="fas fa-folder-open"></i>
+                <span>I miei fascicoli di valutazione</span>
             </a>
         </div>
         {% endif %}

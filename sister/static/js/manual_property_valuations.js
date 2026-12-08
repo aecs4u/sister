@@ -79,6 +79,7 @@
 
     function renderItem(item) {
         var disclosure = node(cards, 'details', 'col-12 border rounded p-3');
+        disclosure.dataset.valuationCaseAssetKey = item.asset_key || '';
         var current = item.preferred_source || '';
         var preferred = (item.valuations || []).find(function (valuation) { return valuation.provider === current; });
         if (current === 'omi' && item.omi_available) {
@@ -347,6 +348,7 @@
     }
 
     entries.forEach(renderItem);
+    document.dispatchEvent(new CustomEvent('manual-property-valuation-items-ready'));
 
     function attachAffrancationLinks(target, assetKeys, assetsByKey) {
         if (!target || !target.textContent.includes('Importo di affrancazione non disponibile')) return;

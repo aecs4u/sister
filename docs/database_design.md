@@ -181,6 +181,21 @@ SISTER has no local OMI quote or OMI reference tables to replace. OMI quote read
 tables contain per-user choices or values; they are not copies of OMI source data. Mapping OMI tables through FDW could
 be considered if SISTER needs cross-database SQL joins, but it would not replace these user-owned tables.
 
+## Saved valuation cases
+
+Revision `20261215_valuation_case_workflow` adds user-owned `valuation_case` rows, normalized cadastral assets and
+rights (`valuation_case_asset`, `valuation_case_asset_right`), and append-only scenario headers
+(`valuation_case_scenario`). Each scenario's JSON snapshot is kept in `sister_archive.valuation_case_scenario_payload`;
+the typed tables support account-scoped filtering and the archive keeps the evidence used by a report together. The
+snapshot currently contains cadastral identity/facts and visura rights only. OMI quotes, manual asking-price records,
+and transaction comparables are excluded until their storage, export, and report-use rights are established.
+
+The source document FK is `ON DELETE SET NULL`; its ID and source label remain in the archived scenario snapshot for
+provenance. User ownership is keyed by the stable auth identity used by existing per-user valuation preferences. The
+case tables are app-owned and do not belong in `aecs4u-domain`; scenario payloads follow the `sister_archive` pattern
+used for other large or immutable source evidence. The migration is part of the checkout but has not been applied to a
+database as part of this implementation.
+
 The billing wallet transaction table has a real self-reference: `related_transaction_id` identifies another row in
 `billing_transactions`. Migration `20261204_billing_transaction_self_reference` enforces it. Purchase and coupon
 `wallet_tx_id` columns remain soft references because the configured wallet backend may be PostgreSQL, Redis, or

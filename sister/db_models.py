@@ -964,6 +964,135 @@ class PropertyValuationPreference(SQLModel, table=True):
     )
 
 
+class ValuationCase(SQLModel, table=True):
+    """A user's private, auditable valuation dossier for one or more cadastral assets."""
+
+    __tablename__ = "valuation_case"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "purpose IN ('sale', 'purchase', 'portfolio', 'credit', 'tax', 'other')",
+            name="ck_valuation_case_purpose",
+        ),
+        sa.CheckConstraint("status IN ('open', 'completed', 'archived')", name="ck_valuation_case_status"),
+        sa.CheckConstraint("length(trim(title)) > 0", name="ck_valuation_case_title_nonempty"),
+        sa.Index("ix_valuation_case_user_updated", "user_id", "updated_at"),
+        sa.ForeignKeyConstraint(
+            ["source_document_id"], ["document.id"], ondelete="SET NULL", name="fk_valuation_case_source_document"
+        ),
+    )
+
+    case_id: str = Field(sa_column=Column(sa.String(32), primary_key=True))
+    user_id: str = Field(sa_column=Column(sa.String(), nullable=False))
+    title: str = Field(sa_column=Column(sa.String(200), nullable=False))
+    purpose: str = Field(sa_column=Column(sa.String(24), nullable=False))
+    status: str = Field(default="open", sa_column=Column(sa.String(16), nullable=False, server_default="open"))
+    source_document_id: Optional[int] = Field(
+        default=None, sa_column=Column(sa.BigInteger, nullable=True)
+    )
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    )
+
+
+class ValuationCaseAsset(SQLModel, table=True):
+    """Typed identity and official cadastral facts frozen when an asset enters a valuation case."""
+
+    __tablename__ = "valuation_case_asset"
+    __table_args__ = (
+        sa.CheckConstraint("position > 0", name="ck_valuation_case_asset_position"),
+        sa.CheckConstraint("area_sqm IS NULL OR area_sqm > 0", name="ck_valuation_case_asset_area"),
+        sa.CheckConstraint(
+            "cadastral_value IS NULL OR cadastral_value >= 0", name="ck_valuation_case_asset_cadastral_value"
+        ),
+        sa.ForeignKeyConstraint(["case_id"], ["valuation_case.case_id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["asset_key"], ["property_asset.asset_key"]),
+        sa.Index("ix_valuation_case_asset_asset", "asset_key"),
+    )
+
+    case_id: str = Field(sa_column=Column(sa.String(32), primary_key=True))
+    asset_key: str = Field(sa_column=Column(sa.String(64), primary_key=True))
+    position: int = Field(sa_column=Column(sa.Integer, nullable=False))
+    cadastre_type: str = Field(sa_column=Column(sa.String(1), nullable=False))
+    municipality_code: Optional[str] = Field(default=None)
+    municipality: Optional[str] = Field(default=None)
+    province: Optional[str] = Field(default=None)
+    section: Optional[str] = Field(default=None)
+    sheet: str = Field(sa_column=Column(sa.Text(), nullable=False))
+    parcel: str = Field(sa_column=Column(sa.Text(), nullable=False))
+    subunit: Optional[str] = Field(default=None)
+    category: Optional[str] = Field(default=None, sa_column=Column(sa.String(16), nullable=True))
+    area_sqm: Optional[Decimal] = Field(default=None, sa_column=Column(sa.Numeric(12, 2), nullable=True))
+    area_source: Optional[str] = Field(default=None, sa_column=Column(sa.Text(), nullable=True))
+    cadastral_value: Optional[Decimal] = Field(default=None, sa_column=Column(sa.Numeric(14, 2), nullable=True))
+    cadastral_value_note: Optional[str] = Field(default=None, sa_column=Column(sa.Text(), nullable=True))
+
+
+class ValuationCaseAssetRight(SQLModel, table=True):
+    """A versioned-in-case ownership/right entry for one cadastral asset."""
+
+    __tablename__ = "valuation_case_asset_right"
+    __table_args__ = (
+        sa.CheckConstraint("right_index > 0", name="ck_valuation_case_asset_right_index"),
+        sa.CheckConstraint(
+            "(share_numerator IS NULL AND share_denominator IS NULL) OR "
+            "(share_numerator > 0 AND share_denominator > 0 AND share_numerator <= share_denominator)",
+            name="ck_valuation_case_asset_right_share",
+        ),
+        sa.ForeignKeyConstraint(
+            ["case_id", "asset_key"],
+            ["valuation_case_asset.case_id", "valuation_case_asset.asset_key"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    case_id: str = Field(sa_column=Column(sa.String(32), primary_key=True))
+    asset_key: str = Field(sa_column=Column(sa.String(64), primary_key=True))
+    right_index: int = Field(sa_column=Column(sa.Integer, primary_key=True))
+    right_type: str = Field(sa_column=Column(sa.String(32), nullable=False))
+    right_description: str = Field(sa_column=Column(sa.Text(), nullable=False))
+    share_numerator: Optional[int] = Field(default=None)
+    share_denominator: Optional[int] = Field(default=None)
+    share_display: Optional[str] = Field(default=None, sa_column=Column(sa.String(80), nullable=True))
+
+
+class ValuationCaseScenario(SQLModel, table=True):
+    """Append-only scenario header; source and calculation snapshots live in sister_archive."""
+
+    __tablename__ = "valuation_case_scenario"
+    __table_args__ = (
+        sa.CheckConstraint("scenario_no > 0", name="ck_valuation_case_scenario_number"),
+        sa.CheckConstraint(
+            "(conclusion_min IS NULL AND conclusion_max IS NULL) OR "
+            "(conclusion_min > 0 AND conclusion_max >= conclusion_min)",
+            name="ck_valuation_case_scenario_conclusion",
+        ),
+        sa.ForeignKeyConstraint(["case_id"], ["valuation_case.case_id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(
+            ["source_document_id"], ["document.id"], ondelete="SET NULL",
+            name="fk_valuation_case_scenario_source_document",
+        ),
+        sa.Index("ix_valuation_case_scenario_created", "case_id", "created_at"),
+    )
+
+    case_id: str = Field(sa_column=Column(sa.String(32), primary_key=True))
+    scenario_no: int = Field(sa_column=Column(sa.Integer, primary_key=True))
+    title: str = Field(sa_column=Column(sa.String(120), nullable=False))
+    reference_date: date = Field(sa_column=Column(sa.Date(), nullable=False))
+    source_document_id: Optional[int] = Field(default=None, sa_column=Column(sa.BigInteger, nullable=True))
+    assumptions: Optional[str] = Field(default=None, sa_column=Column(sa.Text(), nullable=True))
+    conclusion_min: Optional[Decimal] = Field(default=None, sa_column=Column(sa.Numeric(14, 2), nullable=True))
+    conclusion_max: Optional[Decimal] = Field(default=None, sa_column=Column(sa.Numeric(14, 2), nullable=True))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    )
+
+
 class PropertyAffrancationAmount(SQLModel, table=True):
     """A user's editable affrancazione amount for one cadastral property."""
 
@@ -1844,6 +1973,24 @@ class CalculationSnapshotPayload(SQLModel, table=True):
     viewer_key: str = Field(primary_key=True)
     calculation_type: str = Field(primary_key=True)
     result: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
+
+
+class ValuationCaseScenarioPayload(SQLModel, table=True):
+    """Immutable evidence snapshot for a valuation scenario, isolated in the archive schema."""
+
+    __tablename__ = "valuation_case_scenario_payload"
+    __table_args__ = (
+        sa.ForeignKeyConstraint(
+            ["case_id", "scenario_no"],
+            ["valuation_case_scenario.case_id", "valuation_case_scenario.scenario_no"],
+            ondelete="CASCADE",
+        ),
+        {"schema": "sister_archive"},
+    )
+
+    case_id: str = Field(sa_column=Column(sa.String(32), primary_key=True))
+    scenario_no: int = Field(sa_column=Column(sa.Integer, primary_key=True))
+    snapshot: dict[str, Any] = Field(sa_column=Column(JSONB, nullable=False))
 
 
 # ---------------------------------------------------------------------------

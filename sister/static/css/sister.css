@@ -420,3 +420,17 @@ body.sidebar-visible .sidebar {
 [data-bs-theme="dark"] .cat-owner-chip .cat-owner-chip-proprieta {
   color: #ced4da;
 }
+
+.valuation-case-dialog {
+  width: min(42rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: 0;
+  color: var(--bs-body-color);
+  background: var(--bs-body-bg);
+}
+
+.valuation-case-dialog::backdrop {
+  background: rgb(15 23 42 / 55%);
+}

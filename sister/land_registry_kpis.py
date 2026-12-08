@@ -692,7 +692,66 @@ def _manual_valuation_assets(
                         item["preferred_label"] = estimate["preferred_valuation"]["provider_label"]
                 item["table_rows"].append({"group_index": group_index, "kind": kind, "row_index": row_index})
     affrancation = _manual_affrancation_amounts(table_estimates, assessment_assets or [], saved_values or {})
+    case_facts: dict[str, dict[str, Any]] = {}
+    for asset in assessment_assets or []:
+        estimate = table_estimates[asset["group_index"]][asset["table_kind"]][asset["row_index"]]
+        identity = estimate.get("asset_identity") or {}
+        asset_key = identity.get("asset_key")
+        if not asset_key:
+            continue
+        facts = case_facts.setdefault(
+            asset_key,
+            {
+                "area_sqm": None,
+                "area_source": None,
+                "category": estimate.get("category"),
+                "cadastral_value": None,
+                "cadastral_value_note": estimate.get("cadastral_note"),
+                "rights": [],
+            },
+        )
+        area = asset.get("area")
+        if facts["area_sqm"] is None and area is not None:
+            facts["area_sqm"] = str(area)
+            facts["area_source"] = "Superficie catastale da visura"
+        if facts["cadastral_value"] is None and asset.get("cadastral_value") is not None:
+            facts["cadastral_value"] = str(asset["cadastral_value"])
+            facts["cadastral_value_note"] = estimate.get("cadastral_note")
+        for right in asset.get("rights") or []:
+            share = right.get("share")
+            if share is None:
+                numerator = denominator = None
+            else:
+                fraction = Fraction(share).limit_denominator(10000)
+                numerator, denominator = fraction.numerator, fraction.denominator
+            right_item = {
+                "right_type": str(right.get("kind") or "other"),
+                "right_description": clean_right_description(right.get("label")) or "Diritto non specificato",
+                "share_numerator": numerator,
+                "share_denominator": denominator,
+                "share_display": _quota_label(right),
+            }
+            right_key = (
+                right_item["right_type"],
+                right_item["right_description"].casefold(),
+                right_item["share_numerator"],
+                right_item["share_denominator"],
+            )
+            existing = {
+                (item["right_type"], item["right_description"].casefold(), item["share_numerator"], item["share_denominator"])
+                for item in facts["rights"]
+            }
+            if right_key not in existing:
+                facts["rights"].append(right_item)
     for asset_key, item in by_key.items():
+        item["case_facts"] = case_facts.get(asset_key) or {
+            "area_sqm": None,
+            "area_source": None,
+            "category": None,
+            "cadastral_value": None,
+            "cadastral_value_note": None,
+            "rights": [],
+        }
         if asset_key in affrancation:
             item["affrancation"] = affrancation[asset_key]
     return list(by_key.values())

@@ -1,10 +1,10 @@
 # Analisi gap: SISTER, Comparabilitalia e Borsino Immobiliare
 
-**Rilevazione:** 15 novembre 2026; verifica dell'applicazione Comparabilitalia e del database opendata locale aggiunte il 16 novembre 2026
+**Rilevazione:** 15 novembre 2026; verifica dell'applicazione Comparabilitalia e prima ricognizione del database opendata il 16 novembre 2026; pagina pubblica AgenziePro e disponibilità attuale delle tabelle opendata ricontrollate l'8 dicembre 2026
 
 **Ambito:** funzioni di dati di mercato, stima e analisi immobiliare, confrontate con il codice e la documentazione SISTER disponibili in questo repository.
 
-> Le funzioni di Borsino Immobiliare sono ricavate dalle sue pagine pubbliche, che descrivono l'offerta e riportano anche dichiarazioni commerciali: non ho verificato i numeri dichiarati né le funzioni disponibili dopo l'accesso. Per Comparabilitalia ho invece provato l'applicazione con un account demo (sezione "Verifica diretta di Comparabilitalia"); i conteggi dichiarati restano non verificati. Per SISTER ho esaminato codice e documentazione, senza verifica browser; ho invece interrogato il database PostgreSQL locale di opendata per accertare quali dati di mercato SISTER possa leggere (sezione "Dati di mercato raggiungibili tramite opendata"). Non ho chiamato alcun endpoint a pagamento dei provider.
+> Le funzioni di Borsino Immobiliare, BorsinoPro e AgenziePro sono ricavate dalle rispettive pagine pubbliche, che descrivono l'offerta e riportano dichiarazioni commerciali: non ho verificato le funzioni disponibili dopo l'accesso o con una prova del prodotto. La pagina AgenziePro riporta conteggi non uniformi dei comparabili (oltre 4 milioni in un modulo e oltre 5 milioni nella tabella di confronto); li tratto come dichiarazioni non verificate. Per Comparabilitalia ho invece provato l'applicazione con un account demo (sezione "Verifica diretta di Comparabilitalia"); i conteggi dichiarati restano non verificati. Per SISTER ho esaminato codice e documentazione, senza verifica browser; ho interrogato in sola lettura il database PostgreSQL locale di opendata e controllato la forma dei payload senza mostrarne i valori (sezione "Risposte immobiliari persistite e integrazione SISTER"). Non ho chiamato alcun endpoint a pagamento dei provider.
 >
 > Il checkout SISTER contiene modifiche preesistenti non committate. L'analisi considera il codice presente nel checkout; non implica che tali capacità siano già verificate nell'interfaccia o distribuite.
 
@@ -12,9 +12,17 @@
 
 SISTER ha una base utile e distintiva: collega il bene alla sua identità catastale, alla mappa, alla visura e ai diritti dichiarati, poi affianca valore catastale, quotazioni OMI e riferimenti da annunci. Le fonti e i limiti sono già separati in modo esplicito.
 
-Il divario principale rispetto alle due piattaforme è il flusso estimativo professionale. SISTER non presenta un archivio interrogabile di compravendite comparabili, una selezione e correzione dei comparabili, un fascicolo di stima versionato o un rapporto dedicato che spieghi metodo, ipotesi e risultato. Le quotazioni e le stime presenti sono riferimenti per il patrimonio catastale, non un Market Approach completo.
+Il divario principale rispetto alle piattaforme considerate è il flusso estimativo professionale. SISTER non presenta un archivio interrogabile di compravendite comparabili, una selezione e correzione dei comparabili, un fascicolo di stima versionato o un rapporto dedicato che spieghi metodo, ipotesi e risultato. AgenziePro aggiunge al confronto un pacchetto rivolto alle agenzie, con report personalizzati e strumenti per acquisire contatti: questi elementi sono adiacenti al flusso di valutazione e non equivalgono a funzioni verificate in SISTER. Le quotazioni e le stime presenti sono riferimenti per il patrimonio catastale, non un Market Approach completo.
 
-La priorità consigliata è costruire un fascicolo valutativo verificabile collegato ai beni catastali. La ricerca di compravendite e il calcolo comparativo vanno avviati solo dopo aver verificato diritti d'uso e copertura della fonte dati. Una fonte candidata esiste già: i servizi Openapi che opendata incapsula (compravendite registrate, annunci vicini, quotazioni avanzate). SISTER legge già altri dati dallo stesso server PostgreSQL di opendata; il prerequisito tecnico è che opendata salvi lì le risposte, cosa che oggi non fa (le tabelle `realestate_*` sono vuote). Non è necessario replicare tutto il portale pubblico Borsino Immobiliare o il catalogo strumenti di Comparabilitalia per colmare il gap principale.
+La priorità consigliata era costruire un fascicolo valutativo verificabile collegato ai beni catastali. Nel checkout corrente è stata implementata una prima versione del fascicolo privato con beni catastali, diritti, scenari append-only e rapporto PDF. Nel database locale `opendata` ora sono presenti quattro risposte riuscite di quotazione avanzata e una risposta RMV con dieci vendite. La verifica tecnica della persistenza è quindi superata per questo campione, ma SISTER non interroga ancora queste tabelle né include tali evidenze nei casi; dieci vendite e quattro quotazioni non misurano la copertura nazionale o per comune. I prossimi divari sono il lettore SISTER, la copertura e freschezza misurabili, la provenienza e la conferma dei diritti per conservazione, visualizzazione e report. Non è necessario replicare tutto il portale pubblico Borsino Immobiliare, il catalogo strumenti di Comparabilitalia o il funnel di acquisizione clienti di AgenziePro per colmare il gap principale.
+
+## Aggiornamento implementazione nel checkout (8 dicembre 2026)
+
+È stata aggiunta una prima implementazione del flusso fascicolo nella copia di lavoro. La modifica include una migrazione Alembic dedicata, tabelle normalizzate per fascicolo, beni, diritti e scenari, con il payload immutabile dello scenario in `sister_archive.valuation_case_scenario_payload`. La creazione parte dai beni selezionati nella visura per soggetto; l'endpoint ricontrolla utente, documento e accesso al soggetto e accetta solo identità presenti nella pagina autorizzata. Ogni scenario salva data di riferimento, assunzioni, eventuale intervallo conclusivo inserito dall'utente e una copia dei fatti catastali e dei diritti disponibili.
+
+Le pagine `/valuation/cases` e `/valuation/cases/{id}` sono autenticate e mostrano l'elenco, gli scenari, lo stato modificabile e i rapporti PDF per scenario. Il PDF è composto dallo snapshot archiviato, dichiara che il valore catastale è una base fiscale e che l'intervallo conclusivo è dell'utente; non viene presentato come perizia.
+
+La migrazione non è stata applicata a un database e la modifica non è stata verificata con browser o test in questa revisione. Questa implementazione **non** rende disponibili compravendite, comparabili singoli o rettifiche automatiche. OMI e stime da annunci continuano a essere visibili nella pagina della visura, ma non vengono copiate nel fascicolo né nel suo rapporto finché non è chiarito il diritto di conservarle ed esporle nei report. La disponibilità delle risposte Openapi nel database locale è ora confermata; restano aperti il lettore SISTER, i metadati di acquisizione, la copertura e i diritti d'uso. Ricerca e selezione dei comparabili e Market Approach riproducibile restano da realizzare.
 
 ## Stato attuale di SISTER
 
@@ -24,24 +32,44 @@ La priorità consigliata è costruire un fascicolo valutativo verificabile colle
 | OMI | Fasce ufficiali per tipologie supportate e stima indicativa per fabbricato. `/omi/valuation` e il relativo codice elaborano serie semestrali di vendita/affitto, rendimenti lordi, confronti di zona e benchmark; il caricamento include anche serie NTN comunali e indicatori territoriali opzionali. | OMI e le statistiche aggregate non identificano transazioni comparabili al singolo bene. Copertura e tipologie dipendono dalle rispettive fonti. La verifica di rendering e disponibilità live è fuori dall'analisi. |
 | Riferimenti da annunci | Per i fabbricati residenziali, SISTER legge estratti locali di Immobiliare.it e idealista, mostra €/m², ambito, data, copertura e valore indicativo aggregato. Immobiliare.it usa il dato più recente per comune; idealista usa i quartili dell'ultimo giorno di rilevazione, entro 1,5 km se sono presenti almeno 5 annunci, altrimenti sul comune. | Sono prezzi richiesti, non prezzi conclusi. Le fonti coprono solo i comuni presenti negli estratti; la funzione non restituisce una lista di annunci comparabili utilizzabili uno per uno. |
 | Stime inserite dall'utente | Per bene catastale si possono registrare importi o fasce per provider, data, URL e note, scegliere una fonte preferita e applicare correzioni OMI personali. | Le informazioni sono trascritte dall'utente e non verificate da SISTER. Sono dati per bene, non un caso di stima con comparabili e calcoli versionati. |
-| Visura e mappa | Identità catastale, visure, geometrie, zone OMI e stime per bene sono già vicine nello stesso flusso di analisi del soggetto. | Manca un workspace dedicato che raccolga il mandato, il subject, le prove di mercato e gli scenari della stima. |
-| Persistenza dei calcoli | `calculation_snapshot` salva l'ultimo risultato deterministico per documento/richiesta, utente, impronta degli input e versione dell'algoritmo. | È una cache dell'ultimo calcolo, non un archivio di casi valutativi creati dall'utente con più scenari e storico delle decisioni. |
-| Esportazione | Il rapporto PDF del soggetto può riportare indicatori catastali, OMI, riferimenti da annunci e stime manuali con i relativi metadati. | È un rapporto sul soggetto e sul suo patrimonio, non un rapporto estimativo autonomo con metodo, comparabili, rettifiche e conclusione. |
+| Visura e mappa | Identità catastale, visure, geometrie, zone OMI e stime per bene sono già vicine nello stesso flusso di analisi del soggetto. È ora possibile creare da una visura un fascicolo privato con beni e diritti selezionati. | Il fascicolo non raccoglie ancora prove di mercato autorizzate, criteri di selezione o rettifiche comparabili; non è un Market Approach. |
+| Persistenza dei calcoli | `calculation_snapshot` salva l'ultimo risultato deterministico per documento/richiesta, utente, impronta degli input e versione dell'algoritmo. Il nuovo `valuation_case` salva casi per utente; `valuation_case_scenario` e il payload in `sister_archive` conservano scenari aggiuntivi senza sovrascrivere gli snapshot precedenti. | Le versioni contengono fatti catastali e diritti della visura, assunzioni e un intervallo conclusivo facoltativo inserito dall'utente. Non contengono ancora comparabili, rettifiche di mercato o formule estimative. La migrazione va applicata e verificata nel runtime di destinazione. |
+| Esportazione | Oltre al rapporto PDF del soggetto, è stato aggiunto `/valuation/cases/{id}/report.pdf`, costruito dal singolo snapshot archiviato. | Il nuovo PDF descrive i dati catastali, diritti, assunzioni e conclusione inserita dall'utente. Non documenta un metodo comparativo, comparabili, rettifiche o prove di mercato; non equivale ai report professionali pubblicizzati da AgenziePro o Comparabilitalia. |
 
 Riferimenti interni: [documentazione sulla valutazione](valuation.md), [caricamento delle quotazioni di mercato](../sister/market_quotes.py), [calcolo dei KPI patrimoniali](../sister/land_registry_kpis.py), [pagina OMI](../sister/web.py) e [riferimento mercato nella scheda catastale](../sister/templates/catasto/entity.html).
 
 ## Confronto delle capacità
 
-| Capacità | Comparabilitalia | Borsino Immobiliare / BorsinoPro | Gap SISTER e priorità |
+| Capacità | Comparabilitalia | Borsino Immobiliare / BorsinoPro / AgenziePro | Gap SISTER e priorità |
 |---|---|---|---|
-| Dati di mercato | La pagina funzionalità dichiara oltre 3,5 milioni di comparabili, ricerca delle compravendite e accesso a dati degli atti. Verificato nell'applicazione: ricerca di singole compravendite con prezzo, data, indirizzo, foglio e mappale; l'atto è a pagamento. | Il portale pubblica quotazioni e andamenti territoriali; BorsinoPro dichiara oltre 4 milioni di vendite e dati sugli annunci storici. | **P0 – persistenza e diritti.** SISTER non ha una banca dati di compravendite selezionabile. Una fonte esiste (Openapi `IT-rm_value`, tramite opendata) e SISTER raggiunge il database opendata, ma le tabelle delle risposte sono vuote e nessun codice le popola: manca la persistenza lato opendata. Restano da verificare diritti di conservazione e uso nei report, copertura, aggiornamento e costo per area (vedi la sezione dedicata). I conteggi dei concorrenti sono dichiarazioni pubbliche, non verifiche indipendenti. |
-| Ricerca per area e trend | Ricerca nazionale, archivio, mappa e analisi storiche dei prezzi per segmento. | Quotazioni per comune e zona, variazioni annue, numero di vendite e analisi di microarea; BorsinoPro descrive anche dati territoriali e socioeconomici. | **P1.** SISTER già elabora serie OMI semestrali, confronti/benchmark di zona e contesto NTN/territoriale nel codice locale. Il gap è un workspace unico che esponga trend per segmento e distingua con chiarezza quotazioni, prezzi richiesti e transazioni. |
-| Selezione dei comparabili | Ricerca, filtri, archivio personale, mappa, dati immobiliari personali e schede di comparabili. | Analisi di immobili venduti o in vendita per microarea e confronto con un prezzo desiderato. | **P1 – dopo la licenza dati.** Mancano ricerca di singole compravendite, criteri di inclusione/esclusione, archivio di lavoro e confronto del subject con i comparabili. |
-| Metodo di stima | eMCA/Comparator con caratteristiche, indici mercantili, prezzi marginali e prezzi corretti; anche stima del saggio di capitalizzazione ed eDCF. Comparator ed eDCF verificati con dati ipotetici; eMCA non eseguito. | BorsinoPro descrive più strumenti di valutazione e calcolatori per tipologie diverse. | **P1.** SISTER calcola riferimenti e aggregati; non offre ancora un calcolo comparativo con rettifiche dichiarate e risultati riproducibili. |
-| Report professionale | Generazione di un rapporto di valutazione editabile, dichiarato coerente con CVI e IVS. Verificato: il Comparator scarica un rapporto `.rtf`; la conformità dichiarata non è stata valutata. | Report personalizzati di stima, secondo la descrizione pubblica di BorsinoPro. | **P2.** Manca un rapporto autonomo che descriva incarico, data, subject, fonti, metodo, comparabili, rettifiche, ipotesi, limiti e conclusione. |
-| Calcoli economici e fiscali | Saggio di capitalizzazione, eDCF, Property Value e monitoraggio di portafoglio sono descritti tra i prodotti. | Portale con calcolatori; BorsinoPro descrive, tra gli altri, valore catastale/IMU, capitalizzazione, redditività, nuda proprietà e imposte. | **P3.** Estendere i calcolatori solo quando c'è un caso d'uso prioritario e le assunzioni sono esplicite. L'analisi OMI di SISTER include già riferimenti vendita/affitto e rendimento lordo per zona. |
-| Monitoraggio | Comparabilitalia descrive un portafoglio immobiliare con aggiornamento dei valori e avvisi. | Borsino Immobiliare pubblica aggiornamenti e andamento territoriale; il livello di allerta automatica non è verificato. | **P3.** SISTER aggrega informazioni dei soggetti, ma non è stato trovato un monitoraggio periodico del valore di mercato con variazioni e notifiche. |
-| Distribuzione e onboarding | Demo gratuita, corso e formazione sono descritti sul sito. | Portale pubblico con quotazioni, guide, calcolatori, API e prodotto professionale separato. | **P4.** Un esploratore pubblico delle quotazioni o API di stima è un prodotto distinto. Da considerare solo dopo il flusso interno e i diritti sui dati. |
+| Dati di mercato | La pagina funzionalità dichiara oltre 3,5 milioni di comparabili, ricerca delle compravendite e accesso a dati degli atti. Verificato nell'applicazione: ricerca di singole compravendite con prezzo, data, indirizzo, foglio e mappale; l'atto è a pagamento. | Il portale pubblica quotazioni e andamenti territoriali. AgenziePro dichiara oltre 4 milioni di compravendite in un modulo e oltre 5 milioni di comparabili venduti nella tabella di confronto; afferma di mostrare mappa, indirizzo e dati catastali, oltre ad annunci attuali e passati con storia dei prezzi e permanenza sul mercato. La stessa pagina dichiara aggiornamenti regolari, senza indicarne cadenza. | **P0 – diritti, copertura e provenienza.** SISTER non ha ancora una banca dati di compravendite interrogabile: il database locale opendata contiene un batch RMV con dieci vendite e quattro risposte di quotazione avanzata, ma il codice SISTER non legge queste tabelle. È provata la persistenza di un campione, non la copertura, la freschezza o la continuità dell'aggiornamento. Restano da verificare i diritti di visualizzazione, conservazione ed esportazione/report, la copertura e il costo per area (vedi la sezione dedicata). I conteggi e le caratteristiche dichiarate dai concorrenti non sono verifiche indipendenti. |
+| Ricerca per area e trend | Ricerca nazionale, archivio, mappa e analisi storiche dei prezzi per segmento. | AgenziePro descrive serie di prezzi e vendite per comune e microzona, analisi di immobili venduti/in vendita per area o raggio, tipologie e categorie catastali, fasce di prezzo e tempi medi di mercato; include dati socioeconomici e territoriali. | **P1.** SISTER già elabora serie OMI semestrali, confronti/benchmark di zona e contesto NTN/territoriale nel codice locale. Il gap è un workspace unico che esponga trend per segmento e distingua con chiarezza quotazioni, prezzi richiesti e transazioni. Copertura, granularità e definizioni delle metriche pubblicizzate da AgenziePro andrebbero verificate prima di un confronto funzionale puntuale. |
+| Selezione dei comparabili | Ricerca, filtri, archivio personale, mappa, dati immobiliari personali e schede di comparabili. | AgenziePro dichiara analisi del venduto e degli annunci per microarea e confronto dei prezzi selezionati con un prezzo desiderato. La pagina non chiarisce se selezioni e criteri siano salvabili come archivio di lavoro. | **P1 – dopo la licenza dati.** Il fascicolo e gli scenari sono stati implementati nel checkout. Mancano ancora ricerca di singole compravendite, criteri di inclusione/esclusione, archivio dei comparabili e confronto del subject con dati verificati. |
+| Metodo di stima | eMCA/Comparator con caratteristiche, indici mercantili, prezzi marginali e prezzi corretti; anche stima del saggio di capitalizzazione ed eDCF. Comparator ed eDCF verificati con dati ipotetici; eMCA non eseguito. | AgenziePro pubblicizza 13 strumenti di valutazione per immobili residenziali, commerciali, produttivi e pertinenziali, algoritmi basati su IA e fino a 70 parametri per tipologia; metodo, validazione e accuratezza non sono verificati. | **P1.** Il fascicolo consente di registrare scenari e ipotesi e, facoltativamente, l'intervallo conclusivo deciso dall'utente. Non calcola ancora un valore comparativo con rettifiche dichiarate e risultati riproducibili. Non assumere che il numero di parametri o l'etichetta IA dimostrino accuratezza: servono metodo, campioni e misure d'errore verificabili. |
+| Report professionale | Generazione di un rapporto di valutazione editabile, dichiarato coerente con CVI e IVS. Verificato: il Comparator scarica un rapporto `.rtf`; la conformità dichiarata non è stata valutata. | AgenziePro dichiara tre modelli preimpostati e report personalizzabili senza limite, con marchio dell'agenzia e confronti con annunci, compravendite, mercato e contesto territoriale. | **P2.** È disponibile nel checkout un PDF autonomo del fascicolo con data, beni catastali, diritti, ipotesi, limiti e conclusione inserita dall'utente. Mancano incarico strutturato, fonti di mercato autorizzate, metodo, comparabili e rettifiche; la personalizzazione grafica non sostituisce tracciabilità e motivazione estimativa. |
+| Catasto, misure e contesto territoriale | Comparabilitalia offre Maps Explorer e AsSister; le prove e i limiti sono nella sezione di verifica diretta. | AgenziePro descrive mappe catastali, ricerca per indirizzo/dati catastali e intestatari, interrogazione su mappa, misurazione di planimetrie e aree satellitari, strumenti GeoRischi e GeoVincoli con rischi naturali e vincoli architettonici/paesaggistici. | **P3, previa verifica di fonti e perimetro.** SISTER integra già visure, dati catastali, geometrie e mappe; nell'inventario qui svolto non emerge un fascicolo equivalente per misure da planimetria/satellitari, rischi territoriali e vincoli. Verificare fonti ufficiali, aggiornamento, accuratezza e diritti prima di stimare il gap residuo o integrare dati. |
+| Calcoli economici e fiscali | Saggio di capitalizzazione, eDCF, Property Value e monitoraggio di portafoglio sono descritti tra i prodotti. | Il portale offre calcolatori; AgenziePro descrive imposte e costi d'acquisto, valore catastale, plusvalenza, cedolare secca, capitalizzazione, redditività, nuda proprietà, trading immobiliare e quote ereditarie. | **P3.** Estendere i calcolatori solo quando c'è un caso d'uso prioritario e le assunzioni sono esplicite. L'analisi OMI di SISTER include già riferimenti vendita/affitto e rendimento lordo per zona. |
+| Acquisizione clienti e distribuzione | Demo gratuita, corso e formazione sono descritti sul sito. | AgenziePro si presenta come piattaforma cloud personalizzata per singola agenzia; propone pagine per stima online, quotazioni locali, servizi di vendita/affitto e recruiting, brochure e moduli di acquisizione contatti collegabili al sito dell'agenzia. La pagina indica abbonamenti annuali e una prova guidata di 7 giorni. | **P4, fuori dal nucleo estimativo corrente.** Le pagine marketing e la raccolta lead servono un prodotto rivolto alle agenzie immobiliari; considerarle solo se SISTER definisce esplicitamente agenzie e acquisizione clienti tra gli utenti e i casi d'uso prioritari. |
+| Monitoraggio | Comparabilitalia descrive un portafoglio immobiliare con aggiornamento dei valori e avvisi. | Borsino Immobiliare pubblica aggiornamenti e andamento territoriale; AgenziePro descrive dati aggiornati regolarmente, ma non specifica allarmi automatici o un monitoraggio periodico dei singoli beni. | **P3.** SISTER aggrega informazioni dei soggetti, ma non è stato trovato un monitoraggio periodico del valore di mercato con variazioni e notifiche. |
+| Esposizione pubblica e formazione | Demo gratuita, corso e formazione sono descritti sul sito. | Portale pubblico con quotazioni, guide, calcolatori, API, prodotto professionale separato e servizio AgenziePro su abbonamento con prova guidata. | **P4.** Un esploratore pubblico delle quotazioni o API di stima è un prodotto distinto. Da considerare solo dopo il flusso interno e i diritti sui dati. |
+
+## Verifica delle funzioni pubbliche di AgenziePro
+
+**Data:** 8 dicembre 2026. **Accesso:** pagina pubblica [AgenziePro — software di valutazione e acquisizione immobili](https://borsinoimmobiliare.it/software/agenzie-pro/#ancor-call). Non ho aperto un account, richiesto la prova o verificato strumenti e dati dopo l'accesso.
+
+La pagina presenta una piattaforma cloud personalizzata per agenzia e articola l'offerta in nove moduli:
+
+1. **Database immobiliare:** quotazioni per tipologia, comparabili di vendita, annunci attuali e passati con storia dei prezzi e permanenza, andamenti per comune e zona, dati socioeconomici e territoriali. Il dato dichiarato sui comparabili varia nella stessa pagina: oltre 4 milioni nel modulo database e oltre 5 milioni nella tabella di confronto.
+2. **Valutometri e report:** 13 strumenti per tipologie residenziali, commerciali, produttive e pertinenziali; tre report preimpostati e report personalizzati con marchio dell'agenzia. La tabella di confronto menziona algoritmi con IA e fino a 70 parametri per tipologia.
+3. **Analisi di mercato:** analisi del comune, zone e microaree; confronti di venduto e annunci in un'area o raggio, con tipologie, categorie catastali, fasce e medie di prezzo; confronto con un prezzo desiderato.
+4. **Misuratori immobiliari:** misurazione di superfici su planimetria caricata e su mappa satellitare, con riepiloghi e inserimento dei risultati nel rapporto di stima.
+5. **GeoRischi:** pericolosità sismica e idraulica, frane, eventi franosi, litologia e pendenza, raccolti in un fascicolo.
+6. **GeoVincoli:** ricerca cartografica di vincoli architettonici e paesaggistici e della relativa documentazione.
+7. **Ricerche catastali:** mappe di fogli e particelle, ricerca per indirizzo o dati catastali, unità e intestatari, interrogazione catastale da mappa.
+8. **Calcolatori:** imposte e costi d'acquisto, valore catastale, plusvalenza, cedolare secca, capitalizzazione, redditività, nuda proprietà, trading immobiliare ed eredità.
+9. **Acquisizione contatti:** pagine personalizzabili per stima online, quotazioni locali, vendita/affitto e recruiting, oltre a brochure e moduli per raccogliere lead; le pagine possono collegarsi al sito dell'agenzia.
+
+La pagina dichiara personalizzazione grafica per ciascuna agenzia, attivazione senza programmazione, abbonamento annuale e una prova di 7 giorni con presentazione guidata. Le descrizioni di precisione, aggiornamento, fonti, numero di dati e prestazioni restano dichiarazioni del fornitore; questa rilevazione non ne verifica accuratezza, copertura, licenze o risultati.
 
 ## Verifica diretta di Comparabilitalia
 
@@ -93,62 +121,50 @@ L'estrazione dei dati dagli atti è a pagamento in tutti i piani. La guida di eT
 - Le compravendite sono già collegate all'identità catastale del bene. È lo stesso collegamento su cui si basa SISTER, quindi una fonte di transazioni con foglio e mappale si aggancerebbe ai beni già presenti in visura.
 - Comparabilitalia non automatizza il portale SISTER: AsSister e il calcolo del prezzo medio partono da visure ed elenchi che l'utente scarica a mano. L'acquisizione automatica di visure, superfici e intestatari resta l'elemento distintivo di SISTER.
 - Il calcolo comparativo e l'eDCF sono moduli a inserimento manuale con rapporto `.rtf`. Le Fasi 3 e 4 del piano restano valide; il riferimento da superare è un rapporto editabile generato in pochi secondi.
+- AgenziePro combina analisi e valutazione con un'offerta di acquisizione clienti per agenzie. È un riferimento per report, dati e ricerche, ma le landing page, il brand dell'agenzia e la raccolta lead rispondono a un obiettivo commerciale distinto dal fascicolo valutativo di SISTER.
+- La pagina AgenziePro elenca catasto, misurazioni, rischi e vincoli; SISTER ha già visure e cartografia catastale, quindi il residuo va valutato funzione per funzione e sulla base delle fonti. Le nuove capacità non si deducono dai nomi dei moduli: vanno verificati dati, provenienza, aggiornamento, accuratezza e diritti d'uso.
+- Le dichiarazioni numeriche della pagina AgenziePro non sono una base per stimare la copertura necessaria a SISTER. Il P0 è ora misurare copertura e freschezza e definire diritti e provenienza delle risposte già persistite; il P1 resta integrazione, selezione e confronto tracciabile; il funnel marketing resta P4 e dipende dalla definizione degli utenti prioritari.
 
-## Dati di mercato raggiungibili tramite opendata
+## Risposte immobiliari persistite e integrazione SISTER
 
-**Data:** 16 novembre 2026. **Verifica:** interrogazione in sola lettura del database PostgreSQL locale `opendata` (127.0.0.1:5432), solo conteggi e struttura; nessuna chiamata ai provider.
+**Data:** 8 dicembre 2026. **Verifica:** catalogo e conteggi in transazione PostgreSQL read-only sul database locale `opendata`; controllo dei soli nomi dei campi JSON; nessun valore di vendita o indirizzo esposto e nessuna chiamata ai provider.
 
 ### Cosa SISTER legge già e cosa c'è nel database
 
-SISTER legge già dal server opendata, in sola lettura e con degrado silenzioso se la fonte manca: i nomi di soggetti ([`subject_names.py`](../sister/subject_names.py)), i prezzi richiesti dei database `immobiliare` e `idealista`, ottenuti sostituendo il nome del database nel DSN ([`market_quotes.py`](../sister/market_quotes.py)), e le quotazioni OMI. Il canale per leggere dati di mercato quindi esiste.
+SISTER legge già alcuni dati dal server opendata, in sola lettura e con degrado silenzioso se la fonte manca: nomi di soggetti ([`subject_names.py`](../sister/subject_names.py)) e prezzi richiesti dai database `immobiliare` e `idealista` ([`market_quotes.py`](../sister/market_quotes.py)). Le quotazioni OMI provengono dai relativi dati territoriali. Nel codice esaminato non c'è ancora un lettore SISTER per le due tabelle immobiliari sotto: la presenza di tabelle e risposte non significa che siano già disponibili nella UI o nei fascicoli.
 
-Per le risposte dei servizi immobiliari la situazione verificata è questa:
-
-| Elemento | Stato |
-|---|---|
-| `realestate_rmv`, `realestate_sqm_value_start`, `realestate_sqm_value_advanced` | Esistono, ma nello schema `empty` (non in `opendata`) e **con 0 righe** |
-| Tabelle Comparabili (4) | Stessa situazione: schema `empty`, vuote. Riguardano il prodotto legacy `comparabili.openapi.it` |
-| Chi le popola | **Nessuno.** Nel repository opendata non ho trovato codice che scriva in queste tabelle né migrazioni che le creino; le rotte le leggono soltanto (`/realestate/results`) |
-| Dove finiscono le risposte | Come file JSON in `outputs/openapi/` (in locale due file di prova per le quotazioni al m²), non nel database |
-| Schema `_cadastral_sales` | Contiene la vista `raw_references` (comune, sezione, foglio, particella), ricavata da `cadastral_queries` (415 righe, 17 comuni, 133 particelle) e `cadastral_prospects` (52 righe). Sono riferimenti catastali, **senza prezzi né date** |
-| Variabile del DSN | Il codice legge `OPENDATA_DATABASE_DSN`, mentre `.env` definisce `OPENDATA_DATABASE_DSN_LOCALHOST`. Non ho trovato dove le due si raccordano: se non lo fanno, le letture opzionali restano disattivate senza avviso |
-
-**Conclusione:** oggi SISTER non può leggere dal database risposte di compravendite, quotazioni o annunci. Il collegamento c'è; manca la **persistenza lato opendata**.
-
-### Architettura consigliata
-
-opendata chiama il provider (chiave, credito, limiti di frequenza) e salva ogni risposta; SISTER legge soltanto, senza chiavi né costi, come già fa per immobiliare e idealista.
-
-- **Costo:** nessuna chiamata a pagamento per ogni visualizzazione di pagina. Si paga alla richiesta, una volta per zona, categoria e semestre, e il risultato è condiviso.
-- **Riproducibilità:** un caso archiviato punta alle righe salvate, quindi gli stessi input e risultati si ricostruiscono anche se la fonte live cambia (criterio di accettazione della Fase 1).
-- **Controllo:** un solo punto in cui si decidono quote, wallet e aggiornamenti.
-- **Limiti:** il dato è fermo alla data della richiesta; la conservazione nel database richiede diritti d'uso espliciti (P0); SISTER dovrebbe usare un ruolo di sola lettura limitato alle tabelle di mercato.
-
-### Cosa salvare (proposta)
-
-Le tabelle attuali non bastano: `realestate_rmv` ha una sola colonna JSON con una lista, mentre la risposta reale è annidata (`sales[]` con più unità per atto). Conviene salvare in tabelle normalizzate, nello schema `opendata`, creandole con una migrazione, e conservare la risposta grezza per l'audit.
-
-| Tabella | Contenuto | Come SISTER la aggancia |
+| Tabella verificata nello schema `opendata` | Struttura e contenuto osservati | Uso possibile e limite attuale |
 |---|---|---|
-| Richieste | endpoint, parametri, id del provider, stato ed esito, data, crediti spesi | provenienza e data per ogni valore mostrato |
-| Compravendite (`IT-rm_value`) | codice univoco, prezzo, data di registrazione, coordinate, superficie totale, distanza; per unità: categoria catastale, superficie dichiarata ed effettiva, zona OMI, settore, codice Belfiore del comune, ufficio, indirizzo | comune + zona OMI + categoria + superficie + prossimità |
-| Annunci (`IT-comparable`) | data della richiesta, tipo, categoria, prezzo, €/m², m², locali, piano, ascensore, comune ISTAT | comune e raggio (la risposta non ha coordinate) |
-| Quotazioni (`IT-sqm_*`) | indirizzo, tipo, contratto, min/med/max dell'offerta, contesto (mix annunci, giorni di vendita, dinamica, rischio sismico) | indirizzo geocodificato o comune |
+| `realestate_sqm_value_advanced` | 4 righe, tutte `success=true`. Colonne `id`, `data` JSON, `success`, `message`, `error`. Il payload contiene la quotazione `min/med/max` e blocchi di contesto quali distribuzione annunci, dimensioni, tempistiche, demografia e vendite di zona. | Riferimento statistico e contesto di mercato per indirizzo/tipologia; non è una lista di compravendite né un comparabile individuale. SISTER non lo legge ancora. |
+| `realestate_rmv` | 1 riga; `data` è una lista JSON con 10 vendite nel campione osservato. | Base tecnica per ricerca e selezione di vendite; il singolo oggetto va estratto dalla lista e confrontato per area, categoria, data e superficie. Una riga di risposta non equivale a una copertura di mercato ampia. |
+| Tabelle omonime nello schema `empty` | Presenti ma vuote; non sono le tabelle popolate da questa verifica. | Le query SISTER devono puntare esplicitamente allo schema `opendata`. |
 
-**Attenzione al legame con il bene:** la risposta delle compravendite non riporta foglio né particella, solo il codice del comune (Belfiore), la zona OMI, la categoria e le coordinate. Il collegamento al bene catastale avviene quindi per comune, zona, categoria e prossimità, non per particella. Serve inoltre una colonna per il codice catastale del comune in SISTER, oggi assente in `visura_properties` (lacuna già annotata in `CLAUDE.md`).
+Il repository opendata contiene un importatore insert-only di risposte salvate (`scripts/import_realestate_responses.py`), che scrive i payload nei due modelli. La struttura corrente non conserva in colonne dedicate la data di acquisizione o tutti i parametri della richiesta; l'importatore dichiara inoltre che i parametri della richiesta RMV non sono salvati nella tabella. I conteggi fotografano il database locale all'8 dicembre 2026: non dimostrano un aggiornamento periodico, copertura geografica o completezza.
+
+**Conclusione:** la persistenza tecnica non è più il blocco: nel database locale ci sono risposte utilizzabili come fonte per nuove funzioni. Il divario immediato è l'integrazione read-only in SISTER, con provenienza e freschezza tracciabili, più la misurazione della copertura. Quattro quotazioni e un batch di dieci vendite sono un campione iniziale, non una base nazionale dimostrata.
+
+### Architettura e prove da conservare
+
+OpenData resta il confine per acquisizione, crediti e importazione delle risposte; SISTER dovrebbe interrogare i dati salvati con un ruolo PostgreSQL di sola lettura e non invocare provider o consumare crediti durante la consultazione dei fascicoli.
+
+- **Quotazioni:** presentare la risposta avanzata come indicatore statistico con tipologia, ambito e data dichiarati; tenerla distinta da prezzi richiesti e vendite concluse.
+- **Vendite:** espandere la lista RMV in un read model interrogabile per area, periodo, categoria e superficie, mantenendo l'id del payload OpenData per la provenienza. Il match con il bene catastale è geografico e per caratteristiche disponibili, non un collegamento certo alla particella.
+- **Riproducibilità:** quando i termini consentono archiviazione e report, il caso dovrebbe conservare l'id della risposta e gli identificativi delle vendite selezionate, i criteri di inclusione/esclusione e uno snapshot minimo autorizzato.
+- **Metadati:** aggiungere o ricavare in modo verificabile endpoint, parametri della richiesta, data di acquisizione/importazione e policy d'uso. Le colonne correnti non bastano a ricostruire da sole tutti questi elementi.
+- **Diritti:** la disponibilità indicata per realizzare nuove funzioni non sostituisce la registrazione delle condizioni che governano visualizzazione, conservazione, esportazione e uso nei rapporti professionali.
 
 ### Effetto sul piano
 
-- **Fase 0:** la fonte di compravendite non va più cercata, va verificata: termini di conservazione e riuso, copertura misurata (il provider dichiara dati dal 2019, ritardo di 15–35 giorni e copertura dell'87%, non verificata) e costo per area.
-- **Fase 1:** il fascicolo salva il riferimento alla richiesta e alle righe usate, non una copia dei risultati.
-- **Fase 2:** la ricerca di compravendite diventa una query sulle tabelle locali (comune, zona OMI, categoria, periodo, raggio), con esclusioni motivate; l'aggiornamento è un lavoro periodico di opendata.
-- **Fasi 3 e 4:** calcoli e rapporto citano l'id della richiesta e la data, e le righe incluse o escluse.
-- **Pagina zona OMI:** ogni compravendita porta la propria zona OMI, quindi le aggregazioni per zona sono esatte; gli annunci, senza coordinate né zona, restano indicativi.
-- **Fase 5:** gli snapshot periodici degli annunci e la serie mensile €/m² per comune (`IT-avg_sqm_value_history`) alimentano il confronto con le serie OMI semestrali.
+- **Fase 0:** verificare termini di riuso, copertura effettiva per comune/tipologia/periodo, freschezza, frequenza di importazione e costo per area. Il campione attuale non misura la copertura.
+- **Fase 1:** aggiungere al fascicolo evidenze di quotazione e vendite solo attraverso il nuovo lettore; collegare ogni voce alla fonte, data e ambito. L'attuale snapshot del caso non include ancora queste prove.
+- **Fase 2:** interrogare `opendata.realestate_rmv` e `opendata.realestate_sqm_value_advanced` tramite una query/read model delimitata, non il provider. Consentire selezione ed esclusione motivate delle vendite e segnalare campi mancanti.
+- **Fasi 3 e 4:** calcoli e report citano id sorgente, acquisizione, data del dato e righe incluse/escluse; applicare prima le regole di conservazione e report-use.
+- **Pagina zona OMI:** usare le vendite solo per aggregazioni nei limiti dei campi e delle coperture effettive; tenere separati valori OMI, quotazioni OpenData, prezzi degli annunci e prezzi di vendita.
+- **Fase 5:** valutare trend e serie storiche solo dopo avere un flusso di aggiornamento e timestamp affidabili; il campione presente non dimostra uno storico.
 
-### Stato delle query in opendata
+### Stato storico delle query in opendata (verifica del 16 novembre)
 
-Corretto il 16 novembre 2026 nel working tree di opendata (non ancora committato):
+Le note seguenti descrivono il codice e i test esaminati il 16 novembre 2026; non sono una nuova verifica delle rotte. La ricognizione del database dell'8 dicembre è riportata sopra.
 
 - **Richieste valide:** costruttori che validano come il provider (tipo numerico per le quotazioni; mesi `"01"`–`"12"`, raggio 50–20.000 m, codici `cc` e periodo dal 2019 per le compravendite). Una richiesta non valida non consuma né chiamate né crediti.
 - **Quotazioni "avanzate":** il form e la rotta non inviano più condizione, piano e ascensore, che il provider non legge (la richiesta richiede solo indirizzo, tipo e contratto).
@@ -156,9 +172,9 @@ Corretto il 16 novembre 2026 nel working tree di opendata (non ancora committato
 - **Crediti:** le due rotte delle quotazioni ora richiedono l'accesso e scalano i crediti già previsti (3 e 5), come le compravendite.
 - **Test:** 50 nuovi test sul codice reale; i 115 esistenti restano verdi.
 
-Non toccato, da decidere:
+Non verificato in quella ricognizione, da decidere:
 
-- la **persistenza** descritta sopra;
+- il lettore SISTER per le risposte persistite e l'aggiornamento ricorrente dei dati;
 - l'incapsulamento di `IT-comparable`, `IT-omi` e `IT-avg_sqm_value_history`, presenti nella specifica ma non nel codice;
 - la differenza di nome `IT-rmv` / `IT-rm_value`: il percorso attivo non è verificato in produzione;
 - i listini interni (0,04 / 0,05 / 0,10 € per chiamata) rispetto ai prezzi attuali dei provider (da 0,35 €);
@@ -183,7 +199,7 @@ Le fasi sono ordinate per dipendenze, non per una stima temporale. La disponibil
 
 - Creare un caso di valutazione distinto dal record catastale: scopo, utente, data di riferimento, bene o beni, tipo di diritto, quota, assunzioni e stato del caso.
 - Partire da un bene in visura e acquisire una fotografia immutabile degli input utilizzati: identità catastale completa, superfici e fonte, caratteristiche note, posizione e diritti.
-- Aggregare nel fascicolo le evidenze disponibili senza confonderle: valore catastale, OMI, riferimento da annunci e valutazioni inserite dall'utente.
+- Aggregare nel fascicolo le evidenze disponibili senza confonderle: valore catastale, OMI, riferimento da annunci, quotazioni avanzate OpenData, vendite RMV selezionate e valutazioni inserite dall'utente.
 - Salvare per ogni evidenza fonte, ambito geografico, data, periodo di riferimento, unità di misura, numerosità quando disponibile, modalità di acquisizione e note sui limiti.
 - Riutilizzare `calculation_snapshot` per i calcoli ripetibili quando opportuno, ma mantenere i casi valutativi e i loro scenari come record di lavoro autonomi e storicizzati.
 - Permettere di duplicare il caso e confrontare scenari senza sovrascrivere il precedente.
@@ -192,7 +208,7 @@ Le fasi sono ordinate per dipendenze, non per una stima temporale. La disponibil
 
 ### Fase 2 — Ricerca e selezione delle compravendite (**P1, subordinata alla Fase 0**)
 
-- Ricercare per comune, zona, raggio o microarea, tipologia, periodo, superficie, prezzo e prezzo unitario, con filtri compatibili con i campi effettivamente concessi dal provider. La ricerca interroga le tabelle di compravendite salvate da opendata (vedi "Dati di mercato raggiungibili tramite opendata"), non il provider.
+- Ricercare per comune, zona, raggio o microarea, tipologia, periodo, superficie, prezzo e prezzo unitario, con filtri compatibili con i campi presenti nei payload. La ricerca interroga `opendata.realestate_rmv` tramite il read model SISTER (vedi "Risposte immobiliari persistite e integrazione SISTER"), non il provider.
 - Offrire vista elenco e mappa, mostrando per ogni risultato i metadati disponibili e la provenienza, senza esporre dati personali non autorizzati.
 - Consentire di includere/escludere un comparabile con motivazione; segnalare record incompleti, duplicati, troppo distanti o non confrontabili.
 - Conservare nel caso una copia o un riferimento stabile dell'evidenza secondo il contratto dati; non affidare la riproducibilità a una ricerca live.
@@ -247,8 +263,8 @@ Le fasi sono ordinate per dipendenze, non per una stima temporale. La disponibil
 
 ## Rischi e decisioni da prendere
 
-1. **Licenza dei dati di compravendita:** senza diritti adeguati non sviluppare una banca dati concorrente basata su acquisizione non autorizzata; usare le fonti già disponibili mantenendo i limiti attuali. Vale anche per il salvataggio delle risposte Openapi nel database opendata, letto da SISTER.
-2. **Persistenza lato opendata:** finché le risposte non vengono salvate (tabelle vuote, schema `empty`, nessuna migrazione), SISTER non ha nulla da leggere. Decidere schema, migrazione, ruolo di sola lettura e frequenza di aggiornamento prima di scrivere codice in SISTER.
+1. **Diritti dei dati di compravendita:** la presenza delle risposte nel database non definisce da sola i diritti di visualizzazione, conservazione, esportazione o uso nei report. Registrare le condizioni prima di esporre o archiviare evidenze nei casi.
+2. **Integrazione e aggiornamento:** le tabelle nello schema `opendata` sono presenti e contengono un campione; SISTER non ha ancora un lettore. Verificare ruolo read-only, query/read model, importazione ricorrente, timestamp e copertura prima di usare i dati per analisi estese.
 3. **Scopo della stima:** scegliere il primo caso d'uso e la popolazione utente. Il supporto patrimoniale derivato da visura ha requisiti diversi da una valutazione per credito o da una perizia.
 4. **Copertura e freschezza:** fissare soglie minime e modalità di visualizzazione per aree con pochi dati; dichiarare l'ultimo aggiornamento.
 5. **Diritti reali e superfici:** non applicare automaticamente una rettifica di mercato alla quota catastale o a diritti diversi dalla piena proprietà senza input e metodo convalidati.
@@ -264,6 +280,7 @@ Le fasi sono ordinate per dipendenze, non per una stima temporale. La disponibil
 - [Comparabilitalia — guide](https://app.comparabilitalia.it/new/guide) — guide dei servizi, lette integralmente (richiede l'accesso).
 - [Borsino Immobiliare — pagina iniziale](https://borsinoimmobiliare.it/) — quotazioni, andamenti, guide, calcolatori e API.
 - [BorsinoPro — piattaforma professionale](https://borsinoimmobiliare.it/software/borsino-pro/) — moduli e capacità descritti per il prodotto professionale.
+- [AgenziePro — software di valutazione e acquisizione immobili](https://borsinoimmobiliare.it/software/agenzie-pro/#ancor-call) — moduli, funzioni e prova guidata come descritti pubblicamente; pagina consultata l'8 dicembre 2026.
 - [Borsino Immobiliare — quotazioni di Roma](https://borsinoimmobiliare.it/quotazioni-immobiliari/lazio/roma-provincia/roma/) — esempio pubblico di indicatori comunali e quotazioni per zona.
 - [Borsino Immobiliare — capitalizzazione dei redditi](https://borsinoimmobiliare.it/calcolatori/calcola-capitalizzazione-redditi/) — esempio pubblico di calcolatore.
 - [Borsino Immobiliare — API dati immobiliari](https://borsinoimmobiliare.it/software/api-mercato-immobiliare/) — offerta API come presentata pubblicamente.
@@ -280,5 +297,7 @@ Le fasi sono ordinate per dipendenze, non per una stima temporale. La disponibil
 - [Lettura dei nomi dal database opendata](../sister/subject_names.py)
 - [Client dei servizi immobiliari in opendata](../../opendata/opendata/openapi/realestate.py) — costruttori di richiesta, risposte in attesa, quotazioni e compravendite.
 - [Rotte immobiliari di opendata](../../opendata/opendata/routers/realestate.py) — crediti, validazione e `request_status`.
+- [Importatore delle risposte immobiliari](../../opendata/scripts/import_realestate_responses.py) — inserimento insert-only delle risposte nei modelli OpenData.
+- [Migrazione delle tabelle immobiliari](../../opendata/alembic/versions/20261208_realestate_market_data.py) — `realestate_sqm_value_advanced` e `realestate_rmv` nello schema `opendata`.
 - [Specifica Openapi immobiliare](../../opendata/configuration/realestate.openapi.json) — `IT-rm_value`, `IT-comparable`, `IT-sqm_value_*`, `IT-omi`, `IT-avg_sqm_value_history`.
 - [Test delle query immobiliari](../../opendata/tests/test_realestate_payloads.py)

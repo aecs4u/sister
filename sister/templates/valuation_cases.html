@@ -1,0 +1,44 @@
+{% extends "_base.html" %}
+{% from "components/hero.html" import hero_section %}
+
+{% block page_title %}I miei fascicoli di valutazione{% endblock %}
+
+{% block content %}
+{% call hero_section('I miei fascicoli di valutazione', 'fa-folder-open', '/', 'Dashboard', breadcrumb_parent='Valutazioni', breadcrumb_current='I miei fascicoli') %}
+    Fascicoli privati con dati catastali, diritti, scenari e rapporti PDF.
+{% endcall %}
+
+<main class="container-fluid py-3">
+    <div class="alert alert-info small" role="note">
+        I fascicoli conservano i dati catastali e le ipotesi che inserisci. Le quotazioni OMI, i prezzi richiesti e i dati di compravendita non sono archiviati o inclusi nei rapporti finché non ne sono verificati i diritti d'uso.
+    </div>
+    {% if cases %}
+    <div class="row g-3">
+        {% for case in cases %}
+        <div class="col-12 col-md-6 col-xl-4">
+            <article class="card h-100 shadow-sm">
+                <div class="card-body d-flex flex-column">
+                    <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                        <h2 class="h5 mb-0"><a class="text-decoration-none" href="/valuation/cases/{{ case.case_id }}">{{ case.title }}</a></h2>
+                        <span class="badge text-bg-secondary">{{ status_labels.get(case.status, case.status) }}</span>
+                    </div>
+                    <p class="small text-muted mb-2">{{ purpose_labels.get(case.purpose, case.purpose) }} · {{ case.scenario_count }} scenari</p>
+                    {% if case.source_document_id %}<p class="small text-muted">Visura sorgente <a href="/documents/{{ case.source_document_id }}">#{{ case.source_document_id }}</a></p>{% endif %}
+                    <p class="small text-muted mt-auto mb-0">Aggiornato {{ case.updated_at.strftime('%d/%m/%Y %H:%M') if case.updated_at else '—' }}</p>
+                </div>
+                <div class="card-footer bg-transparent"><a class="btn btn-sm btn-outline-primary" href="/valuation/cases/{{ case.case_id }}">Apri fascicolo</a></div>
+            </article>
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="card border-0 shadow-sm">
+        <div class="card-body py-5 text-center">
+            <i class="fas fa-folder-open fa-2x text-muted mb-3" aria-hidden="true"></i>
+            <h2 class="h5">Non hai ancora fascicoli</h2>
+            <p class="text-muted mb-0">Apri una visura per soggetto, seleziona i beni catastali e crea il primo fascicolo di valutazione.</p>
+        </div>
+    </div>
+    {% endif %}
+</main>
+{% endblock %}

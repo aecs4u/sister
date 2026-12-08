@@ -1,0 +1,105 @@
+{% extends "_base.html" %}
+{% from "components/hero.html" import hero_section %}
+
+{% block page_title %}{{ case.case.title }}{% endblock %}
+
+{% block content %}
+{% call hero_section(case.case.title, 'fa-scale-balanced', '/valuation/cases', 'I miei fascicoli', breadcrumb_parent='Valutazioni', breadcrumb_current=case.case.title) %}
+    {{ purpose_labels.get(case.case.purpose, case.case.purpose) }} · {{ status_labels.get(case.case.status, case.case.status) }}
+{% endcall %}
+
+<main class="container-fluid py-3" data-valuation-case-detail>
+    <div class="alert alert-danger py-2 small" role="alert" data-valuation-case-action-error hidden></div>
+    <div class="alert alert-warning small" role="note">
+        Fascicolo indicativo, non perizia. I valori catastali sono basi fiscali. L'intervallo conclusivo è una tua ipotesi e non è calcolato da SISTER. Dati OMI, annunci e compravendite non sono archiviati finché non ne sono verificati i diritti di conservazione ed esposizione nei rapporti.
+    </div>
+
+    <section class="card shadow-sm mb-4" aria-labelledby="valuation-case-assets-heading">
+        <div class="card-body">
+            <h2 class="h5" id="valuation-case-assets-heading">Beni e dati catastali</h2>
+            {% if case.case.source_document_id %}<p class="small text-muted">Fonte: <a href="/documents/{{ case.case.source_document_id }}">visura catastale #{{ case.case.source_document_id }}</a>. I dati riportati qui sono la copia acquisita alla creazione dello scenario.</p>{% endif %}
+            <div class="table-responsive">
+                <table class="table table-sm align-middle">
+                    <thead><tr><th scope="col">Bene</th><th scope="col">Categoria</th><th scope="col">Superficie</th><th scope="col">Valore catastale (base fiscale)</th><th scope="col">Diritti dalla visura</th></tr></thead>
+                    <tbody>
+                    {% for asset in case.assets %}
+                        <tr>
+                            <th scope="row">
+                                {{ 'Terreno' if asset.identity.cadastre_type == 'T' else 'Fabbricato' }} · {{ asset.identity.municipality or 'Comune non indicato' }}{% if asset.identity.province %} ({{ asset.identity.province }}){% endif %}
+                                <div class="small text-muted">{% if asset.identity.section %}Sez. {{ asset.identity.section }} · {% endif %}Fg. {{ asset.identity.sheet }} · Part. {{ asset.identity.parcel }}{% if asset.identity.subunit %} · Sub. {{ asset.identity.subunit }}{% endif %}</div>
+                            </th>
+                            <td>{{ asset.category or 'Non indicata' }}</td>
+                            <td>{% if asset.area_sqm %}{{ asset.area_sqm }} m²<div class="small text-muted">{{ asset.area_source or 'Fonte non specificata' }}</div>{% else %}Non disponibile{% endif %}</td>
+                            <td>{% if asset.cadastral_value is not none %}€ {{ asset.cadastral_value }}{% if asset.cadastral_value_note %}<div class="small text-muted">{{ asset.cadastral_value_note }}</div>{% endif %}{% else %}Non disponibile{% endif %}</td>
+                            <td>
+                                {% if asset.rights %}<ul class="small mb-0 ps-3">{% for right in asset.rights %}<li>{{ right.right_description }}{% if right.share_display %} · quota {{ right.share_display }}{% else %} · quota non indicata{% endif %}</li>{% endfor %}</ul>{% else %}<span class="small text-muted">Nessun diritto associato nella visura sorgente.</span>{% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+        <h2 class="h4 mb-0">Scenari salvati</h2>
+        <form class="d-flex flex-wrap align-items-center gap-2" data-valuation-case-status-form data-action="/valuation/cases/{{ case.case.case_id }}/status">
+            <label class="small" for="valuation-case-status">Stato</label>
+            <select class="form-select form-select-sm" id="valuation-case-status" name="status">
+                {% for value, label in status_labels.items() %}<option value="{{ value }}"{% if value == case.case.status %} selected{% endif %}>{{ label }}</option>{% endfor %}
+            </select>
+            <button type="submit" class="btn btn-sm btn-outline-secondary">Aggiorna stato</button>
+        </form>
+    </div>
+
+    {% for scenario in case.scenarios %}
+        <section class="card shadow-sm mb-3" aria-labelledby="valuation-scenario-{{ scenario.scenario_no }}">
+            <div class="card-header d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <h3 class="h5 mb-0" id="valuation-scenario-{{ scenario.scenario_no }}">Scenario {{ scenario.scenario_no }} · {{ scenario.title }}</h3>
+                <a class="btn btn-sm btn-outline-primary" href="/valuation/cases/{{ case.case.case_id }}/report.pdf?scenario_no={{ scenario.scenario_no }}"><i class="fas fa-file-pdf me-1" aria-hidden="true"></i>Scarica rapporto PDF</a>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted">Data di riferimento: {{ scenario.reference_date.strftime('%d/%m/%Y') if scenario.reference_date else '—' }} · Snapshot acquisito il {{ scenario.snapshot.captured_at[:10] if scenario.snapshot.captured_at else '—' }}</p>
+                {% if scenario.assumptions %}<h4 class="h6">Assunzioni e note</h4><p class="text-break">{{ scenario.assumptions }}</p>{% else %}<p class="small text-muted">Nessuna assunzione inserita.</p>{% endif %}
+                {% if scenario.conclusion_min is not none or scenario.conclusion_max is not none %}
+                    <div class="alert alert-light border py-2"><strong>Intervallo conclusivo inserito dall'utente:</strong> € {{ scenario.conclusion_min or '—' }} – € {{ scenario.conclusion_max or '—' }}. SISTER non ha calcolato questo intervallo.</div>
+                {% else %}<p class="small text-muted">Nessun intervallo conclusivo inserito.</p>{% endif %}
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead><tr><th scope="col">Bene</th><th scope="col">Superficie / valore catastale</th><th scope="col">Diritti snapshot</th></tr></thead>
+                        <tbody>
+                        {% for asset in scenario.snapshot.assets or [] %}
+                            <tr>
+                                <th scope="row">{{ asset.identity.municipality or 'Comune non indicato' }} · Fg. {{ asset.identity.sheet }} · Part. {{ asset.identity.parcel }}{% if asset.identity.subunit %} · Sub. {{ asset.identity.subunit }}{% endif %}</th>
+                                <td>{% if asset.area_sqm %}{{ asset.area_sqm }} m²{% else %}Superficie non disponibile{% endif %}<br>{% if asset.cadastral_value is not none %}Valore catastale (base fiscale): € {{ asset.cadastral_value }}{% else %}Valore catastale non disponibile{% endif %}</td>
+                                <td>{% if asset.rights %}{% for right in asset.rights %}{{ right.right_description }}{% if right.share_display %} · quota {{ right.share_display }}{% else %} · quota non indicata{% endif %}{% if not loop.last %}<br>{% endif %}{% endfor %}{% else %}Non associati{% endif %}</td>
+                            </tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                <p class="small text-muted mt-3 mb-0">{{ scenario.snapshot.market_evidence.note or 'Non sono inclusi dati di mercato.' }}</p>
+            </div>
+        </section>
+    {% endfor %}
+
+    {% if case.case.status == 'open' %}
+    <section class="card border-primary shadow-sm mt-4" aria-labelledby="valuation-case-add-scenario-heading">
+        <div class="card-body">
+            <h2 class="h5" id="valuation-case-add-scenario-heading">Aggiungi uno scenario</h2>
+            <p class="small text-muted">Ogni scenario aggiunge un nuovo snapshot con data, assunzioni e intervallo facoltativo; quelli già salvati restano invariati.</p>
+            <form class="row g-3" data-valuation-case-scenario-form data-action="/valuation/cases/{{ case.case.case_id }}/scenarios">
+                <div class="col-12 col-md-5"><label class="form-label" for="scenario-title">Titolo</label><input class="form-control" id="scenario-title" name="title" maxlength="120" required></div>
+                <div class="col-12 col-md-3"><label class="form-label" for="scenario-date">Data di riferimento</label><input class="form-control" id="scenario-date" name="reference_date" type="date" required></div>
+                <div class="col-6 col-md-2"><label class="form-label" for="scenario-min">Minimo (€)</label><input class="form-control" id="scenario-min" name="conclusion_min" type="number" min="0.01" step="0.01"></div>
+                <div class="col-6 col-md-2"><label class="form-label" for="scenario-max">Massimo (€)</label><input class="form-control" id="scenario-max" name="conclusion_max" type="number" min="0.01" step="0.01"></div>
+                <div class="col-12"><label class="form-label" for="scenario-assumptions">Assunzioni e note</label><textarea class="form-control" id="scenario-assumptions" name="assumptions" maxlength="5000" rows="3"></textarea></div>
+                <div class="col-12"><button type="submit" class="btn btn-primary">Salva nuovo scenario</button></div>
+            </form>
+        </div>
+    </section>
+    {% endif %}
+</main>
+<script src="/static/js/valuation_cases.js?v=20261215a" defer></script>
+{% endblock %}

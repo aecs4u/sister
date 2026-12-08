@@ -25,6 +25,7 @@ from threading import Lock
 from typing import Any, AsyncIterable, AsyncIterator, Optional
 from urllib.parse import quote, urlencode, urlsplit
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -160,6 +161,27 @@ def _subject_page_data_payload(
                     values[key] = nested
             merged[field] = values
         omi_options[code] = merged
+    manual_assets = (kpis or {}).get("manual_valuation_assets") or []
+    valuation_case_assets = []
+    for item in manual_assets:
+        asset_key = str(item.get("asset_key") or "")
+        identity = item.get("identity") or {}
+        facts = item.get("case_facts") or {}
+        if not re.fullmatch(r"[a-f0-9]{64}", asset_key) or not isinstance(identity, dict):
+            continue
+        valuation_case_assets.append(
+            {
+                "asset_key": asset_key,
+                "identity": {**identity, "asset_key": asset_key},
+                "kind": item.get("kind"),
+                "category": facts.get("category"),
+                "area_sqm": facts.get("area_sqm"),
+                "area_source": facts.get("area_source"),
+                "cadastral_value": facts.get("cadastral_value"),
+                "cadastral_value_note": facts.get("cadastral_value_note"),
+                "rights": facts.get("rights") or [],
+            }
+        )
     return {
         "omi_estimates": omi_estimates,
         "omi_options": omi_options,
@@ -176,7 +198,10 @@ def _subject_page_data_payload(
                 else {}
             ),
         },
-        "manual_property_valuations": (kpis or {}).get("manual_valuation_assets") or [],
+        "manual_property_valuations": manual_assets,
+        # The case workflow only archives cadastral facts and current title rights. OMI and listing values remain
+        # live page references until their retention and report-use rights have been reviewed.
+        "valuation_case_assets": valuation_case_assets,
         "category_descriptions": category_descriptions or {},
     }
 
@@ -7120,6 +7145,287 @@ async def web_valuation(request: Request):
     theme = _get_theme(request)
     user = await _optional_user(request)
     return theme.render("valuation.html", request, user=user, **valuation_page_context())
+
+
+_VALUATION_CASE_PURPOSE_LABELS = {
+    "sale": "Vendita",
+    "purchase": "Acquisto",
+    "portfolio": "Patrimonio / portafoglio",
+    "credit": "Credito",
+    "tax": "Finalità fiscale",
+    "other": "Altro",
+}
+_VALUATION_CASE_STATUS_LABELS = {"open": "Aperto", "completed": "Completato", "archived": "Archiviato"}
+
+
+def _valuation_case_user_key(user) -> str:
+    from fastapi import HTTPException
+
+    key = _favorite_user_key(user)
+    if not key:
+        raise HTTPException(status_code=401, detail="Authentication required to manage valuation cases")
+    return key
+
+
+async def _authorized_valuation_case_source(source_key: str, user) -> dict[str, Any]:
+    """Resolve one short-lived subject page payload, preserving its user/document/subject access checks."""
+    from fastapi import HTTPException
+
+    with _SUBJECT_PAGE_DATA_CACHE_LOCK:
+        item = _SUBJECT_PAGE_DATA_CACHE.get(source_key)
+        if item and time.monotonic() - item["created"] > _SUBJECT_PAGE_DATA_CACHE_TTL:
+            _SUBJECT_PAGE_DATA_CACHE.pop(source_key, None)
+            item = None
+    if not item or item.get("user_key") != _favorite_user_key(user):
+        raise HTTPException(status_code=404, detail="La pagina catastale di origine non è più disponibile.")
+    document_id = item.get("document_id")
+    if document_id is not None:
+        document = await get_document_by_id(document_id)
+        if document is None:
+            raise HTTPException(status_code=404, detail="Il documento catastale di origine non è più disponibile.")
+        await _require_document_access(user, document_id)
+    subject_code = item.get("subject_code")
+    if subject_code and not _is_admin(user):
+        from .database import has_subject_access
+
+        if not await has_subject_access(_principal_keys(user), item.get("subject_kind"), subject_code):
+            raise HTTPException(status_code=404, detail="Accesso alla pagina catastale revocato.")
+    return item
+
+
+def _valuation_case_date(value: Any, *, default_today: bool = False):
+    from datetime import date
+
+    raw = str(value or "").strip()
+    if not raw and default_today:
+        return datetime.now(ZoneInfo("Europe/Rome")).date()
+    if not raw:
+        return None
+    try:
+        return date.fromisoformat(raw)
+    except ValueError:
+        return None
+
+
+def _valuation_case_amount_range(payload: dict[str, Any]) -> tuple[Decimal | None, Decimal | None]:
+    from fastapi import HTTPException
+
+    raw_min, raw_max = payload.get("conclusion_min"), payload.get("conclusion_max")
+    if raw_min is None and raw_max is None:
+        return None, None
+    minimum = _manual_valuation_decimal(raw_min)
+    maximum = _manual_valuation_decimal(raw_max)
+    if minimum is None or maximum is None:
+        raise HTTPException(
+            status_code=422,
+            detail="Inserisci un intervallo conclusivo valido, oppure lascia entrambi i campi vuoti.",
+        )
+    if maximum < minimum:
+        raise HTTPException(status_code=422, detail="Il massimo dell'intervallo deve essere almeno pari al minimo.")
+    return minimum, maximum
+
+
+@router.get("/valuation/cases", response_class=HTMLResponse)
+async def web_valuation_cases(request: Request, user=Depends(_require_auth)):
+    from .database import list_user_valuation_cases
+
+    cases = await list_user_valuation_cases(_valuation_case_user_key(user))
+    return _get_theme(request).render(
+        "valuation_cases.html",
+        request,
+        user=user,
+        cases=cases,
+        purpose_labels=_VALUATION_CASE_PURPOSE_LABELS,
+        status_labels=_VALUATION_CASE_STATUS_LABELS,
+    )
+
+
+@router.post("/valuation/cases", response_class=JSONResponse)
+async def web_create_valuation_case(request: Request, user=Depends(_require_auth)):
+    from fastapi import HTTPException
+    from .database import create_user_valuation_case
+
+    user_key = _valuation_case_user_key(user)
+    try:
+        payload = await request.json()
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(status_code=400, detail="Expected a JSON body") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="Expected a JSON object")
+    title = str(payload.get("title") or "").strip()
+    if not title or len(title) > 200:
+        raise HTTPException(status_code=422, detail="Il titolo deve contenere da 1 a 200 caratteri.")
+    purpose = str(payload.get("purpose") or "").strip().lower()
+    if purpose not in _VALUATION_CASE_PURPOSE_LABELS:
+        raise HTTPException(status_code=422, detail="Seleziona una finalità valida.")
+    scenario_title = str(payload.get("scenario_title") or "Scenario iniziale").strip()
+    if not scenario_title or len(scenario_title) > 120:
+        raise HTTPException(status_code=422, detail="Il titolo dello scenario deve contenere da 1 a 120 caratteri.")
+    reference_date = _valuation_case_date(payload.get("reference_date"), default_today=True)
+    if reference_date is None:
+        raise HTTPException(status_code=422, detail="La data di riferimento non è valida.")
+    assumptions = str(payload.get("assumptions") or "").strip() or None
+    if assumptions and len(assumptions) > 5000:
+        raise HTTPException(status_code=422, detail="Le assunzioni non possono superare 5000 caratteri.")
+    conclusion_min, conclusion_max = _valuation_case_amount_range(payload)
+    asset_keys = payload.get("asset_keys")
+    if not isinstance(asset_keys, list) or not asset_keys or len(asset_keys) > 500:
+        raise HTTPException(status_code=422, detail="Seleziona da 1 a 500 beni catastali.")
+    if any(not isinstance(key, str) or not re.fullmatch(r"[a-f0-9]{64}", key) for key in asset_keys):
+        raise HTTPException(status_code=422, detail="Uno o più beni selezionati non sono validi.")
+    source_key = str(payload.get("source_key") or "")
+    if not re.fullmatch(r"[a-f0-9]{32}", source_key):
+        raise HTTPException(status_code=422, detail="La pagina catastale di origine non è valida.")
+    source = await _authorized_valuation_case_source(source_key, user)
+    page_data = source.get("data") if isinstance(source.get("data"), dict) else {}
+    source_assets = page_data.get("valuation_case_assets") or []
+    assets_by_key = {
+        item.get("asset_key"): item for item in source_assets
+        if isinstance(item, dict) and isinstance(item.get("asset_key"), str)
+    }
+    selected_keys = list(dict.fromkeys(asset_keys))
+    if any(key not in assets_by_key for key in selected_keys):
+        raise HTTPException(
+            status_code=422,
+            detail="La selezione contiene beni che non appartengono alla pagina catastale aperta.",
+        )
+    source_document_id = source.get("document_id")
+    try:
+        case_id = await create_user_valuation_case(
+            user_key,
+            title=title,
+            purpose=purpose,
+            source_document_id=int(source_document_id) if source_document_id is not None else None,
+            assets=[assets_by_key[key] for key in selected_keys],
+            scenario_title=scenario_title,
+            reference_date=reference_date,
+            assumptions=assumptions,
+            conclusion_min=conclusion_min,
+            conclusion_max=conclusion_max,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    return JSONResponse({"ok": True, "case_id": case_id, "url": f"/valuation/cases/{case_id}"})
+
+
+@router.get("/valuation/cases/{case_id}", response_class=HTMLResponse)
+async def web_valuation_case(request: Request, case_id: str, user=Depends(_require_auth)):
+    from fastapi import HTTPException
+    from .database import get_user_valuation_case
+
+    if not re.fullmatch(r"[a-f0-9]{32}", case_id):
+        raise HTTPException(status_code=404, detail="Fascicolo non trovato.")
+    case = await get_user_valuation_case(case_id, _valuation_case_user_key(user))
+    if case is None:
+        raise HTTPException(status_code=404, detail="Fascicolo non trovato.")
+    return _get_theme(request).render(
+        "valuation_case.html",
+        request,
+        user=user,
+        case=case,
+        purpose_labels=_VALUATION_CASE_PURPOSE_LABELS,
+        status_labels=_VALUATION_CASE_STATUS_LABELS,
+    )
+
+
+@router.post("/valuation/cases/{case_id}/scenarios", response_class=JSONResponse)
+async def web_create_valuation_case_scenario(request: Request, case_id: str, user=Depends(_require_auth)):
+    from fastapi import HTTPException
+    from .database import create_user_valuation_case_scenario, get_user_valuation_case
+
+    if not re.fullmatch(r"[a-f0-9]{32}", case_id):
+        raise HTTPException(status_code=404, detail="Fascicolo non trovato.")
+    user_key = _valuation_case_user_key(user)
+    case = await get_user_valuation_case(case_id, user_key)
+    if case is None:
+        raise HTTPException(status_code=404, detail="Fascicolo non trovato.")
+    if case["case"]["status"] != "open":
+        raise HTTPException(status_code=409, detail="Riapri il fascicolo prima di aggiungere uno scenario.")
+    try:
+        payload = await request.json()
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(status_code=400, detail="Expected a JSON body") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="Expected a JSON object")
+    title = str(payload.get("title") or "").strip()
+    if not title or len(title) > 120:
+        raise HTTPException(status_code=422, detail="Il titolo dello scenario deve contenere da 1 a 120 caratteri.")
+    reference_date = _valuation_case_date(payload.get("reference_date"))
+    if reference_date is None:
+        raise HTTPException(status_code=422, detail="La data di riferimento non è valida.")
+    assumptions = str(payload.get("assumptions") or "").strip() or None
+    if assumptions and len(assumptions) > 5000:
+        raise HTTPException(status_code=422, detail="Le assunzioni non possono superare 5000 caratteri.")
+    conclusion_min, conclusion_max = _valuation_case_amount_range(payload)
+    try:
+        scenario_no = await create_user_valuation_case_scenario(
+            case_id,
+            user_key,
+            title=title,
+            reference_date=reference_date,
+            assumptions=assumptions,
+            conclusion_min=conclusion_min,
+            conclusion_max=conclusion_max,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from None
+    if scenario_no is None:
+        raise HTTPException(status_code=404, detail="Fascicolo non trovato.")
+    return JSONResponse({"ok": True, "scenario_no": scenario_no})
+
+
+@router.put("/valuation/cases/{case_id}/status", response_class=JSONResponse)
+async def web_update_valuation_case_status(request: Request, case_id: str, user=Depends(_require_auth)):
+    from fastapi import HTTPException
+    from .database import set_user_valuation_case_status
+
+    if not re.fullmatch(r"[a-f0-9]{32}", case_id):
+        raise HTTPException(status_code=404, detail="Fascicolo non trovato.")
+    user_key = _valuation_case_user_key(user)
+    try:
+        payload = await request.json()
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(status_code=400, detail="Expected a JSON body") from None
+    if not isinstance(payload, dict):
+        raise HTTPException(status_code=422, detail="Expected a JSON object")
+    status = str(payload.get("status") or "").strip().lower()
+    if status not in _VALUATION_CASE_STATUS_LABELS:
+        raise HTTPException(status_code=422, detail="Stato del fascicolo non valido.")
+    if not await set_user_valuation_case_status(case_id, user_key, status):
+        raise HTTPException(status_code=404, detail="Fascicolo non trovato.")
+    return JSONResponse({"ok": True, "status": status})
+
+
+@router.get("/valuation/cases/{case_id}/report.pdf")
+async def web_valuation_case_report(
+    case_id: str,
+    scenario_no: int | None = Query(default=None, ge=1),
+    user=Depends(_require_auth),
+):
+    from fastapi import HTTPException
+    from .database import get_user_valuation_case
+    from .valuation_case_pdf import PdfExportError, render_valuation_case_pdf
+
+    if not re.fullmatch(r"[a-f0-9]{32}", case_id):
+        raise HTTPException(status_code=404, detail="Fascicolo non trovato.")
+    case_data = await get_user_valuation_case(case_id, _valuation_case_user_key(user))
+    if case_data is None or not case_data["scenarios"]:
+        raise HTTPException(status_code=404, detail="Fascicolo non trovato.")
+    scenarios = case_data["scenarios"]
+    scenario = next((item for item in scenarios if item["scenario_no"] == scenario_no), None) if scenario_no else scenarios[-1]
+    if scenario is None:
+        raise HTTPException(status_code=404, detail="Scenario non trovato.")
+    try:
+        content = await run_in_threadpool(render_valuation_case_pdf, case_data["case"], scenario)
+    except PdfExportError as exc:
+        logger.warning("Valuation case PDF failed: %s", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Il rapporto PDF non è disponibile al momento.") from exc
+    filename = re.sub(r"[^A-Za-z0-9._-]+", "_", case_data["case"]["title"]).strip("._") or "fascicolo_stima"
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}_{scenario["scenario_no"]}.pdf"'},
+    )
 
 
 # ---------------------------------------------------------------------------

@@ -94,12 +94,13 @@ dependencies = [
 
 [[package]]
 name = "aecs4u-domain"
-version = "0.27.0"
-source = { git = "https://github.com/aecs4u/aecs4u-domain.git?branch=main#2c7598522c6810957eb32386bd08e22916ea8070" }
+version = "0.34.0"
+source = { git = "https://github.com/aecs4u/aecs4u-domain.git?branch=main#470d7610e14e94347d7463e0a2e022b5e052c6c7" }
 dependencies = [
     { name = "geoalchemy2" },
     { name = "humanize" },
     { name = "pydantic", extra = ["email"] },
+    { name = "python-dotenv" },
     { name = "sqlalchemy" },
     { name = "sqlmodel" },
 ]

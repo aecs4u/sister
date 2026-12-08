@@ -52,6 +52,27 @@ SISTER stores the values entered by the user and does not fetch listing pages or
 provider, date, and URL with the amount: listing prices may be asking prices, stale, duplicated, or refer to different
 surface/condition assumptions than the cadastral record.
 
+## Fascicoli di valutazione
+
+The subject-page valuation panel lets an authenticated user select cadastral assets and create a private valuation case.
+The case records purpose and title; its assets freeze cadastral identity, category, available area and source, cadastral
+tax base and its note, and the rights and shares found in the visura. Owner names and tax identifiers are not copied.
+Creating a case also creates its first scenario with a reference date, user-entered assumptions, and an optional
+user-entered conclusion range. SISTER does not calculate that conclusion.
+
+Scenarios are append-only in the application. Each one records a header in `valuation_case_scenario` and an immutable
+JSON snapshot in `sister_archive.valuation_case_scenario_payload`; scenario PDFs render from that archived snapshot.
+Cases are private to the authenticated user's stable identity and have an open, completed, or archived status. The
+source page payload is short-lived and user-bound; case creation also checks document access and subject access before
+accepting the selected asset keys.
+
+OMI quotes, manual listing estimates, listing URLs, and transaction comparables are intentionally excluded from the
+case snapshot and report while storage, export, and report-use rights have not been verified. This leaves the current
+case useful for recording cadastral evidence and a user's transparent assumptions, but it does not provide a Market
+Approach, comparable selection, adjustment calculations, or a professional appraisal. The migration is
+`20261215_valuation_case_workflow`; it must be applied through Alembic before the routes can use the new tables. The
+checkout implementation has not been verified against a browser or database runtime in this revision.
+
 ## Proprietà per l'area (01T) e proprietà superficiaria (01S)
 
 Una visura può indicare separatamente la proprietà per l'area (`01T`) e la proprietà superficiaria (`01S`). Sono diritti

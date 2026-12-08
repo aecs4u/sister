@@ -7,6 +7,12 @@ e questo progetto aderisce al [Versionamento Semantico](https://semver.org/lang/
 
 ## [Non rilasciato]
 
+### Aggiunto (2026-12-08)
+- Fascicoli privati di valutazione da beni catastali selezionati nella visura per soggetto, con dati catastali e diritti
+  salvati per scenario, assunzioni, intervallo conclusivo inserito dall'utente, stato del fascicolo e rapporto PDF dedicato.
+  Migrazione `20261215_valuation_case_workflow`. Quotazioni OMI, prezzi degli annunci e compravendite non vengono
+  archiviati o esportati finché non sono verificati i relativi diritti d'uso; la funzione non calcola una perizia.
+
 ### Aggiunto (2026-10-15)
 - Server MCP locale opzionale (`uv sync --extra mcp`, `sister-mcp`) con elenco query, anteprima validata e invio
   esplicitamente confermato, consultazione richieste, storico e stato del servizio. Vedi `docs/mcp_server.md`.

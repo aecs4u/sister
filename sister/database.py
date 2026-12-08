@@ -18,6 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, AsyncIterator, Iterable, Optional
+from uuid import uuid4
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import (
@@ -109,6 +110,11 @@ from .db_models import (  # noqa: E402
     SubjectProfile,
     SubjectPurchase,
     SubjectTag,
+    ValuationCase,
+    ValuationCaseAsset,
+    ValuationCaseAssetRight,
+    ValuationCaseScenario,
+    ValuationCaseScenarioPayload,
     WalletGiftCoupon,
     WalletGiftCouponRedemption,
 )
@@ -158,7 +164,7 @@ DATABASE_SCHEMA = os.getenv("DATABASE_SCHEMA", "sister")
 DATABASE_ISTAT_SCHEMA = os.getenv("DATABASE_ISTAT_SCHEMA", DATABASE_SCHEMA)
 # raw payloads (response JSON, XML tree, extraction JSON) live in their own schema; tests point it at a throwaway one
 DATABASE_ARCHIVE_SCHEMA = os.getenv("DATABASE_ARCHIVE_SCHEMA", "sister_archive")
-DATABASE_REVISION = "20261214_retarget_istat_v1_ref"
+DATABASE_REVISION = "20261215_valuation_case_workflow"
 
 # ---------------------------------------------------------------------------
 # Engine and session
@@ -282,6 +288,10 @@ async def init_db() -> None:
             "property_omi_selection",
             "property_actual_size",
             "calculation_snapshot",
+            "valuation_case",
+            "valuation_case_asset",
+            "valuation_case_asset_right",
+            "valuation_case_scenario",
             "document_subject",
             "property_group",
             "building_unit",
@@ -360,7 +370,12 @@ async def init_db() -> None:
             lambda sync_conn: set(inspect(sync_conn).get_table_names(schema=DATABASE_ARCHIVE_SCHEMA))
         )
         missing_archive = sorted(
-            {"request_payload", "document_content", "calculation_snapshot_payload"} - archive_tables
+            {
+                "request_payload",
+                "document_content",
+                "calculation_snapshot_payload",
+                "valuation_case_scenario_payload",
+            } - archive_tables
         )
         if missing_archive:
             raise RuntimeError(
@@ -7637,3 +7652,426 @@ async def count_result_rows(
         "partial": 0,
         "pending": s_pending,
     }
+
+
+def _valuation_case_decimal(value: Any, *, allow_zero: bool = False) -> Decimal | None:
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    try:
+        amount = Decimal(str(value).strip())
+    except (InvalidOperation, TypeError, ValueError):
+        raise ValueError("Invalid valuation case amount") from None
+    if not amount.is_finite() or amount > Decimal("999999999999.99"):
+        raise ValueError("Invalid valuation case amount")
+    if amount < 0 or (amount == 0 and not allow_zero):
+        raise ValueError("Invalid valuation case amount")
+    return amount.quantize(Decimal("0.01"))
+
+
+def _valuation_case_asset_json(asset: ValuationCaseAsset, rights: list[ValuationCaseAssetRight]) -> dict[str, Any]:
+    return {
+        "asset_key": asset.asset_key,
+        "position": asset.position,
+        "identity": {
+            "cadastre_type": asset.cadastre_type,
+            "municipality_code": asset.municipality_code,
+            "municipality": asset.municipality,
+            "province": asset.province,
+            "section": asset.section,
+            "sheet": asset.sheet,
+            "parcel": asset.parcel,
+            "subunit": asset.subunit,
+        },
+        "category": asset.category,
+        "area_sqm": str(asset.area_sqm) if asset.area_sqm is not None else None,
+        "area_source": asset.area_source,
+        "cadastral_value": str(asset.cadastral_value) if asset.cadastral_value is not None else None,
+        "cadastral_value_note": asset.cadastral_value_note,
+        "rights": [
+            {
+                "right_type": right.right_type,
+                "right_description": right.right_description,
+                "share_numerator": right.share_numerator,
+                "share_denominator": right.share_denominator,
+                "share_display": right.share_display,
+            }
+            for right in rights
+        ],
+    }
+
+
+async def _append_valuation_case_scenario(
+    session: AsyncSession,
+    case: ValuationCase,
+    *,
+    title: str,
+    reference_date: date,
+    assumptions: str | None,
+    conclusion_min: Decimal | None,
+    conclusion_max: Decimal | None,
+) -> int:
+    current_no = (
+        await session.execute(
+            select(func.coalesce(func.max(ValuationCaseScenario.scenario_no), 0)).where(
+                ValuationCaseScenario.case_id == case.case_id
+            )
+        )
+    ).scalar_one()
+    scenario_no = int(current_no) + 1
+    assets = list(
+        (
+            await session.execute(
+                select(ValuationCaseAsset)
+                .where(ValuationCaseAsset.case_id == case.case_id)
+                .order_by(ValuationCaseAsset.position, ValuationCaseAsset.asset_key)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    asset_keys = [asset.asset_key for asset in assets]
+    rights = list(
+        (
+            await session.execute(
+                select(ValuationCaseAssetRight)
+                .where(
+                    ValuationCaseAssetRight.case_id == case.case_id,
+                    ValuationCaseAssetRight.asset_key.in_(asset_keys),
+                )
+                .order_by(
+                    ValuationCaseAssetRight.asset_key,
+                    ValuationCaseAssetRight.right_index,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    ) if asset_keys else []
+    rights_by_asset: dict[str, list[ValuationCaseAssetRight]] = {}
+    for right in rights:
+        rights_by_asset.setdefault(right.asset_key, []).append(right)
+    now = datetime.now(timezone.utc)
+    snapshot = {
+        "snapshot_version": 1,
+        "source_document_id": case.source_document_id,
+        "source_label": "Visura catastale acquisita tramite SISTER",
+        "captured_at": now.isoformat(),
+        "assets": [
+            _valuation_case_asset_json(asset, rights_by_asset.get(asset.asset_key, []))
+            for asset in assets
+        ],
+        "market_evidence": {
+            "included": False,
+            "status": "pending_source_rights_review",
+            "note": (
+                "Quotazioni OMI, prezzi richiesti da annunci e compravendite non sono copiati nel fascicolo "
+                "finché non sono verificati i diritti di conservazione, esportazione e uso nei rapporti."
+            ),
+        },
+    }
+    scenario = ValuationCaseScenario(
+        case_id=case.case_id,
+        scenario_no=scenario_no,
+        title=title,
+        reference_date=reference_date,
+        assumptions=assumptions,
+        conclusion_min=conclusion_min,
+        conclusion_max=conclusion_max,
+        source_document_id=case.source_document_id,
+    )
+    session.add(scenario)
+    await session.flush()
+    session.add(
+        ValuationCaseScenarioPayload(case_id=case.case_id, scenario_no=scenario_no, snapshot=snapshot)
+    )
+    return scenario_no
+
+
+async def create_user_valuation_case(
+    user_id: str,
+    *,
+    title: str,
+    purpose: str,
+    source_document_id: int | None,
+    assets: Iterable[dict[str, Any]],
+    scenario_title: str,
+    reference_date: date,
+    assumptions: str | None = None,
+    conclusion_min: Decimal | None = None,
+    conclusion_max: Decimal | None = None,
+) -> str:
+    """Create a private case with immutable first-scenario evidence from a user-authorized subject page."""
+    from .property_identity import canonical_property_identity
+
+    asset_rows = list(assets)
+    if not asset_rows or len(asset_rows) > 500:
+        raise ValueError("A valuation case must contain between 1 and 500 properties")
+    case_id = uuid4().hex
+    async with _get_session_factory()() as session:
+        async with session.begin():
+            case = ValuationCase(
+                case_id=case_id,
+                user_id=user_id,
+                title=title,
+                purpose=purpose,
+                status="open",
+                source_document_id=source_document_id,
+            )
+            session.add(case)
+            await session.flush()
+            seen: set[str] = set()
+            for position, source in enumerate(asset_rows, start=1):
+                key = str(source.get("asset_key") or "")
+                identity = source.get("identity") if isinstance(source.get("identity"), dict) else {}
+                canonical = canonical_property_identity(identity)
+                if canonical is None or canonical["asset_key"] != key:
+                    raise ValueError("Cadastral identity does not match the selected property")
+                if key in seen:
+                    continue
+                seen.add(key)
+                await _ensure_property_asset(session, key, identity)
+                area_sqm = _valuation_case_decimal(source.get("area_sqm"))
+                cadastral_value = _valuation_case_decimal(source.get("cadastral_value"), allow_zero=True)
+                asset = ValuationCaseAsset(
+                    case_id=case_id,
+                    asset_key=key,
+                    position=position,
+                    cadastre_type=canonical["cadastre_type"],
+                    municipality_code=canonical["municipality_code"] or None,
+                    municipality=canonical["municipality"] or None,
+                    province=canonical["province"] or None,
+                    section=canonical["section"] or None,
+                    sheet=canonical["sheet"],
+                    parcel=canonical["parcel"],
+                    subunit=canonical["subunit"] or None,
+                    category=str(source.get("category") or "").strip() or None,
+                    area_sqm=area_sqm,
+                    area_source=str(source.get("area_source") or "").strip() or None,
+                    cadastral_value=cadastral_value,
+                    cadastral_value_note=str(source.get("cadastral_value_note") or "").strip() or None,
+                )
+                session.add(asset)
+                rights = source.get("rights") if isinstance(source.get("rights"), list) else []
+                for right_index, raw_right in enumerate(rights, start=1):
+                    if not isinstance(raw_right, dict):
+                        continue
+                    numerator = raw_right.get("share_numerator")
+                    denominator = raw_right.get("share_denominator")
+                    try:
+                        numerator = int(numerator) if numerator is not None else None
+                        denominator = int(denominator) if denominator is not None else None
+                    except (TypeError, ValueError):
+                        numerator = denominator = None
+                    if numerator is not None and denominator is not None and not (
+                        0 < numerator <= denominator
+                    ):
+                        numerator = denominator = None
+                    session.add(
+                        ValuationCaseAssetRight(
+                            case_id=case_id,
+                            asset_key=key,
+                            right_index=right_index,
+                            right_type=str(raw_right.get("right_type") or "other")[:32],
+                            right_description=str(raw_right.get("right_description") or "Diritto non specificato"),
+                            share_numerator=numerator,
+                            share_denominator=denominator,
+                            share_display=str(raw_right.get("share_display") or "").strip() or None,
+                        )
+                    )
+            if not seen:
+                raise ValueError("No valid cadastral properties were selected")
+            await session.flush()
+            await _append_valuation_case_scenario(
+                session,
+                case,
+                title=scenario_title,
+                reference_date=reference_date,
+                assumptions=assumptions,
+                conclusion_min=conclusion_min,
+                conclusion_max=conclusion_max,
+            )
+    return case_id
+
+
+async def list_user_valuation_cases(user_id: str, *, limit: int = 100) -> list[dict[str, Any]]:
+    """List a user's most recently updated cases and their version counts."""
+    page_size = min(max(int(limit), 1), 200)
+    async with _get_session_factory()() as session:
+        cases = list(
+            (
+                await session.execute(
+                    select(ValuationCase)
+                    .where(ValuationCase.user_id == user_id)
+                    .order_by(ValuationCase.updated_at.desc(), ValuationCase.case_id.desc())
+                    .limit(page_size)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        case_ids = [case.case_id for case in cases]
+        counts = {}
+        if case_ids:
+            counts = dict(
+                (
+                    await session.execute(
+                        select(ValuationCaseScenario.case_id, func.count())
+                        .where(ValuationCaseScenario.case_id.in_(case_ids))
+                        .group_by(ValuationCaseScenario.case_id)
+                    )
+                ).all()
+            )
+    return [
+        {
+            "case_id": case.case_id,
+            "title": case.title,
+            "purpose": case.purpose,
+            "status": case.status,
+            "source_document_id": case.source_document_id,
+            "created_at": case.created_at,
+            "updated_at": case.updated_at,
+            "scenario_count": int(counts.get(case.case_id, 0)),
+        }
+        for case in cases
+    ]
+
+
+async def get_user_valuation_case(case_id: str, user_id: str) -> dict[str, Any] | None:
+    """Read a private case, its typed assets, append-only scenarios and archived evidence snapshots."""
+    async with _get_session_factory()() as session:
+        case = (
+            await session.execute(
+                select(ValuationCase).where(
+                    ValuationCase.case_id == case_id,
+                    ValuationCase.user_id == user_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if case is None:
+            return None
+        assets = list(
+            (
+                await session.execute(
+                    select(ValuationCaseAsset)
+                    .where(ValuationCaseAsset.case_id == case_id)
+                    .order_by(ValuationCaseAsset.position, ValuationCaseAsset.asset_key)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        rights = list(
+            (
+                await session.execute(
+                    select(ValuationCaseAssetRight)
+                    .where(ValuationCaseAssetRight.case_id == case_id)
+                    .order_by(ValuationCaseAssetRight.asset_key, ValuationCaseAssetRight.right_index)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        scenarios = list(
+            (
+                await session.execute(
+                    select(ValuationCaseScenario)
+                    .where(ValuationCaseScenario.case_id == case_id)
+                    .order_by(ValuationCaseScenario.scenario_no)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        payloads = {
+            row.scenario_no: row.snapshot
+            for row in (
+                await session.execute(
+                    select(ValuationCaseScenarioPayload).where(
+                        ValuationCaseScenarioPayload.case_id == case_id
+                    )
+                )
+            ).scalars()
+        }
+    rights_by_asset: dict[str, list[ValuationCaseAssetRight]] = {}
+    for right in rights:
+        rights_by_asset.setdefault(right.asset_key, []).append(right)
+    return {
+        "case": {
+            "case_id": case.case_id,
+            "title": case.title,
+            "purpose": case.purpose,
+            "status": case.status,
+            "source_document_id": case.source_document_id,
+            "created_at": case.created_at,
+            "updated_at": case.updated_at,
+        },
+        "assets": [
+            _valuation_case_asset_json(asset, rights_by_asset.get(asset.asset_key, [])) for asset in assets
+        ],
+        "scenarios": [
+            {
+                "scenario_no": scenario.scenario_no,
+                "title": scenario.title,
+                "reference_date": scenario.reference_date,
+                "assumptions": scenario.assumptions,
+                "conclusion_min": str(scenario.conclusion_min) if scenario.conclusion_min is not None else None,
+                "conclusion_max": str(scenario.conclusion_max) if scenario.conclusion_max is not None else None,
+                "source_document_id": scenario.source_document_id,
+                "created_at": scenario.created_at,
+                "snapshot": payloads.get(scenario.scenario_no) or {},
+            }
+            for scenario in scenarios
+        ],
+    }
+
+
+async def create_user_valuation_case_scenario(
+    case_id: str,
+    user_id: str,
+    *,
+    title: str,
+    reference_date: date,
+    assumptions: str | None,
+    conclusion_min: Decimal | None,
+    conclusion_max: Decimal | None,
+) -> int | None:
+    """Append a fresh, immutable scenario snapshot to a private valuation case."""
+    async with _get_session_factory()() as session:
+        async with session.begin():
+            case = (
+                await session.execute(
+                    select(ValuationCase)
+                    .where(ValuationCase.case_id == case_id, ValuationCase.user_id == user_id)
+                    .with_for_update()
+                )
+            ).scalar_one_or_none()
+            if case is None:
+                return None
+            if case.status != "open":
+                raise ValueError("Riapri il fascicolo prima di aggiungere uno scenario.")
+            scenario_no = await _append_valuation_case_scenario(
+                session,
+                case,
+                title=title,
+                reference_date=reference_date,
+                assumptions=assumptions,
+                conclusion_min=conclusion_min,
+                conclusion_max=conclusion_max,
+            )
+            case.updated_at = datetime.now(timezone.utc)
+            await session.flush()
+    return scenario_no
+
+
+async def set_user_valuation_case_status(case_id: str, user_id: str, status: str) -> bool:
+    """Change only a user's case status; scenario rows and snapshots remain immutable."""
+    if status not in {"open", "completed", "archived"}:
+        raise ValueError("Invalid valuation case status")
+    async with _get_session_factory()() as session:
+        result = await session.execute(
+            update(ValuationCase)
+            .where(ValuationCase.case_id == case_id, ValuationCase.user_id == user_id)
+            .values(status=status, updated_at=datetime.now(timezone.utc))
+        )
+        await session.commit()
+    return bool(result.rowcount)
