@@ -55,6 +55,7 @@ from .database import (
     get_document_by_id,
     get_document_extraction_monitor,
     get_document_group_siblings,
+    get_identical_document_sources,
     get_document_owner_fiscal_codes,
     get_document_structured_extraction,
     get_documents_by_ids,
@@ -131,6 +132,16 @@ def _cache_complete_data(
             "data": data,
         }
         return key
+
+
+class _CompleteDataTree(dict):
+    """A normal mapping for the parsed XML plus a non-serialized URL for the lazy template macro."""
+
+    __slots__ = ("complete_data_url",)
+
+    def __init__(self, data: dict, complete_data_url: str):
+        super().__init__(data)
+        self.complete_data_url = complete_data_url
 
 
 def _subject_page_data_payload(
@@ -8030,19 +8041,13 @@ async def _render_doc_from_db(
                     if label and label not in references:
                         references.append(label)
                 parcel_reference = ", ".join(references[:5]) or "questa unità catastale"
-                lookup_message = str((map_lookup or {}).get("lookup_message") or "").strip()
-                if (map_lookup or {}).get("lookup_status") == "matched":
-                    lookup_message = ""
                 # The market-data reader caches its result; keep this document-specific diagnostic out of that cache.
                 market_evidence = dict(market_evidence)
                 market_evidence["comparable_location_message"] = (
-                    f"Per {parcel_reference} non è disponibile una posizione univoca o una zona OMI da usare "
-                    "per collegare comparabili specifici. "
-                    + (f"{lookup_message} " if lookup_message else "")
-                    + "I dati di mercato realestate_* consultati qui sono organizzati per comune, zona OMI e "
-                    "caratteristiche dell'immobile, ma non hanno una chiave FG/PT/Sub per identificare la particella. "
-                    "Questo non significa che l'estrazione OpenData del bene manchi: manca una chiave di collegamento "
-                    "verificabile per calcolare una stima e comparabili puntuali."
+                    f"Per {parcel_reference} non è disponibile una posizione univoca né una zona OMI: la valutazione "
+                    "usa le quotazioni e le compravendite di tutto il comune, quindi è meno precisa di una per zona o "
+                    "per distanza. I dati realestate_* sono organizzati per comune, zona OMI e caratteristiche "
+                    "dell'immobile e non hanno una chiave FG/PT/Sub per identificare la particella."
                 )
         market_evidence_intro = (
             "Consultazione live dei dati normalizzati OpenData per i comuni delle unità catastali mostrate in questa pagina. "
@@ -8103,7 +8108,7 @@ async def _render_doc_from_db(
         prior_ownership_map_available = bool(prior_map_parcels)
         if prior_map_parcels:
             prior_ownership_map_url = _hub_data_url(subject_hub, _hub_map_key(prior_map_parcels)) + "&prior=1"
-    if land_map_kind == "soggetto" and doc.get("id") and doc.get("xml_parsed"):
+    if land_map_kind in {"soggetto", "fabbricati", "terreni"} and doc.get("id") and doc.get("xml_parsed"):
         complete_data_key = _cache_complete_data(
             int(doc["id"]),
             doc["xml_parsed"],
@@ -8111,6 +8116,40 @@ async def _render_doc_from_db(
             subject_kind=("company" if subject_route_prefix == "/companies" else "person") if subject_hub else None,
         )
         complete_data_url = f"/documents/{int(doc['id'])}/complete-data.json?k={complete_data_key}"
+        doc["xml_parsed"] = _CompleteDataTree(doc["xml_parsed"], complete_data_url)
+    document_provenance = None
+    filename = str(doc.get("filename") or "")
+    if (
+        not as_pdf
+        and land_map_kind in {"fabbricati", "terreni"}
+        and doc.get("id")
+        and filename.casefold().endswith(".pdf")
+    ):
+        from datetime import date
+        from fastapi import HTTPException
+
+        filename_date = None
+        date_match = re.search(r"(?<!\d)(\d{4})[-_](\d{2})[-_](\d{2})(?!\d)", filename)
+        if date_match:
+            try:
+                filename_date = date(
+                    int(date_match.group(1)), int(date_match.group(2)), int(date_match.group(3))
+                ).strftime("%d/%m/%Y")
+            except ValueError:
+                pass
+        xml_source = None
+        for candidate in await get_identical_document_sources(int(doc["id"])):
+            if not str(candidate.get("filename") or "").casefold().endswith(".p7m"):
+                continue
+            try:
+                await _require_document_access(user, int(candidate["id"]))
+            except HTTPException as exc:
+                if exc.status_code == 404:
+                    continue
+                raise
+            xml_source = candidate
+            break
+        document_provenance = {"filename_date": filename_date, "xml_source": xml_source}
     if land_map_kind == "soggetto":
         from .cadastral_categories import CATEGORY_DESCRIPTIONS
 
@@ -8129,7 +8168,12 @@ async def _render_doc_from_db(
         request,
         user=user,
         doc=doc,
-        google_maps=map_lookup if land_map_kind == "fabbricati" else None,
+        google_maps=(
+            {**map_lookup, "lookup_message": ""}
+            if land_map_kind == "fabbricati" and map_lookup and map_lookup.get("lookup_status") == "not_found"
+            else map_lookup if land_map_kind == "fabbricati" else None
+        ),
+        document_provenance=document_provenance,
         land_registry_map=doc.get("land_registry_map"),
         land_registry_kpis=land_registry_kpis,
         market_evidence=market_evidence,
@@ -8836,19 +8880,16 @@ async def _google_maps_context_uncached(doc: dict, *, refresh_only: bool = False
                     "category": classification.get("category", "") if isinstance(classification, dict) else "",
                 }
             )
-        classification = current_unit.get("classification") or {}
-        category = classification.get("category", "") if isinstance(classification, dict) else ""
-        unit_identifiers.extend(
-            {**related, "category": category}
-            for related in current_unit.get("related", [])
-            if isinstance(related, dict)
-        )
+        # MappaliCorrelati are historical/related references, not additional parcels listed as current
+        # property in this visura. Counting them here inflated the map's denominator for one-parcel records.
     if is_subject_visura:
         candidates = subject_table_identifiers
     else:
         candidates = [*unit_identifiers, request_identifier]
-        if not unit_identifiers:
-            candidates.extend(xml_identifiers)
+        if not unit_identifiers and xml_identifier:
+            # Keep the fallback anchored to the primary parcel. Recursing through every historical period
+            # makes one historical visura look like several current map parcels.
+            candidates.append(xml_identifier)
     parcel_identifiers = []
     for candidate in candidates:
         if not isinstance(candidate, dict):

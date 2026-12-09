@@ -1,0 +1,75 @@
+{# Indicative value of each building unit of a property visura, from OpenData `realestate_*` records, with its range.
+   Context: market_evidence (sister/realestate_market_data.valuation_market_evidence). Read-only, never saved. #}
+<section class="border rounded p-3 mb-3" aria-labelledby="opendata-estimate-heading" data-opendata-valuation>
+    <h3 class="h6" id="opendata-estimate-heading">Valutazione indicativa della particella · OpenData</h3>
+    <p class="small text-muted">Superficie catastale della visura per il prezzo al m² ricavato dai dati OpenData: le quotazioni di vendita (fascia minima, mediana e massima della tipologia) e le compravendite degli ultimi cinque anni della stessa categoria catastale. Non rettifica stato manutentivo, piano, diritti o quote e non sostituisce una perizia.</p>
+    {% if market_evidence.comparables_limited|default(false) %}<div class="alert alert-warning py-2 small">Per contenere la consultazione sono elaborati al massimo 100 beni.</div>{% endif %}
+    {% if market_evidence.comparable_location_message|default('') %}
+        <div class="alert alert-info py-2 small" role="note">{{ market_evidence.comparable_location_message }}</div>
+    {% endif %}
+    {% if not market_evidence.comparables %}
+        <p class="small mb-0 text-muted" role="status">Valore non calcolabile: la visura non riporta una categoria catastale di fabbricato o un codice comunale utilizzabili.</p>
+    {% endif %}
+    {% for target in market_evidence.comparables %}
+        {% set primary = target.primary_valuation %}
+        {% set quote = target.quote_valuation %}
+        <div class="border-top pt-3 mt-3">
+            <h4 class="small fw-bold mb-2">{{ target.municipality }} · {{ target.label }} · categoria {{ target.category_code }}{% if target.area_label %} · {{ target.area_label }} m² catastali{% endif %}</h4>
+            {% if primary %}
+                <div class="row g-3 mb-2 text-center text-sm-start" role="group" aria-label="Valore indicativo con minimo e massimo">
+                    <div class="col-4"><div class="small text-muted">Minimo</div><div class="h5 mb-0" data-valuation-min>{{ primary.value_min or '—' }}</div></div>
+                    <div class="col-4"><div class="small text-muted">Valore indicativo</div><div class="h4 mb-0 fw-semibold" data-valuation-value>{{ primary.value }}</div></div>
+                    <div class="col-4"><div class="small text-muted">Massimo</div><div class="h5 mb-0" data-valuation-max>{{ primary.value_max or '—' }}</div></div>
+                </div>
+                <p class="small text-muted mb-2">Calcolato con le {{ primary.method_label }}{% if primary.unit_range %} ({{ primary.unit_range }}){% endif %}.</p>
+            {% elif not target.area_label %}
+                <p class="small mb-2" role="status">Valore totale non calcolabile: la visura non riporta una superficie catastale utilizzabile. Sono mostrati solo i prezzi al m².</p>
+            {% else %}
+                <p class="small mb-2" role="status">Valore non calcolabile: OpenData non contiene quotazioni né compravendite compatibili con questa categoria nel comune.</p>
+            {% endif %}
+
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-2">
+                    <caption class="visually-hidden">Confronto dei metodi di valutazione per {{ target.label }}</caption>
+                    <thead>
+                        <tr>
+                            <th scope="col">Metodo</th>
+                            <th scope="col">€/m² (min · centrale · max)</th>
+                            <th scope="col" class="text-end">Valore minimo</th>
+                            <th scope="col" class="text-end">Valore centrale</th>
+                            <th scope="col" class="text-end">Valore massimo</th>
+                            <th scope="col">Base</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <th scope="row" class="fw-semibold">Quotazioni di vendita{% if primary and primary.method == 'quotes' %} <span class="badge text-bg-success">principale</span>{% endif %}</th>
+                            {% if quote %}
+                                <td>€ {{ quote.min_label }} · {{ quote.median_label }} · {{ quote.max_label }}</td>
+                                <td class="text-end">{{ quote.value_min or '—' }}</td>
+                                <td class="text-end">{{ quote.value or '—' }}</td>
+                                <td class="text-end">{{ quote.value_max or '—' }}</td>
+                                <td>{{ quote.property_type }} · {{ quote.period or 'periodo non indicato' }}<div class="text-muted">{% if quote.scope == 'zona' %}zona OMI dell'unità{% elif quote.zones|length == 1 %}unica zona OMI del comune con questa quotazione{% else %}zone OMI del comune con questa quotazione{% endif %}: {% for zone in quote.zones %}{{ zone.name }}{% if zone.code %} ({{ zone.code }}){% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</div></td>
+                            {% else %}
+                                <td colspan="5" class="text-muted">{{ target.quote_valuation_message }}</td>
+                            {% endif %}
+                        </tr>
+                        <tr>
+                            <th scope="row" class="fw-semibold">Compravendite{% if primary and primary.method == 'transactions' %} <span class="badge text-bg-success">principale</span>{% endif %}</th>
+                            {% if target.sample_size %}
+                                <td>€ {{ target.price_q25 or '—' }} · {{ target.price_median }} · {{ target.price_q75 or '—' }}<div class="text-muted">estremi del campione € {{ target.price_min }} – {{ target.price_max }}</div></td>
+                                <td class="text-end">{{ target.estimate_min or '—' }}{% if target.estimate_sample_min %}<div class="text-muted">campione {{ target.estimate_sample_min }}</div>{% endif %}</td>
+                                <td class="text-end">{{ target.estimate_value or '—' }}</td>
+                                <td class="text-end">{{ target.estimate_max or '—' }}{% if target.estimate_sample_max %}<div class="text-muted">campione {{ target.estimate_sample_max }}</div>{% endif %}</td>
+                                <td>{{ target.sample_size }} atti degli ultimi 5 anni · {{ target.location_method }}{% if target.sample_size < 3 %}<div class="text-warning-emphasis">campione ridotto: nessun intervallo</div>{% endif %}</td>
+                            {% else %}
+                                <td colspan="5" class="text-muted">Nessun atto compatibile negli ultimi cinque anni per la stessa categoria ({{ target.location_method }}).</td>
+                            {% endif %}
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="small text-muted mb-0">Compravendite: il minimo e il massimo sono il 25° e il 75° percentile dei prezzi unitari (prezzo dell'atto ÷ superficie commerciale), così i valori anomali non allargano l'intervallo; gli estremi assoluti del campione sono indicati a parte. Il prezzo dell'atto non è ripartito sulle unità: sono usati solo atti con una sola unità.{% if target.comune_wide and target.sample_size %} Cercate in tutto il comune, mescolano zone con prezzi molto diversi (vedi la colonna «Zona OMI» sotto): servono da verifica.{% endif %}</p>
+        </div>
+    {% endfor %}
+</section>

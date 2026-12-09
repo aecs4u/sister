@@ -8,6 +8,7 @@
 #}
 {% extends base_template|default("base.html") %}
 {% from "components/timeline.html" import timeline_css, render_timeline %}
+{% from "components/nested.html" import complete_data_section %}
 {% from "components/kpi_card.html" import stat_card %}
 {% from "components/hero.html" import hero_section %}
 {% from "components/catasto.html" import assets as catasto_assets, tipo_catasto_badge, situazione_al,

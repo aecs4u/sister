@@ -32,6 +32,7 @@ from sister.db_models import (  # noqa: E402
     MortgageInspectionProperty,
 )
 from sister.mortgage_note_projection import project_note_data  # noqa: E402
+from sister.mortgage_inspection_summary import project_inspection_summary_data  # noqa: E402
 from sister.result_parsers import parse_it_date  # noqa: E402
 
 
@@ -150,7 +151,16 @@ async def import_extraction(document_id: int, structured_path: Path) -> int:
         await session.execute(delete(DocumentExtractionPayload).where(DocumentExtractionPayload.extraction_id == extraction_id))
         session.add(DocumentExtractionPayload(extraction_id=extraction_id, structured_data=data))
 
-        await project_note_data(session, extraction_id, data, is_mortgage_inspection=is_mortgage_inspection)
+        has_note_payload = any(
+            isinstance(data.get(key), dict) and bool(data.get(key)) for key in ("ispezione", "nota")
+        )
+        await project_note_data(
+            session,
+            extraction_id,
+            data,
+            is_mortgage_inspection=is_mortgage_inspection and has_note_payload,
+        )
+        await project_inspection_summary_data(session, extraction_id, data)
 
         await session.commit()
     return extraction_id

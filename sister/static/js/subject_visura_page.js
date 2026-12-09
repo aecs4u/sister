@@ -15,8 +15,14 @@
     if (headings) {
       const thead = element('thead', 'table-light');
       const row = element('tr');
-      row.append(element('th', 'nested-index', '#'));
-      headings.forEach(heading => row.append(element('th', '', heading)));
+      const indexHeading = element('th', 'nested-index', '#');
+      indexHeading.scope = 'col';
+      row.append(indexHeading);
+      headings.forEach(heading => {
+        const cell = element('th', '', heading);
+        cell.scope = 'col';
+        row.append(cell);
+      });
       thead.append(row);
       table.append(thead);
     }
@@ -24,7 +30,19 @@
     return table;
   }
 
-  function nestedValue(value, level = 0) {
+  function displayValue(value, fieldName) {
+    const raw = String(value == null ? '' : value);
+    const field = String(fieldName || '').replace(/([a-z0-9])([A-Z])/g, '$1_$2').toLowerCase();
+    if (!/^(?:data|date|situazione)(?:_|$)/.test(field) || !/^\d{8}$/.test(raw)) return raw;
+    const year = Number(raw.slice(0, 4));
+    const month = Number(raw.slice(4, 6));
+    const day = Number(raw.slice(6, 8));
+    const date = new Date(Date.UTC(year, month - 1, day));
+    if (year < 1800 || year > 2200 || date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return raw;
+    return `${raw.slice(6, 8)}/${raw.slice(4, 6)}/${raw.slice(0, 4)}`;
+  }
+
+  function nestedValue(value, level = 0, fieldName = '') {
     if (isRecord(value)) {
       const keys = Object.keys(value);
       if (!keys.length) return element('span', 'nested-empty', 'Empty');
@@ -32,9 +50,11 @@
       const body = table.tBodies[0];
       keys.forEach(key => {
         const row = element('tr');
-        row.append(element('th', 'nested-key', key));
+        const heading = element('th', 'nested-key', key);
+        heading.scope = 'row';
+        row.append(heading);
         const cell = element('td', 'nested-value');
-        cell.append(nestedValue(value[key], level + 1));
+        cell.append(nestedValue(value[key], level + 1, key));
         row.append(cell);
         body.append(row);
       });
@@ -60,7 +80,7 @@
           row.append(element('td', 'nested-index', String(index + 1)));
           columns.forEach(column => {
             const cell = element('td', 'nested-value');
-            cell.append(nestedValue(item[column], level + 1));
+            cell.append(nestedValue(item[column], level + 1, column));
             row.append(cell);
           });
           body.append(row);
@@ -68,9 +88,11 @@
       } else {
         value.forEach((item, index) => {
           const row = element('tr');
-          row.append(element('th', 'nested-index', String(index + 1)));
+          const heading = element('th', 'nested-index', String(index + 1));
+          heading.scope = 'row';
+          row.append(heading);
           const cell = element('td', 'nested-value');
-          cell.append(nestedValue(item, level + 1));
+          cell.append(nestedValue(item, level + 1, fieldName));
           row.append(cell);
           body.append(row);
         });
@@ -80,7 +102,7 @@
       return scroll;
     }
 
-    return document.createTextNode(value === null || value === '' ? '-' : String(value));
+    return document.createTextNode(value === null || value === '' ? '-' : displayValue(value, fieldName));
   }
 
   function loadCompleteData(panel, url) {

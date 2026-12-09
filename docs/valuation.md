@@ -80,13 +80,26 @@ case-owner or document-access check, uses a PostgreSQL read-only transaction, an
 OpenData is unavailable. On subject pages it uses the portfolio's existing asset identities; on a building visura it
 uses the municipality codes in the parsed units.
 
-For standalone building visure, a separate page-only indicator matches transactions from the last five years by exact
-cadastral category and municipality, within 3 km of an available parcel marker or in the same OMI zone when coordinates
-are unavailable. It admits only deeds with one total property and exactly one detailed property row, then divides the
-deed price by OpenData's effective commercial surface. The per-unit median is multiplied by the visura's cadastral
-surface when that actual surface exists; a P25–P75 total range appears only with at least three matches. Fewer matches
-are still shown with a small-sample warning. This is a simple indicative calculation: commercial and cadastral areas
-can differ, and it does not adjust for condition, floor, rights, or shares. The table omits addresses and shows only
+For standalone building visure, a separate page-only valuation ("Valutazione indicativa della particella") multiplies
+the visura's cadastral surface (only when that actual surface exists) by a €/m² taken from OpenData in two ways, each
+shown with a minimum, a central value and a maximum:
+
+- **Sale quotations** (`realestate_sqm_value`, contract `sale`): the property type that stands for the cadastral category
+  (the same category → typology table as the OMI estimate, e.g. A/10 → *Uffici*), newest period only. With a known OMI zone
+  the zone's quotation is used, otherwise every zone of the comune that has one: the range runs from the lowest minimum to
+  the highest maximum and the central value is the median of the zone medians. Example, Ravenna A/10, 131 m², zone R1
+  quoted €692 · €897 · €1,101/m²: €90,652 – €117,507 – €144,231.
+- **Transactions** (`realestate_transaction*`): sales from the last five years by exact cadastral category and
+  municipality, within 3 km of an available parcel marker or in the same OMI zone. A unit with neither is searched in the
+  **whole comune**, and a zone or radius with no sale widens to the comune too (the page says so, because a comune-wide
+  sample mixes zones: in Ravenna the A/10 sales are mostly in the central ring, the unit may be rural). Only deeds with one
+  total property and exactly one detailed property row count; the deed price is divided by OpenData's effective commercial
+  surface. The median, P25 and P75 come from up to 100 sales (the table lists the 10 most relevant); the range is P25–P75
+  and only appears with at least three sales, the sample extremes are shown next to it.
+
+The headline value is the transactions figure when its sales match the unit's place (zone/radius) and are at least three;
+otherwise the quotation range, otherwise the comune-wide transactions. This is a simple indicative calculation: commercial
+and cadastral areas can differ, and it does not adjust for condition, floor, rights, or shares. The table omits addresses and shows only
 sale date, zone, category/sector, surfaces, price, distance when available, and transaction ID. Neither this indicator
 nor the general references modify the visura, are saved in a case or snapshot, or appear in PDFs. The database does not
 currently provide the import timestamp needed to state data freshness; the page lookup is live but its coverage and

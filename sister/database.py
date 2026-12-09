@@ -29,6 +29,7 @@ from sqlalchemy import (
     String,
     and_,
     cast,
+    case,
     delete,
     distinct,
     func,
@@ -164,7 +165,7 @@ DATABASE_SCHEMA = os.getenv("DATABASE_SCHEMA", "sister")
 DATABASE_ISTAT_SCHEMA = os.getenv("DATABASE_ISTAT_SCHEMA", DATABASE_SCHEMA)
 # raw payloads (response JSON, XML tree, extraction JSON) live in their own schema; tests point it at a throwaway one
 DATABASE_ARCHIVE_SCHEMA = os.getenv("DATABASE_ARCHIVE_SCHEMA", "sister_archive")
-DATABASE_REVISION = "20261215_valuation_case_workflow"
+DATABASE_REVISION = "20261216_mortgage_summary"
 
 # ---------------------------------------------------------------------------
 # Engine and session
@@ -2724,6 +2725,47 @@ async def get_document_by_id(doc_id: int) -> dict | None:
             await document_storage.ensure_local(doc.file_name, record["file_path"]) or record["file_path"]
         )
     return record
+
+
+async def get_identical_document_sources(doc_id: int, *, limit: int = 25) -> list[dict[str, Any]]:
+    """Find same-parcel archive records that store the exact same XML content as one document."""
+    target_content = (
+        select(DocumentContent.content)
+        .where(DocumentContent.document_id == int(doc_id))
+        .scalar_subquery()
+    )
+    target_unit_id = select(Document.cadastral_unit_id).where(Document.id == int(doc_id)).scalar_subquery()
+    statement = (
+        select(
+            Document.id,
+            Document.file_name,
+            Document.file_format,
+            Document.created_at,
+        )
+        .join(DocumentContent, DocumentContent.document_id == Document.id)
+        .where(
+            Document.id != int(doc_id),
+            Document.cadastral_unit_id == target_unit_id,
+            DocumentContent.content == target_content,
+        )
+        .order_by(
+            case((Document.file_name.ilike("%.p7m"), 0), else_=1),
+            Document.created_at.desc(),
+            Document.id.desc(),
+        )
+        .limit(max(1, min(int(limit), 100)))
+    )
+    async with _get_session_factory()() as session:
+        rows = (await session.execute(statement)).all()
+    return [
+        {
+            "id": int(document_id),
+            "filename": file_name,
+            "file_format": file_format,
+            "created_at": created_at.isoformat() if created_at else None,
+        }
+        for document_id, file_name, file_format, created_at in rows
+    ]
 
 
 async def get_documents_by_ids(document_ids: Iterable[int], *, include_content: bool = False) -> list[dict]:

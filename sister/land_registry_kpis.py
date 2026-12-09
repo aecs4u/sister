@@ -52,6 +52,10 @@ _USUFRUCT_SOURCE = (
     "https://www.gazzettaufficiale.it/atto/serie_generale/caricaArticoloDefault/originario?"
     "atto.codiceRedazionale=25A07054&atto.dataPubblicazioneGazzetta=2025-12-31&atto.tipoProvvedimento=DECRETO"
 )
+_RAVENNA_IMU_2026_SOURCE = (
+    "https://www.ravennaentrate.com/upload/DELIBERA%20CC%20147%20DEL%2022-12-2025%20E%20PROSPETTO%20ALIQUOTE.pdf"
+)
+_RAVENNA_IMU_2026_RATE = Decimal("1.06")
 
 
 def _items(value: Any) -> list[dict[str, Any]]:
@@ -782,8 +786,9 @@ _SHORT_REASONS = (
     ("senza una tipologia OMI", "Categoria senza tipologia OMI"),
     ("Nessuna quotazione OMI", "Comune senza quotazioni OMI"),
     ("non quotata", "Non quotata da OMI"),
-    ("Database OMI non disponibile", "Database OMI non raggiungibile"),
-    ("Quotazioni OMI comunali non disponibili", "Quotazioni OMI non raggiungibili"),
+    ("Database OMI non configurato", "OMI non configurato"),
+    ("Database OMI temporaneamente non disponibile", "OMI temporaneamente non disponibile"),
+    ("Quotazioni OMI temporaneamente non disponibili", "OMI temporaneamente non disponibile"),
     ("zona o categoria", "Zona OMI non individuata"),
 )
 
@@ -794,6 +799,15 @@ def _short_reason(note: Any) -> str:
         if fragment in text:
             return label
     return "Stima OMI non disponibile"
+
+
+def _omi_unavailable_note() -> str:
+    """Distinguish a missing connection setting from a configured source that failed this lookup."""
+    return (
+        "Database OMI non configurato."
+        if not omi_quotes.omi_dsn()
+        else "Database OMI temporaneamente non disponibile."
+    )
 
 
 _RESIDENTIAL_CATEGORIES = {f"A{number}" for number in (1, 2, 3, 4, 5, 6, 7, 8, 11)}
@@ -1456,6 +1470,46 @@ def _format_currency_it(value: float | Decimal, *, decimals: int = 0) -> str:
     return f"€ {whole},{fraction}" if decimals else f"€ {whole}"
 
 
+def _document_imu_annual(buildings: list[dict[str, Any]]) -> dict[str, Any] | None:
+    """Estimate the gross annual IMU only when this app has a sourced municipality/category rate."""
+    distinct = [building for building in buildings if not building.get("duplicate")]
+    if not distinct:
+        return None
+
+    year = date.today().year
+    result: dict[str, Any] = {"year": year, "amount": None}
+    municipality_codes = {str(building.get("municipality_code") or "").strip().upper() for building in distinct}
+    categories = {normalize_category(building.get("category")) for building in distinct}
+    if year != 2026 or municipality_codes != {"H199"} or categories != {"A10"}:
+        result["note"] = (
+            f"Aliquota comunale verificata non disponibile per l'anno {year}, il comune o la categoria di questo immobile."
+        )
+        return result
+
+    if any(not isinstance(building.get("cadastral_value"), Decimal) for building in distinct):
+        result["note"] = "Rendita o categoria catastale insufficiente per determinare la base imponibile IMU."
+        return result
+
+    taxable_base = sum((building["cadastral_value"] for building in distinct), Decimal(0))
+    annual_amount = (taxable_base * _RAVENNA_IMU_2026_RATE / Decimal("100")).quantize(
+        Decimal("1"), ROUND_HALF_UP
+    )
+    result.update(
+        {
+            "amount": annual_amount,
+            "amount_label": _format_currency_it(annual_amount),
+            "taxable_base_label": _format_currency_it(taxable_base),
+            "rate_label": f"{_format_number_it(_RAVENNA_IMU_2026_RATE)}%",
+            "source_url": _RAVENNA_IMU_2026_SOURCE,
+            "note": (
+                "Aliquota ordinaria Ravenna 2026 per categoria A/10. Importo lordo sull'intero immobile per 12 mesi; "
+                "non considera quote di possesso, riduzioni, detrazioni o esenzioni."
+            ),
+        }
+    )
+    return result
+
+
 def _initial_omi_note(category: Any, area: float | None) -> str:
     """Why a building has no OMI range before any lookup: the category is checked first, it is the real obstacle
     for F/D units, which usually also lack a surface."""
@@ -1944,6 +1998,7 @@ async def subject_land_registry_kpis(
             "reddito dominicale × 1,25 × 135. È un valore fiscale, non di mercato; quote di proprietà non applicate."
             + duplicates_note
         ),
+        "imu_annual": _document_imu_annual(buildings),
         "asset_value": NOT_AVAILABLE if building_units else NO_BUILDINGS,
         "asset_value_note": (
             "Stima OMI indicativa dei fabbricati; terreni esclusi e quote di proprietà non applicate."
@@ -2320,7 +2375,7 @@ async def subject_land_registry_kpis(
             continue
         quotes = quotes_by_zone.get((building["municipality_code"], zone))
         if quotes is None:
-            row_estimate["note"] = "Database OMI non disponibile."
+            row_estimate["note"] = _omi_unavailable_note()
             continue
         raw_typology = saved_selections.get(building.get("asset_key"), {}).get("typology_code")
         try:
@@ -2416,7 +2471,11 @@ async def subject_land_registry_kpis(
                 row_estimate.pop("_zone_without_quote", None)
                 row_estimate["note"] = "Tipologia OMI non quotata in questa zona."
             else:
-                row_estimate["note"] = "Quotazioni OMI comunali non disponibili per stimare l'immobile senza zona puntuale."
+                row_estimate["note"] = (
+                    "Quotazioni OMI temporaneamente non disponibili per stimare l'immobile senza zona puntuale."
+                    if omi_quotes.omi_dsn()
+                    else "Database OMI non configurato per stimare l'immobile senza zona puntuale."
+                )
             continue
         all_quotes = payload.get("quotes")
         if not isinstance(all_quotes, list):

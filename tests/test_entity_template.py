@@ -125,8 +125,8 @@ def test_subject_actions_follow_heading_and_long_omi_note_is_compact():
     assert "/valuation#stima-omi" in rendered
 
 
-def test_property_document_renders_opendata_market_evidence_in_the_after_query_slot():
-    """The property layout has no `before_stats` block: the evidence, estimate and comparables must still show."""
+def test_property_document_renders_opendata_valuation_with_min_max_range():
+    """The property layout has no `before_stats` block: the valuation, its range and the comparables must show."""
     project_templates = Path(__file__).parents[1] / "sister" / "templates"
     theme_templates = Path(aecs4u_theme.__file__).parent / "templates"
     land_registry_templates = Path(land_registry.__file__).parent / "templates"
@@ -137,7 +137,8 @@ def test_property_document_renders_opendata_market_evidence_in_the_after_query_s
                     # Same blocks as the theme's visura_immobile.html: no `before_stats`.
                     "property_layout.html": (
                         "{% block extra_css %}{% endblock %}"
-                        "{% block content %}<main>{% block after_query %}{% endblock %}</main>{% endblock %}"
+                        "{% block content %}<main>{% block after_query %}{% endblock %}"
+                        "{% block before_liquidazione %}{% endblock %}</main>{% endblock %}"
                         "{% block extra_js %}{% endblock %}"
                     )
                 }
@@ -151,17 +152,34 @@ def test_property_document_renders_opendata_market_evidence_in_the_after_query_s
     market_evidence = {
         "status": "ok",
         "municipalities": [{"code": "H199", "name": "RAVENNA", "quotes": [], "sales": []}],
-        "comparables": [],
+        "comparables": [
+            {
+                "municipality": "RAVENNA", "label": "Foglio 101 · Particella 2 · Subalterno 62", "category_code": "A10",
+                "area_label": "131", "location_method": "tutto il comune", "comune_wide": True, "sample_size": 0,
+                "sales": [], "quote_valuation_message": "",
+                "primary_valuation": {
+                    "method": "quotes", "method_label": "quotazioni di vendita OpenData",
+                    "value": "€ 117.507", "value_min": "€ 90.652", "value_max": "€ 144.231",
+                    "unit_range": "€ 692 – 1.101/m²",
+                },
+                "quote_valuation": {
+                    "property_type": "Uffici", "scope": "comune", "period": None, "min_label": "692",
+                    "median_label": "897", "max_label": "1.101", "value_min": "€ 90.652", "value": "€ 117.507",
+                    "value_max": "€ 144.231",
+                    "zones": [{"code": "R1", "name": "Zona Rurale E Frazioni Minori"}],
+                },
+            }
+        ],
         "comparables_limited": False,
         "coverage_limited": False,
         "comparable_location_message": "Nessuna posizione univoca per FG 101 · PT 2.",
     }
 
-    def render(**overrides):
+    def render(land_map_kind="fabbricati", **overrides):
         return template.render(
             land_map_parent="property_layout.html",
             land_map_slot="after_query",
-            land_map_kind="fabbricati",
+            land_map_kind=land_map_kind,
             doc={"id": 157, "query_only": False, "favorites_enabled": False, "is_favorite": False},
             subject_fiscal_code=None,
             subject_route_prefix=None,
@@ -179,8 +197,12 @@ def test_property_document_renders_opendata_market_evidence_in_the_after_query_s
     rendered = render(market_evidence=market_evidence, show_open_data_comparables=True)
 
     assert rendered.count('id="valuation-market-evidence-heading"') == 1
-    assert "Stima indicativa OpenData" in rendered
+    assert "Valutazione indicativa della particella" in rendered
+    for amount in ("€ 90.652", "€ 117.507", "€ 144.231"):  # minimum, indicative value, maximum
+        assert amount in rendered
+    assert "€ 692 · 897 · 1.101" in rendered and "Zona Rurale E Frazioni Minori (R1)" in rendered
     assert "Compravendite comparabili nell'area" in rendered
     assert "Nessuna posizione univoca per FG 101" in rendered
-    # Nothing is shown (and no empty card) when no evidence was computed, e.g. terreni or the PDF export.
-    assert "valuation-market-evidence-heading" not in render(market_evidence=None)
+    # A building document without evidence says so; land documents have no market evidence card at all.
+    assert "Riferimenti di mercato non previsti" in render(market_evidence=None)
+    assert "valuation-market-evidence-heading" not in render(land_map_kind="terreni", market_evidence=market_evidence)

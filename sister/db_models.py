@@ -1412,6 +1412,155 @@ class MortgageInspectionProperty(SQLModel, table=True):
     area_sqm: Optional[Decimal] = Field(default=None)
 
 
+class MortgageInspectionSummary(SQLModel, table=True):
+    """Normalized header and search criteria from an ``elenco_sintetico`` extraction."""
+
+    __tablename__ = "mortgage_inspection_summary"
+
+    extraction_id: int = Field(
+        primary_key=True, foreign_key="document_extraction.id", ondelete="CASCADE", sa_type=sa.BigInteger
+    )
+    office_code: Optional[str] = Field(default=None)
+    office_description: Optional[str] = Field(default=None)
+    requested_at: Optional[date] = Field(default=None)
+    executed_at: Optional[date] = Field(default=None)
+    outcome: Optional[str] = Field(default=None)
+    list_identifier: Optional[str] = Field(default=None)
+    repertory_volume_info: Optional[str] = Field(default=None)
+    motivation: Optional[str] = Field(default=None)
+    request_subject_id: Optional[int] = Field(default=None, foreign_key="subject.id", sa_type=sa.BigInteger)
+    request_subject_fiscal_code: Optional[str] = Field(default=None)
+    request_subject_surname: Optional[str] = Field(default=None)
+    request_subject_name: Optional[str] = Field(default=None)
+    request_subject_birth_date: Optional[date] = Field(default=None)
+    request_subject_comune: Optional[str] = Field(default=None)
+    request_subject_province: Optional[str] = Field(default=None)
+    request_subject_sex: Optional[str] = Field(default=None)
+    request_subject_omocodici: Optional[str] = Field(default=None)
+    restriction_date_from: Optional[date] = Field(default=None)
+    restriction_date_to: Optional[date] = Field(default=None)
+    restriction_transcriptions: Optional[str] = Field(default=None)
+    restriction_registrations: Optional[str] = Field(default=None)
+    restriction_annotations: Optional[str] = Field(default=None)
+    exclude_cancelled_mortgages: Optional[str] = Field(default=None)
+    exclude_unrenewed_transcriptions: Optional[str] = Field(default=None)
+
+
+class MortgageInspectionSummarySubject(SQLModel, table=True):
+    """One subject selected in an extracted ``elenco_sintetico``."""
+
+    __tablename__ = "mortgage_inspection_summary_subject"
+    __table_args__ = (
+        sa.UniqueConstraint("extraction_id", "ordinal", name="uq_mortgage_inspection_summary_subject_ordinal"),
+        sa.Index("ix_mortgage_inspection_summary_subject_subject", "subject_id"),
+    )
+
+    id: Optional[int] = Field(default=None, sa_column=Column(sa.BigInteger(), primary_key=True))
+    extraction_id: int = Field(
+        foreign_key="mortgage_inspection_summary.extraction_id", ondelete="CASCADE", sa_type=sa.BigInteger
+    )
+    ordinal: int = Field(nullable=False)
+    subject_id: Optional[int] = Field(default=None, foreign_key="subject.id", sa_type=sa.BigInteger)
+    fiscal_code: Optional[str] = Field(default=None)
+    surname: Optional[str] = Field(default=None)
+    name: Optional[str] = Field(default=None)
+    birth_date: Optional[date] = Field(default=None)
+    comune: Optional[str] = Field(default=None)
+    province: Optional[str] = Field(default=None)
+    sex: Optional[str] = Field(default=None)
+    national_comune_code: Optional[str] = Field(default=None)
+
+
+class MortgageInspectionSummaryUpdatePeriod(SQLModel, table=True):
+    """An update interval printed in an extracted ``elenco_sintetico``."""
+
+    __tablename__ = "mortgage_inspection_summary_update_period"
+    __table_args__ = (
+        sa.UniqueConstraint("extraction_id", "ordinal", name="uq_mortgage_inspection_summary_period_ordinal"),
+    )
+
+    id: Optional[int] = Field(default=None, sa_column=Column(sa.BigInteger(), primary_key=True))
+    extraction_id: int = Field(
+        foreign_key="mortgage_inspection_summary.extraction_id", ondelete="CASCADE", sa_type=sa.BigInteger
+    )
+    ordinal: int = Field(nullable=False)
+    date_from: Optional[date] = Field(default=None)
+    date_to: Optional[date] = Field(default=None)
+    description: Optional[str] = Field(default=None)
+    additional_information: Optional[str] = Field(default=None)
+
+
+class MortgageInspectionSummaryFormality(SQLModel, table=True):
+    """One formalità in an extracted ``elenco_sintetico``."""
+
+    __tablename__ = "mortgage_inspection_summary_formality"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "extraction_id", "category_ordinal", "ordinal", name="uq_mortgage_inspection_summary_formality_ordinal"
+        ),
+        sa.Index(
+            "ix_mortgage_inspection_summary_formality_register",
+            "registro_particolare",
+            "registro_generale",
+        ),
+    )
+
+    id: Optional[int] = Field(default=None, sa_column=Column(sa.BigInteger(), primary_key=True))
+    extraction_id: int = Field(
+        foreign_key="mortgage_inspection_summary.extraction_id", ondelete="CASCADE", sa_type=sa.BigInteger
+    )
+    category_ordinal: int = Field(nullable=False)
+    category_description: Optional[str] = Field(default=None)
+    ordinal: int = Field(nullable=False)
+    formality_date: Optional[date] = Field(default=None)
+    title_date: Optional[date] = Field(default=None)
+    act_code: Optional[str] = Field(default=None)
+    description: Optional[str] = Field(default=None)
+    public_official: Optional[str] = Field(default=None)
+    public_official_type: Optional[str] = Field(default=None)
+    public_official_qualification: Optional[str] = Field(default=None)
+    qualification: Optional[str] = Field(default=None)
+    repertory: Optional[str] = Field(default=None)
+    cancellation_flag: Optional[str] = Field(default=None)
+    related_documents_flag: Optional[str] = Field(default=None)
+    registro_generale: Optional[str] = Field(default=None)
+    registro_particolare: Optional[str] = Field(default=None)
+    registro_particolare_bis: Optional[str] = Field(default=None)
+    provenance: Optional[str] = Field(default=None)
+    act_species: Optional[str] = Field(default=None)
+    note_type: Optional[str] = Field(default=None)
+    reference_year: Optional[str] = Field(default=None)
+    reference_registro_particolare: Optional[str] = Field(default=None)
+    reference_note_type: Optional[str] = Field(default=None)
+    property_comune_code: Optional[str] = Field(default=None)
+    property_location: Optional[str] = Field(default=None)
+
+
+class MortgageInspectionSummarySuccessiveFormality(SQLModel, table=True):
+    """A subsequent formalità nested under one summary formalità."""
+
+    __tablename__ = "mortgage_inspection_summary_successive_formality"
+    __table_args__ = (
+        sa.UniqueConstraint(
+            "formality_id", "ordinal", name="uq_mortgage_inspection_summary_successive_ordinal"
+        ),
+    )
+
+    id: Optional[int] = Field(default=None, sa_column=Column(sa.BigInteger(), primary_key=True))
+    formality_id: int = Field(
+        foreign_key="mortgage_inspection_summary_formality.id", ondelete="CASCADE", sa_type=sa.BigInteger
+    )
+    ordinal: int = Field(nullable=False)
+    year: Optional[str] = Field(default=None)
+    act_code: Optional[str] = Field(default=None)
+    formality_date: Optional[date] = Field(default=None)
+    description: Optional[str] = Field(default=None)
+    additional_information: Optional[str] = Field(default=None)
+    registro_particolare: Optional[str] = Field(default=None)
+    registro_particolare_bis: Optional[str] = Field(default=None)
+    note_type: Optional[str] = Field(default=None)
+
+
 class MortgageSearch(SQLModel, table=True):
     """One accepted persona-fisica search in the SISTER mortgage registers."""
 

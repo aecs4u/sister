@@ -1,0 +1,52 @@
+{# Keep the theme's full nested renderer and replace only the complete-data shell when a lazy URL is available. #}
+{% from "aecs4u_theme/components/nested.html" import render_nested as theme_render_nested %}
+
+{% macro render_nested(value, level=0) %}
+{{ theme_render_nested(value, level) }}
+{% endmacro %}
+
+{% macro complete_data_section(data, accent='#6c757d', expanded=False) %}
+{% if data %}
+{% set complete_data_url = data.complete_data_url|default('', true) %}
+{% if complete_data_url %}
+<section class="mt-4 mb-4 no-print" aria-label="Dati completi del documento">
+    <button class="btn btn-sm btn-outline-secondary" type="button"
+            data-bs-toggle="collapse" data-bs-target="#complete-data"
+            aria-expanded="false" aria-controls="complete-data"
+            data-complete-data-url="{{ complete_data_url }}"
+            style="border-color: {{ accent }}; color: {{ accent }}">
+        <i class="fas fa-table-list me-2" aria-hidden="true"></i>Dati completi (tutti i campi)
+        <i class="fas fa-chevron-down ms-2 small" aria-hidden="true"></i>
+    </button>
+    <div class="collapse mt-3" id="complete-data" data-complete-data-panel>
+        <div class="card border-0 shadow-sm"><div class="card-body">
+            <p class="text-muted small mb-3">
+                <i class="fas fa-circle-info me-1" aria-hidden="true"></i>
+                Rappresentazione esaustiva del documento XML — include tutti i campi, anche quelli non mostrati nelle sezioni riepilogative.
+            </p>
+            <div data-complete-data-content aria-live="polite"><span class="text-muted small">I dati verranno caricati quando apri questa sezione.</span></div>
+        </div></div>
+    </div>
+</section>
+{% else %}
+<div class="mt-4 mb-4 no-print">
+    <button class="btn btn-sm btn-outline-secondary" type="button"
+            data-bs-toggle="collapse" data-bs-target="#complete-data"
+            aria-expanded="{{ 'true' if expanded else 'false' }}"
+            aria-controls="complete-data" style="border-color: {{ accent }}; color: {{ accent }}">
+        <i class="fas fa-table-list me-2" aria-hidden="true"></i>Dati completi (tutti i campi)
+        <i class="fas fa-chevron-down ms-2 small" aria-hidden="true"></i>
+    </button>
+    <div class="collapse mt-3{% if expanded %} show{% endif %}" id="complete-data">
+        <div class="card border-0 shadow-sm"><div class="card-body">
+            <p class="text-muted small mb-3">
+                <i class="fas fa-circle-info me-1" aria-hidden="true"></i>
+                Rappresentazione esaustiva del documento XML — include tutti i campi, anche quelli non mostrati nelle sezioni riepilogative qui sopra.
+            </p>
+            {{ render_nested(data) }}
+        </div></div>
+    </div>
+</div>
+{% endif %}
+{% endif %}
+{% endmacro %}

@@ -1,8 +1,16 @@
 # Ispezione ipotecaria page: show every extracted field — development plan
 
 Status: Stage 1 implemented in `aecs4u-theme` (commit `9ff1a9e`, pushed to
-`origin/main`); SISTER's `uv.lock` locally pins that revision. Stage 2 is not
-started. No tests have been run for this change.
+`origin/main`); SISTER's `uv.lock` locally pins that revision. Stage 2 rendering
+and title import are not started. No tests have been run for this change.
+
+Database projection for the 1.3.0 `elenco_sintetico` branch is implemented in SISTER migration
+`20261216_mortgage_summary`. On 2026-12-09 the development database backfill projected its six stored extraction
+runs for documents 2072, 2075 and 2083 into normalized summary, subject, update-period, formality and successor rows.
+The original Ocular JSON remains in `sister_archive.document_extraction_payload`.
+Of the 13 `isp_*` documents without an extraction row, five archived XML copies have identical content whose
+formalities already match the typed summaries for documents 2075 and 2083. The other eight have no archived content and
+their files are absent from this runtime's configured document store, so they were left unchanged.
 
 ## Goal
 
@@ -30,7 +38,7 @@ Source: `/data/aecs4u.it/ocular/outputs/*/final/structured.json` (765 files) and
 | 1.0.0 | 11 | `ispezione`, `nota` | yes (11 extractions) |
 | 1.2 (hand-made) | 1 | `ispezione`, `nota` | yes (1 extraction) |
 | 1.2.0 | 1 | `ispezione`, `nota` header, `titolo`, `allegati`, `pagine_documento` | **not imported at all** |
-| 1.3.0 | 15 (3 documents, several runs/models each) | `elenco_sintetico` | stored as JSON only (6 extractions, 0 typed rows) |
+| 1.3.0 | 15 (3 documents, several runs/models each) | `elenco_sintetico` | normalized for 6 stored extractions (56 formalities, 38 successors) and retained as JSON |
 
 Details that matter for the work:
 
@@ -97,8 +105,9 @@ Order: 1–3 (no data changes), then 6, then 4–5, then 7–8, with 9 growing a
 
 ## Out of scope
 
-- Loading `elenco_sintetico` and `titolo` into new typed tables. It needs an Alembic revision and a model design;
-  it matters for search and subject links, not for showing the fields.
+- Loading `titolo` and its attachments into new typed tables. This still needs an Alembic revision and a model design;
+  it matters for search and subject links, not for showing the fields. `elenco_sintetico` projection is implemented as
+  described above.
 - Running Ocular on the seven Richieste notes (documents 2291–2294, 2296–2298). Until it runs, those pages show
   only the native parse, correctly labelled after item 1.
 - The PDF (`pdf_typst.py`) of the same documents.

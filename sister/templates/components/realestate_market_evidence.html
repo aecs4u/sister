@@ -12,10 +12,11 @@
         {% elif market_evidence.status == 'unconfigured' or market_evidence.status == 'no_municipality' %}
             <p class="small mb-0 text-muted" role="status">{{ market_evidence.message }}</p>
         {% else %}
+            {% if show_open_data_comparables|default(false) and market_evidence.status == 'ok' %}{% include "components/opendata_parcel_valuation.html" %}{% endif %}
             {% if market_evidence.coverage_limited %}<div class="alert alert-warning py-2 small">Per contenere la consultazione sono inclusi i primi 50 comuni disponibili.</div>{% endif %}
             {% if market_evidence.municipalities %}
                 <div class="alert alert-info py-2 small" role="note">
-                    <strong>Come leggerli:</strong> le quotazioni sono fasce aggregate per tipologia e zona OMI; le compravendite generali riportano il prezzo complessivo dell'atto. La stima specifica, se disponibile, usa solo atti con un'unica unità descritta e comparabili della stessa categoria catastale.
+                    <strong>Come leggerli:</strong> le quotazioni sono fasce aggregate per tipologia e zona OMI; le compravendite generali riportano il prezzo complessivo dell'atto. La valutazione indicativa usa le quotazioni di vendita della tipologia e gli atti con un'unica unità descritta della stessa categoria catastale.
                 </div>
             {% endif %}
             {% if not market_evidence.municipalities %}
@@ -75,41 +76,6 @@
             <p class="small text-muted mb-0">Nel riepilogo generale l'associazione è per comune e zona OMI, non per particella o distanza dal bene; il prezzo dell'atto non è ripartito sulle unità e lì non si mostra un prezzo unitario. Il riquadro dei comparabili usa invece il solo sottoinsieme di atti univoci descritto sopra. La data d'importazione OpenData non è disponibile nei campi normalizzati.</p>
         {% endif %}
         {% if show_open_data_comparables|default(false) %}
-            {% if market_evidence.comparable_location_message|default('') %}
-                <div class="alert alert-warning py-2 small" role="note">{{ market_evidence.comparable_location_message }}</div>
-            {% endif %}
-            <section class="border rounded p-3 mb-3" aria-labelledby="opendata-estimate-heading">
-                <h3 class="h6" id="opendata-estimate-heading">Stima indicativa OpenData</h3>
-                <p class="small text-muted">Calcolo live basato su atti degli ultimi cinque anni: prezzo dell'atto diviso per la superficie commerciale OpenData, con mediana dei comparabili selezionati per categoria catastale e comune (entro 3 km dal punto disponibile oppure, senza coordinate, nella stessa zona OMI). Il prezzo unitario mediano è applicato alla superficie catastale della visura.</p>
-                {% if market_evidence.status == 'ok' %}
-                    {% if market_evidence.comparables_limited|default(false) %}<div class="alert alert-warning py-2 small">Per contenere la consultazione sono elaborati al massimo 100 beni con categoria e localizzazione utilizzabili.</div>{% endif %}
-                    {% if market_evidence.comparables %}
-                        {% for target in market_evidence.comparables %}
-                            <div class="border-top pt-3 mt-3">
-                                <h4 class="small fw-bold mb-2">{{ target.municipality }} · {{ target.label }} · categoria {{ target.category_code }}</h4>
-                                {% if target.estimate_value %}
-                                    <div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
-                                        <span class="h5 mb-0">{{ target.estimate_value }}</span>
-                                        <span class="small text-muted">valore indicativo · {{ target.area_label }} m² catastali × {{ target.median_unit_price_label }}</span>
-                                    </div>
-                                    {% if target.estimate_min and target.estimate_max %}<p class="small mb-2">Intervallo indicativo P25–P75: <strong>{{ target.estimate_min }} – {{ target.estimate_max }}</strong>.</p>{% endif %}
-                                    {% if target.sample_size < 3 %}<div class="alert alert-warning py-2 small" role="note">Campione ridotto: {{ target.sample_size }} comparabile/i. Il valore è una semplice indicazione e non una stima robusta.</div>{% else %}<p class="small text-muted mb-2">Mediana dei {{ target.sample_size }} comparabili selezionati (su {{ target.matches_found }} atti compatibili trovati).</p>{% endif %}
-                                {% elif target.sample_size %}
-                                    <p class="small mb-2">Prezzo unitario mediano: <strong>{{ target.median_unit_price_label }}</strong> su {{ target.sample_size }} comparabile/i. La visura non riporta una superficie catastale utilizzabile, quindi non è calcolato il valore totale.</p>
-                                {% else %}
-                                    <p class="small text-muted mb-2">Nessun atto compatibile trovato negli ultimi cinque anni per la stessa categoria e {{ target.location_method }}.</p>
-                                {% endif %}
-                            </div>
-                        {% endfor %}
-                    {% else %}
-                        {% if not market_evidence.comparable_location_message|default('') %}<p class="small text-muted mb-0">Per queste unità non è disponibile una combinazione di categoria catastale e zona OMI o posizione geocodificata sufficiente a calcolare la stima.</p>{% endif %}
-                    {% endif %}
-                {% else %}
-                    <p class="small mb-0 text-muted" role="status">{{ market_evidence.message or 'I dati OpenData non sono disponibili per calcolare la stima.' }}</p>
-                {% endif %}
-                <p class="small text-muted mb-0 mt-3">La superficie commerciale e quella catastale possono differire. Il calcolo non rettifica stato manutentivo, piano, diritti o quote e non sostituisce una perizia. I dati sono mostrati solo in questa pagina; non vengono salvati né inseriti nel PDF.</p>
-            </section>
-
             <section class="border rounded p-3 mb-4" aria-labelledby="opendata-comparables-heading">
                 <h3 class="h6" id="opendata-comparables-heading">Compravendite comparabili nell'area</h3>
                 <p class="small text-muted">Sono mostrati solo atti con una proprietà complessiva e un solo dettaglio catastale. Non vengono mostrate le vie o gli indirizzi; distanze e geolocalizzazioni sono indicative.</p>
@@ -138,13 +104,14 @@
                                             </tbody>
                                         </table>
                                     </div>
+                                    {% if target.sample_size > target.sales|length %}<p class="small text-muted mb-0">Elencate le {{ target.sales|length }} compravendite più pertinenti su {{ target.sample_size }} usate nel calcolo.</p>{% endif %}
                                 {% else %}
                                     <p class="small text-muted mb-0">Nessuna compravendita comparabile restituita per questa unità.</p>
                                 {% endif %}
                             </div>
                         {% endfor %}
                     {% else %}
-                        {% if not market_evidence.comparable_location_message|default('') %}<p class="small text-muted mb-0">Per queste unità non è disponibile una combinazione di categoria catastale e zona OMI o posizione geocodificata sufficiente a cercare compravendite comparabili.</p>{% endif %}
+                        <p class="small text-muted mb-0">Nessuna unità con una categoria catastale di fabbricato e un codice comunale utilizzabili per cercare compravendite comparabili.</p>
                     {% endif %}
                 {% else %}
                     <p class="small mb-0 text-muted" role="status">{{ market_evidence.message or 'I dati OpenData non sono disponibili per cercare comparabili.' }}</p>

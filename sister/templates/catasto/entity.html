@@ -58,6 +58,7 @@
 {% set subject_hub = subject_hub|default(none) %}
 {% set subject_archive = subject_archive|default(none) %}
 {% set subject_formalities = subject_formalities|default([], true) %}
+{% set deferred_property_map = namespace(markup='') %}
 {% set land_registry_kpis_display = land_registry_kpis|default(none) %}
 {% if land_registry_kpis_display and land_registry_kpis_display.asset_value_note and land_registry_kpis_display.asset_value_note|length > 320 %}
 {# the long method text is shortened, but how much of the portfolio the estimate covers stays on the card #}
@@ -444,19 +445,19 @@
 
 {% macro document_property_valuation(kpis) -%}
 {% if kpis %}
-<section class="container-fluid py-3" aria-label="Valori OMI e catastale della visura">
+<section class="container-fluid py-3" aria-label="Valori OMI, catastale e IMU della visura">
     <div class="row g-3">
-        <div class="col-12 col-lg-6">
+        <div class="col-12 col-lg-4">
             <article class="card border-0 shadow-sm h-100">
                 <div class="card-body py-3">
                     <h2 class="h6 mb-1">Valore OMI indicativo fabbricati</h2>
                     <div class="fs-5 fw-semibold">{{ kpis.asset_value }}</div>
                     {% if kpis.asset_value_central %}<p class="small mb-1">Valore centrale indicativo: <strong>{{ kpis.asset_value_central }}</strong></p>{% endif %}
-                    <p class="small text-muted mb-0">{{ kpis.asset_value_note }} <a href="/valuation#stima-omi">Come si calcola</a></p>
+                    <p class="small text-muted mb-0">{{ kpis.asset_value_coverage_note or 'Intervallo indicativo calcolato con le quotazioni OMI e la superficie disponibile.' }} <a href="/valuation#stima-omi">Come si calcola</a></p>
                 </div>
             </article>
         </div>
-        <div class="col-12 col-lg-6">
+        <div class="col-12 col-lg-4">
             <article class="card border-0 shadow-sm h-100">
                 <div class="card-body py-3">
                     <h2 class="h6 mb-1">Valore catastale · base imponibile IMU</h2>
@@ -465,6 +466,21 @@
                 </div>
             </article>
         </div>
+        {% if land_map_kind == 'fabbricati' %}
+        {% set imu_annual = kpis.imu_annual|default({}, true) %}
+        <div class="col-12 col-lg-4">
+            <article class="card border-0 shadow-sm h-100" aria-label="Stima annuale IMU">
+                <div class="card-body py-3">
+                    <h2 class="h6 mb-1">IMU lorda annua indicativa{% if imu_annual.year %} · {{ imu_annual.year }}{% endif %}</h2>
+                    <div class="fs-5 fw-semibold">{{ imu_annual.amount_label or 'Non disponibile' }}</div>
+                    {% if imu_annual.get('amount') is not none %}
+                    <p class="small mb-1">Aliquota {{ imu_annual.rate_label }} · base imponibile {{ imu_annual.taxable_base_label }}</p>
+                    {% endif %}
+                    <p class="small text-muted mb-0">{{ imu_annual.note or 'Aliquota comunale verificata non disponibile per questo immobile.' }}{% if imu_annual.source_url %} <a href="{{ imu_annual.source_url }}" target="_blank" rel="noopener">Fonte aliquote ufficiali</a>.{% endif %}</p>
+                </div>
+            </article>
+        </div>
+        {% endif %}
     </div>
 </section>
 {% endif %}
@@ -587,7 +603,9 @@
 </div>
 {% endif %}
 {% if market_evidence is defined and market_evidence %}
+{% if land_map_kind == 'soggetto' %}
 {% include "components/realestate_market_evidence.html" %}
+{% endif %}
 {% endif %}
 {% endblock %}
 
@@ -600,17 +618,15 @@
 
 {# Layouts that end in a single `content` block get the map after it ... #}
 {% block content %}
-{% if doc and doc.id %}
-<div class="container-fluid pt-3 no-print" aria-label="Azioni del documento">
-    {{ document_favorite_action(doc.id, doc.is_favorite|default(false), doc.favorites_enabled|default(false)) }}
-</div>
-{% endif %}
-{% if pdf_url and not complete_subject_report %}
-<div class="container-fluid pt-3 no-print" aria-label="Azioni del documento">
+{% if (doc and doc.id) or (pdf_url and not complete_subject_report) %}
+<div class="container-fluid pt-3 no-print" role="group" aria-label="Azioni del documento">
     <div class="d-flex flex-wrap gap-2">
+        {% if doc and doc.id %}{{ document_favorite_action(doc.id, doc.is_favorite|default(false), doc.favorites_enabled|default(false)) }}{% endif %}
+        {% if pdf_url and not complete_subject_report %}
         <a href="{{ pdf_url }}" class="btn btn-outline-primary" data-document-pdf="true" title="Scarica la visura in PDF (A4 orizzontale)"><i class="fas fa-file-pdf me-2" aria-hidden="true"></i>PDF</a>
         <button type="button" class="btn btn-outline-primary" data-aecs4u-share="native" data-share-title="{{ report_share_title }}" title="Condividi il link della visura"><i class="fas fa-share-nodes me-2" aria-hidden="true"></i>Social</button>
         <button type="button" class="btn btn-outline-primary" data-aecs4u-share="email" data-share-title="{{ report_share_title }}" title="Invia il link della visura via email"><i class="fas fa-envelope me-2" aria-hidden="true"></i>Invia email</button>
+        {% endif %}
     </div>
 </div>
 {% endif %}
@@ -673,14 +689,34 @@
 
 {# ... layouts built on visura_base put it in their own `after_query` slot. #}
 {% block after_query %}
+{% if land_map_slot == 'after_query' %}
+{% set deferred_property_map.markup = super() %}
+{% else %}
+{{ super() }}
+{% endif %}
+{% if document_provenance %}
+<section class="container-fluid pt-2 pb-3 no-print" aria-label="Provenienza e file originale">
+    <p class="small text-muted mb-0">
+        <strong>Dati XML:</strong>
+        {% if document_provenance.xml_source %}
+        dal P7M archiviato, doc <a href="/documents/{{ document_provenance.xml_source.id }}/download"><strong>{{ document_provenance.xml_source.id }}</strong></a> (contenuto identico al record di questa scheda).
+        {% else %}
+        contenuto archiviato del documento {{ doc.id }}.
+        {% endif %}
+        <strong>File PDF archiviato:</strong> <span class="font-monospace">{{ doc.filename }}</span>{% if document_provenance.filename_date %} · data nel nome file: {{ document_provenance.filename_date }}{% endif %}.
+        <a href="/documents/{{ doc.id }}/view">Visualizza originale</a> ·
+        <a href="/documents/{{ doc.id }}/download">Scarica originale</a>.
+    </p>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block before_liquidazione %}
 {{ super() }}
 {% if land_map_slot == 'after_query' %}
 {% if land_map_kind in ['fabbricati', 'terreni'] %}{{ document_property_valuation(land_registry_kpis) }}{% endif %}
-{# The property layout (visura_immobile) has no `before_stats` block, so the OpenData market evidence, the
-   estimate and the comparables of a standalone document are rendered here, next to the OMI/catastale cards. #}
-{% if market_evidence is defined and market_evidence %}
-{% include "components/realestate_market_evidence.html" %}
-{% endif %}
+{% if land_map_kind == 'fabbricati' %}{% include "components/realestate_market_evidence.html" %}{% endif %}
+{{ deferred_property_map.markup }}
 {{ prior_ownership_map_toggle() }}
 {{ document_parcel_map(land_registry_map, labels=subject_map_labels) }}
 {{ optional_data_notice(land_registry_map) }}
@@ -706,10 +742,10 @@
 {# PDF export: the page's own print layout rendered by headless Chromium (/documents/<id>/pdf). #}
 {# The PDF/share controls are server-rendered in the hero; this file only handles click behavior. #}
 {% if pdf_url %}<script src="/static/js/document_share.js?v=20261109a" defer></script>{% endif %}
+{% if complete_data_url or land_map_kind == 'soggetto' %}<script src="/static/js/subject_visura_page.js?v=20261209a" defer></script>{% endif %}
 {% if land_map_kind == 'soggetto' %}
 <script src="/static/js/visura_global_filter.js?v=20261027a" defer></script>
 <script src="/static/js/document_visura.js?v=20261027a" defer></script>
-<script src="/static/js/subject_visura_page.js?v=20261113a" defer></script>
 {% if land_registry_kpis or land_registry_history %}
 <script src="/static/js/subject_cadastral_asset_enrichment.js?v=20261116b" defer></script>
 {% endif %}

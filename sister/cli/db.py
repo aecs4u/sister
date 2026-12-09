@@ -94,10 +94,12 @@ def db_backfill(
         help="projections (risultati -> immobili/intestati), xml (documenti -> tabelle tipizzate), "
         "holdings (riepilogo immobili/valori per soggetto), names (nomi dei soggetti noti solo per codice), "
         "history (storico delle proprieta'), mortgage-searches (ispezioni ipotecarie persona fisica), "
-        "mortgage-notes (note di trascrizione/iscrizione estratte dai PDF delle ispezioni) o all",
+        "mortgage-notes (note di trascrizione/iscrizione estratte dai PDF delle ispezioni), "
+        "mortgage-inspection-summaries (elenchi sintetici Ocular) o all",
     ),
     force: bool = typer.Option(False, "--force", help="Rielabora anche i documenti gia' popolati"),
     limit: int = typer.Option(0, "--limit", help="Massimo di righe da elaborare (0 = tutte)"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Conta i candidati senza scriverli"),
     contains: str = typer.Option(
         "", "--contains", help="projections: solo le risposte il cui JSON contiene questo testo (es. immobili_intestatari)"
     ),
@@ -105,8 +107,16 @@ def db_backfill(
     """Riempie le tabelle strutturate dai dati gia' salvati (JSON delle risposte e XML dei documenti)."""
     from .. import database, xml_ingest
 
-    if what not in {"all", "projections", "xml", "holdings", "names", "history", "mortgage-searches", "mortgage-notes"}:
-        raise typer.BadParameter("usa projections, xml, holdings, names, history, mortgage-searches, mortgage-notes o all")
+    if what not in {
+        "all", "projections", "xml", "holdings", "names", "history", "mortgage-searches", "mortgage-notes",
+        "mortgage-inspection-summaries",
+    }:
+        raise typer.BadParameter(
+            "usa projections, xml, holdings, names, history, mortgage-searches, mortgage-notes, "
+            "mortgage-inspection-summaries o all"
+        )
+    if dry_run and what not in {"mortgage-notes", "mortgage-inspection-summaries"}:
+        raise typer.BadParameter("--dry-run e' disponibile solo per mortgage-notes e mortgage-inspection-summaries")
 
     async def _run():
         import getpass
@@ -124,8 +134,17 @@ def db_backfill(
             if what in {"all", "mortgage-notes"}:
                 from ..mortgage_note_projection import backfill_mortgage_notes
 
-                result["mortgage_notes"] = await backfill_mortgage_notes(force=force, limit=limit or None)
+                result["mortgage_notes"] = await backfill_mortgage_notes(
+                    force=force, limit=limit or None, dry_run=dry_run
+                )
                 console.print(f"Note ipotecarie: {result['mortgage_notes']}")
+            if what in {"all", "mortgage-inspection-summaries"}:
+                from ..mortgage_inspection_summary import backfill_inspection_summaries
+
+                result["mortgage_inspection_summaries"] = await backfill_inspection_summaries(
+                    force=force, limit=limit or None, dry_run=dry_run
+                )
+                console.print(f"Riepiloghi ispezioni ipotecarie: {result['mortgage_inspection_summaries']}")
             if what in {"all", "xml"}:
                 result["xml"] = await xml_ingest.backfill_documents(force=force, limit=limit or None)
                 console.print(f"Documenti XML: {result['xml']}")
@@ -139,25 +158,27 @@ def db_backfill(
                 result["holdings"] = await database.refresh_subject_holdings()
                 console.print(f"Riepiloghi per soggetto: {result['holdings']}")
         except Exception as exc:  # noqa: BLE001
+            if not dry_run:
+                await database.record_activity(
+                    "db.backfill",
+                    actor=getpass.getuser(),
+                    source="cli",
+                    status="error",
+                    params={"what": what, "force": force, "limit": limit},
+                    result=result,
+                    error=str(exc) or exc.__class__.__name__,
+                    started_at=started,
+                )
+            raise
+        if not dry_run:
             await database.record_activity(
                 "db.backfill",
                 actor=getpass.getuser(),
                 source="cli",
-                status="error",
                 params={"what": what, "force": force, "limit": limit},
                 result=result,
-                error=str(exc) or exc.__class__.__name__,
                 started_at=started,
             )
-            raise
-        await database.record_activity(
-            "db.backfill",
-            actor=getpass.getuser(),
-            source="cli",
-            params={"what": what, "force": force, "limit": limit},
-            result=result,
-            started_at=started,
-        )
         return result
 
     result = run_db(_run)
