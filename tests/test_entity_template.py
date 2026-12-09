@@ -123,3 +123,64 @@ def test_subject_actions_follow_heading_and_long_omi_note_is_compact():
     assert "Stima OMI indicativa; per metodo, ipotesi e limiti consulta" in rendered
     assert long_note not in rendered
     assert "/valuation#stima-omi" in rendered
+
+
+def test_property_document_renders_opendata_market_evidence_in_the_after_query_slot():
+    """The property layout has no `before_stats` block: the evidence, estimate and comparables must still show."""
+    project_templates = Path(__file__).parents[1] / "sister" / "templates"
+    theme_templates = Path(aecs4u_theme.__file__).parent / "templates"
+    land_registry_templates = Path(land_registry.__file__).parent / "templates"
+    loader = ChoiceLoader(
+        [
+            DictLoader(
+                {
+                    # Same blocks as the theme's visura_immobile.html: no `before_stats`.
+                    "property_layout.html": (
+                        "{% block extra_css %}{% endblock %}"
+                        "{% block content %}<main>{% block after_query %}{% endblock %}</main>{% endblock %}"
+                        "{% block extra_js %}{% endblock %}"
+                    )
+                }
+            ),
+            FileSystemLoader(str(project_templates)),
+            FileSystemLoader(str(theme_templates)),
+            PrefixLoader({"land_registry": FileSystemLoader(str(land_registry_templates))}),
+        ]
+    )
+    template = Environment(loader=loader, autoescape=True).get_template("catasto/entity.html")
+    market_evidence = {
+        "status": "ok",
+        "municipalities": [{"code": "H199", "name": "RAVENNA", "quotes": [], "sales": []}],
+        "comparables": [],
+        "comparables_limited": False,
+        "coverage_limited": False,
+        "comparable_location_message": "Nessuna posizione univoca per FG 101 · PT 2.",
+    }
+
+    def render(**overrides):
+        return template.render(
+            land_map_parent="property_layout.html",
+            land_map_slot="after_query",
+            land_map_kind="fabbricati",
+            doc={"id": 157, "query_only": False, "favorites_enabled": False, "is_favorite": False},
+            subject_fiscal_code=None,
+            subject_route_prefix=None,
+            subject_documents=[],
+            subject_portfolio=None,
+            subject_hub=None,
+            subject_archive=None,
+            land_registry_map=None,
+            land_registry_kpis=None,
+            manual_valuation_enabled=False,
+            csp_nonce="test-nonce",
+            **overrides,
+        )
+
+    rendered = render(market_evidence=market_evidence, show_open_data_comparables=True)
+
+    assert rendered.count('id="valuation-market-evidence-heading"') == 1
+    assert "Stima indicativa OpenData" in rendered
+    assert "Compravendite comparabili nell'area" in rendered
+    assert "Nessuna posizione univoca per FG 101" in rendered
+    # Nothing is shown (and no empty card) when no evidence was computed, e.g. terreni or the PDF export.
+    assert "valuation-market-evidence-heading" not in render(market_evidence=None)

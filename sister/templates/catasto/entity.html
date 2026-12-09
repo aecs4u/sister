@@ -442,6 +442,34 @@
 {% endif %}
 {%- endmacro %}
 
+{% macro document_property_valuation(kpis) -%}
+{% if kpis %}
+<section class="container-fluid py-3" aria-label="Valori OMI e catastale della visura">
+    <div class="row g-3">
+        <div class="col-12 col-lg-6">
+            <article class="card border-0 shadow-sm h-100">
+                <div class="card-body py-3">
+                    <h2 class="h6 mb-1">Valore OMI indicativo fabbricati</h2>
+                    <div class="fs-5 fw-semibold">{{ kpis.asset_value }}</div>
+                    {% if kpis.asset_value_central %}<p class="small mb-1">Valore centrale indicativo: <strong>{{ kpis.asset_value_central }}</strong></p>{% endif %}
+                    <p class="small text-muted mb-0">{{ kpis.asset_value_note }} <a href="/valuation#stima-omi">Come si calcola</a></p>
+                </div>
+            </article>
+        </div>
+        <div class="col-12 col-lg-6">
+            <article class="card border-0 shadow-sm h-100">
+                <div class="card-body py-3">
+                    <h2 class="h6 mb-1">Valore catastale · base imponibile IMU</h2>
+                    <div class="fs-5 fw-semibold">{{ kpis.cadastral_value }}</div>
+                    <p class="small text-muted mb-0">{{ kpis.cadastral_value_note }} <a href="/valuation#valore-catastale">Come si calcola</a></p>
+                </div>
+            </article>
+        </div>
+    </div>
+</section>
+{% endif %}
+{%- endmacro %}
+
 {# Patrimonio KPI cards: in the main section, just above the stat cards (the soggetto layout's `before_stats` hook). #}
 {% set kpis_in_main = land_map_kind == 'soggetto' %}
 {% block before_stats %}
@@ -558,6 +586,9 @@
     {{ adjusted_omi_summary(land_registry_kpis) }}
 </div>
 {% endif %}
+{% if market_evidence is defined and market_evidence %}
+{% include "components/realestate_market_evidence.html" %}
+{% endif %}
 {% endblock %}
 
 {% block extra_css %}
@@ -644,6 +675,12 @@
 {% block after_query %}
 {{ super() }}
 {% if land_map_slot == 'after_query' %}
+{% if land_map_kind in ['fabbricati', 'terreni'] %}{{ document_property_valuation(land_registry_kpis) }}{% endif %}
+{# The property layout (visura_immobile) has no `before_stats` block, so the OpenData market evidence, the
+   estimate and the comparables of a standalone document are rendered here, next to the OMI/catastale cards. #}
+{% if market_evidence is defined and market_evidence %}
+{% include "components/realestate_market_evidence.html" %}
+{% endif %}
 {{ prior_ownership_map_toggle() }}
 {{ document_parcel_map(land_registry_map, labels=subject_map_labels) }}
 {{ optional_data_notice(land_registry_map) }}

@@ -1,0 +1,155 @@
+{% set evidence_heading = market_evidence_heading|default('Riferimenti di mercato OpenData · sola lettura', true) %}
+{% set evidence_intro = market_evidence_intro|default('Consultazione live dei dati normalizzati presenti nel database OpenData, limitata ai comuni dei beni. I risultati restano fuori dal fascicolo salvato e dal PDF.', true) %}
+{% set market_evidence = market_evidence|default(none, true) %}
+<section class="card shadow-sm mb-4" aria-labelledby="valuation-market-evidence-heading">
+    <div class="card-body">
+        <h2 class="h5" id="valuation-market-evidence-heading">{{ evidence_heading }}</h2>
+        <p class="small text-muted">{{ evidence_intro }}</p>
+        {% if market_evidence is none %}
+            <p class="small mb-0 text-muted" role="status">Riferimenti di mercato non previsti per questo tipo di documento.</p>
+        {% elif market_evidence.status == 'unavailable' %}
+            <p class="small mb-0" role="status">{{ market_evidence.message }}</p>
+        {% elif market_evidence.status == 'unconfigured' or market_evidence.status == 'no_municipality' %}
+            <p class="small mb-0 text-muted" role="status">{{ market_evidence.message }}</p>
+        {% else %}
+            {% if market_evidence.coverage_limited %}<div class="alert alert-warning py-2 small">Per contenere la consultazione sono inclusi i primi 50 comuni disponibili.</div>{% endif %}
+            {% if market_evidence.municipalities %}
+                <div class="alert alert-info py-2 small" role="note">
+                    <strong>Come leggerli:</strong> le quotazioni sono fasce aggregate per tipologia e zona OMI; le compravendite generali riportano il prezzo complessivo dell'atto. La stima specifica, se disponibile, usa solo atti con un'unica unità descritta e comparabili della stessa categoria catastale.
+                </div>
+            {% endif %}
+            {% if not market_evidence.municipalities %}
+                <p class="small mb-0 text-muted">Nessun comune disponibile per la consultazione.</p>
+            {% else %}
+                {% for municipality in market_evidence.municipalities %}
+                    <section class="border rounded p-3 mb-3" aria-labelledby="market-municipality-{{ loop.index }}">
+                        <h3 class="h6" id="market-municipality-{{ loop.index }}">{{ municipality.name }} <span class="text-muted fw-normal">· {{ municipality.code }}</span></h3>
+
+                        <h4 class="small fw-bold mt-3">Quotazioni di vendita per m²</h4>
+                        {% if municipality.quotes %}
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle">
+                                    <thead><tr><th scope="col">Zona OMI</th><th scope="col">Tipologia</th><th scope="col">Min · med · max (€/m²)</th><th scope="col">Periodo</th><th scope="col">ID risposta</th></tr></thead>
+                                    <tbody>
+                                    {% for quote in municipality.quotes %}
+                                        <tr>
+                                            <td>{{ quote.zone_name or 'Zona non indicata' }}{% if quote.zone_code %}<div class="small text-muted">{{ quote.zone_code }}</div>{% endif %}</td>
+                                            <td>{{ quote.property_type }}</td>
+                                            <td>€ {{ quote.quote_min }} · {{ quote.quote_med }} · {{ quote.quote_max }}</td>
+                                            <td>{{ quote.period or 'Non indicato' }}</td>
+                                            <td><code>{{ quote.source_id }}</code></td>
+                                        </tr>
+                                    {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}<p class="small text-muted">Nessuna quotazione di vendita presente per questo comune.</p>{% endif %}
+
+                        <h4 class="small fw-bold mt-3">Compravendite presenti nei risultati RMV</h4>
+                        {% if municipality.sales %}
+                            <div class="table-responsive">
+                                <table class="table table-sm align-middle">
+                                    <thead><tr><th scope="col">Data atto</th><th scope="col">Zona OMI</th><th scope="col">Prezzo dell'atto</th><th scope="col">Unità descritte in OpenData</th><th scope="col">ID transazione</th></tr></thead>
+                                    <tbody>
+                                    {% for sale in municipality.sales %}
+                                        <tr>
+                                            <td>{{ sale.sale_date.strftime('%d/%m/%Y') if sale.sale_date else 'Non indicata' }}<div class="small text-muted">{{ sale.sale_type }}</div></td>
+                                            <td>{{ sale.zone_name or 'Zona non indicata' }}{% if sale.zone_code %}<div class="small text-muted">{{ sale.zone_code }}</div>{% endif %}</td>
+                                            <td>€ {{ sale.price }}<div class="small text-muted">Importo dell'atto</div></td>
+                                            <td>
+                                                {% for property in sale.properties %}
+                                                    <div class="small">{{ property.category_code or 'Categoria non indicata' }}{% if property.market_sector %} · {{ property.market_sector }}{% endif %} · {{ property.sqm }} m² (effettivi {{ property.effective_sqm }} m²)</div>
+                                                {% endfor %}
+                                                <div class="small text-muted">{{ sale.properties|length }} unità descritte in OpenData; l'atto riporta {{ sale.total_properties }} unità complessive. Il dettaglio può essere parziale.</div>
+                                            </td>
+                                            <td><code>{{ sale.keycode }}</code></td>
+                                        </tr>
+                                    {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        {% else %}<p class="small text-muted">Nessuna compravendita RMV presente per questo comune.</p>{% endif %}
+                    </section>
+                {% endfor %}
+            {% endif %}
+            <p class="small text-muted mb-0">Nel riepilogo generale l'associazione è per comune e zona OMI, non per particella o distanza dal bene; il prezzo dell'atto non è ripartito sulle unità e lì non si mostra un prezzo unitario. Il riquadro dei comparabili usa invece il solo sottoinsieme di atti univoci descritto sopra. La data d'importazione OpenData non è disponibile nei campi normalizzati.</p>
+        {% endif %}
+        {% if show_open_data_comparables|default(false) %}
+            {% if market_evidence.comparable_location_message|default('') %}
+                <div class="alert alert-warning py-2 small" role="note">{{ market_evidence.comparable_location_message }}</div>
+            {% endif %}
+            <section class="border rounded p-3 mb-3" aria-labelledby="opendata-estimate-heading">
+                <h3 class="h6" id="opendata-estimate-heading">Stima indicativa OpenData</h3>
+                <p class="small text-muted">Calcolo live basato su atti degli ultimi cinque anni: prezzo dell'atto diviso per la superficie commerciale OpenData, con mediana dei comparabili selezionati per categoria catastale e comune (entro 3 km dal punto disponibile oppure, senza coordinate, nella stessa zona OMI). Il prezzo unitario mediano è applicato alla superficie catastale della visura.</p>
+                {% if market_evidence.status == 'ok' %}
+                    {% if market_evidence.comparables_limited|default(false) %}<div class="alert alert-warning py-2 small">Per contenere la consultazione sono elaborati al massimo 100 beni con categoria e localizzazione utilizzabili.</div>{% endif %}
+                    {% if market_evidence.comparables %}
+                        {% for target in market_evidence.comparables %}
+                            <div class="border-top pt-3 mt-3">
+                                <h4 class="small fw-bold mb-2">{{ target.municipality }} · {{ target.label }} · categoria {{ target.category_code }}</h4>
+                                {% if target.estimate_value %}
+                                    <div class="d-flex flex-wrap align-items-baseline gap-2 mb-2">
+                                        <span class="h5 mb-0">{{ target.estimate_value }}</span>
+                                        <span class="small text-muted">valore indicativo · {{ target.area_label }} m² catastali × {{ target.median_unit_price_label }}</span>
+                                    </div>
+                                    {% if target.estimate_min and target.estimate_max %}<p class="small mb-2">Intervallo indicativo P25–P75: <strong>{{ target.estimate_min }} – {{ target.estimate_max }}</strong>.</p>{% endif %}
+                                    {% if target.sample_size < 3 %}<div class="alert alert-warning py-2 small" role="note">Campione ridotto: {{ target.sample_size }} comparabile/i. Il valore è una semplice indicazione e non una stima robusta.</div>{% else %}<p class="small text-muted mb-2">Mediana dei {{ target.sample_size }} comparabili selezionati (su {{ target.matches_found }} atti compatibili trovati).</p>{% endif %}
+                                {% elif target.sample_size %}
+                                    <p class="small mb-2">Prezzo unitario mediano: <strong>{{ target.median_unit_price_label }}</strong> su {{ target.sample_size }} comparabile/i. La visura non riporta una superficie catastale utilizzabile, quindi non è calcolato il valore totale.</p>
+                                {% else %}
+                                    <p class="small text-muted mb-2">Nessun atto compatibile trovato negli ultimi cinque anni per la stessa categoria e {{ target.location_method }}.</p>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        {% if not market_evidence.comparable_location_message|default('') %}<p class="small text-muted mb-0">Per queste unità non è disponibile una combinazione di categoria catastale e zona OMI o posizione geocodificata sufficiente a calcolare la stima.</p>{% endif %}
+                    {% endif %}
+                {% else %}
+                    <p class="small mb-0 text-muted" role="status">{{ market_evidence.message or 'I dati OpenData non sono disponibili per calcolare la stima.' }}</p>
+                {% endif %}
+                <p class="small text-muted mb-0 mt-3">La superficie commerciale e quella catastale possono differire. Il calcolo non rettifica stato manutentivo, piano, diritti o quote e non sostituisce una perizia. I dati sono mostrati solo in questa pagina; non vengono salvati né inseriti nel PDF.</p>
+            </section>
+
+            <section class="border rounded p-3 mb-4" aria-labelledby="opendata-comparables-heading">
+                <h3 class="h6" id="opendata-comparables-heading">Compravendite comparabili nell'area</h3>
+                <p class="small text-muted">Sono mostrati solo atti con una proprietà complessiva e un solo dettaglio catastale. Non vengono mostrate le vie o gli indirizzi; distanze e geolocalizzazioni sono indicative.</p>
+                {% if market_evidence.status == 'ok' %}
+                    {% if market_evidence.comparables %}
+                        {% for target in market_evidence.comparables %}
+                            <div class="border-top pt-3 mt-3">
+                                <h4 class="small fw-bold mb-2">{{ target.municipality }} · {{ target.label }} · categoria {{ target.category_code }}</h4>
+                                {% if target.sales %}
+                                    <div class="table-responsive">
+                                        <table class="table table-sm align-middle">
+                                            <thead><tr><th scope="col">Data</th><th scope="col">Distanza indicativa</th><th scope="col">Zona OMI</th><th scope="col">Categoria · settore</th><th scope="col">Superficie commerciale</th><th scope="col">Prezzo atto</th><th scope="col">Prezzo unitario</th><th scope="col">ID</th></tr></thead>
+                                            <tbody>
+                                            {% for sale in target.sales %}
+                                                <tr>
+                                                    <td>{{ sale.sale_date.strftime('%d/%m/%Y') if sale.sale_date else 'Non indicata' }}</td>
+                                                    <td>{% if sale.distance_km %}{{ sale.distance_km }} km{% elif sale.same_zone %}Stessa zona OMI{% else %}—{% endif %}</td>
+                                                    <td>{{ sale.zone_name or 'Non indicata' }}{% if sale.zone_code %}<div class="small text-muted">{{ sale.zone_code }}{% if sale.same_zone %} · stessa zona{% endif %}</div>{% endif %}</td>
+                                                    <td>{{ sale.category_code or '—' }}{% if sale.market_sector %}<div class="small text-muted">{{ sale.market_sector }}</div>{% endif %}</td>
+                                                    <td>{{ sale.effective_sqm or '—' }} m²{% if sale.sqm %}<div class="small text-muted">Superficie fonte: {{ sale.sqm }} m²</div>{% endif %}</td>
+                                                    <td>{{ sale.price or '—' }}</td>
+                                                    <td>{% if sale.unit_price %}€ {{ sale.unit_price }}/m²{% else %}—{% endif %}</td>
+                                                    <td><code>{{ sale.keycode }}</code></td>
+                                                </tr>
+                                            {% endfor %}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                {% else %}
+                                    <p class="small text-muted mb-0">Nessuna compravendita comparabile restituita per questa unità.</p>
+                                {% endif %}
+                            </div>
+                        {% endfor %}
+                    {% else %}
+                        {% if not market_evidence.comparable_location_message|default('') %}<p class="small text-muted mb-0">Per queste unità non è disponibile una combinazione di categoria catastale e zona OMI o posizione geocodificata sufficiente a cercare compravendite comparabili.</p>{% endif %}
+                    {% endif %}
+                {% else %}
+                    <p class="small mb-0 text-muted" role="status">{{ market_evidence.message or 'I dati OpenData non sono disponibili per cercare comparabili.' }}</p>
+                {% endif %}
+            </section>
+        {% endif %}
+    </div>
+</section>

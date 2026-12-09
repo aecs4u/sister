@@ -7312,17 +7312,20 @@ async def web_create_valuation_case(request: Request, user=Depends(_require_auth
 async def web_valuation_case(request: Request, case_id: str, user=Depends(_require_auth)):
     from fastapi import HTTPException
     from .database import get_user_valuation_case
+    from .realestate_market_data import valuation_market_evidence
 
     if not re.fullmatch(r"[a-f0-9]{32}", case_id):
         raise HTTPException(status_code=404, detail="Fascicolo non trovato.")
     case = await get_user_valuation_case(case_id, _valuation_case_user_key(user))
     if case is None:
         raise HTTPException(status_code=404, detail="Fascicolo non trovato.")
+    market_evidence = await valuation_market_evidence(case["assets"])
     return _get_theme(request).render(
         "valuation_case.html",
         request,
         user=user,
         case=case,
+        market_evidence=market_evidence,
         purpose_labels=_VALUATION_CASE_PURPOSE_LABELS,
         status_labels=_VALUATION_CASE_STATUS_LABELS,
     )
@@ -7916,6 +7919,26 @@ async def _render_doc_from_db(
             request_id=str(doc.get("id") or doc.get("filename") or ""),
             document_favorites_enabled=document_favorites_enabled,
         )
+    market_evidence = None
+    market_evidence_intro = None
+    market_assets = []
+    comparable_assets = []
+    if land_map_kind == "fabbricati" and not as_pdf:
+        for unit in (doc.get("view") or {}).get("units") or []:
+            identifier = unit.get("identifier") if isinstance(unit, dict) else None
+            if not isinstance(identifier, dict):
+                continue
+            municipality_code = str(identifier.get("municipality_code") or "").strip().upper()
+            if not re.fullmatch(r"[A-Z][0-9]{3}", municipality_code):
+                continue
+            market_assets.append(
+                {
+                    "identity": {
+                        "municipality_code": municipality_code,
+                        "municipality": identifier.get("municipality") or doc.get("comune") or "Comune",
+                    }
+                }
+            )
     land_registry_kpis = None
     land_registry_history = None
     if land_map_kind == "soggetto":
@@ -7946,6 +7969,84 @@ async def _render_doc_from_db(
             user,
             scope_type="document",
             scope_id=doc.get("id") or doc.get("filename"),
+        )
+        if not as_pdf:
+            market_assets = land_registry_kpis.get("manual_valuation_assets") or []
+    elif land_map_kind in {"fabbricati", "terreni"}:
+        valuation_tree = _document_asset_valuation_tree(xml_p)
+        if valuation_tree:
+            from .land_registry_kpis import subject_land_registry_kpis
+
+            try:
+                # The shared calculation only reads OMI quotations and the document's cadastral data here.
+                # No user overrides or calculation snapshots are loaded or written for a standalone document.
+                land_registry_kpis = await subject_land_registry_kpis(
+                    valuation_tree,
+                    map_lookup,
+                    include_market_valuation=False,
+                    selection_user_id=None,
+                )
+            except Exception as exc:  # noqa: BLE001 - optional valuation must not block opening the visura.
+                logger.warning("Standalone document valuation unavailable: %s", type(exc).__name__)
+    if land_map_kind == "fabbricati" and not as_pdf:
+        comparable_assets = _document_market_comparable_assets(land_registry_kpis, map_lookup)
+    if (market_assets or comparable_assets or land_map_kind == "fabbricati") and not as_pdf:
+        from .realestate_market_data import valuation_market_evidence
+
+        try:
+            market_evidence = await valuation_market_evidence(
+                market_assets,
+                comparable_assets=comparable_assets,
+            )
+        except Exception as exc:  # noqa: BLE001 - market data is optional and cannot block the visura.
+            logger.warning("OpenData document market lookup failed: %s", type(exc).__name__)
+            market_evidence = {
+                "status": "unavailable",
+                "message": "Riferimenti di mercato temporaneamente non disponibili.",
+                "municipalities": [],
+                "comparables": [],
+                "comparables_limited": False,
+                "coverage_limited": False,
+            }
+        if market_evidence and comparable_assets:
+            unlocated_assets = [
+                asset
+                for asset in comparable_assets
+                if not (
+                    str(asset.get("zone_code") or "").strip()
+                    or (asset.get("latitude") is not None and asset.get("longitude") is not None)
+                )
+            ]
+            if unlocated_assets:
+                references = []
+                for asset in unlocated_assets:
+                    identity = asset.get("identity") if isinstance(asset.get("identity"), dict) else {}
+                    parts = (
+                        ("FG", identity.get("sheet")),
+                        ("PT", identity.get("parcel")),
+                        ("Sub", identity.get("subunit")),
+                    )
+                    label = " · ".join(f"{name} {value}" for name, value in parts if value not in (None, ""))
+                    if label and label not in references:
+                        references.append(label)
+                parcel_reference = ", ".join(references[:5]) or "questa unità catastale"
+                lookup_message = str((map_lookup or {}).get("lookup_message") or "").strip()
+                if (map_lookup or {}).get("lookup_status") == "matched":
+                    lookup_message = ""
+                # The market-data reader caches its result; keep this document-specific diagnostic out of that cache.
+                market_evidence = dict(market_evidence)
+                market_evidence["comparable_location_message"] = (
+                    f"Per {parcel_reference} non è disponibile una posizione univoca o una zona OMI da usare "
+                    "per collegare comparabili specifici. "
+                    + (f"{lookup_message} " if lookup_message else "")
+                    + "I dati di mercato realestate_* consultati qui sono organizzati per comune, zona OMI e "
+                    "caratteristiche dell'immobile, ma non hanno una chiave FG/PT/Sub per identificare la particella. "
+                    "Questo non significa che l'estrazione OpenData del bene manchi: manca una chiave di collegamento "
+                    "verificabile per calcolare una stima e comparabili puntuali."
+                )
+        market_evidence_intro = (
+            "Consultazione live dei dati normalizzati OpenData per i comuni delle unità catastali mostrate in questa pagina. "
+            "La stima e i comparabili sono indicativi, restano fuori dal documento salvato e non vengono inclusi nel PDF."
         )
     from .display import merge_identifiers, readable_owners, subject_for_theme
 
@@ -8031,6 +8132,9 @@ async def _render_doc_from_db(
         google_maps=map_lookup if land_map_kind == "fabbricati" else None,
         land_registry_map=doc.get("land_registry_map"),
         land_registry_kpis=land_registry_kpis,
+        market_evidence=market_evidence,
+        market_evidence_intro=market_evidence_intro,
+        show_open_data_comparables=(land_map_kind == "fabbricati" and not as_pdf),
         land_registry_history=land_registry_history,
         subject_fiscal_code=subject_fiscal_code,
         subject_route_prefix=subject_route_prefix,
@@ -15158,6 +15262,137 @@ def _subject_tree_with_elenco(xml_parsed: dict, profile: dict | None) -> dict:
         return xml_parsed
     body["GruppoUnitaImmobiliari"] = groups + extra
     return {**xml_parsed, key or "VisuraSoggetto": body}
+
+
+def _document_asset_valuation_tree(xml_parsed: dict) -> dict | None:
+    """Adapt a property visura's current units to the shared, read-only valuation input shape."""
+    if not isinstance(xml_parsed, dict):
+        return None
+
+    body = next(
+        (
+            value
+            for key, value in xml_parsed.items()
+            if str(key).startswith("Visura")
+            and not str(key).startswith("VisuraSoggetto")
+            and isinstance(value, dict)
+        ),
+        None,
+    )
+    if body is None:
+        return None
+
+    def items(value):
+        if isinstance(value, list):
+            return [item for child in value for item in items(child)]
+        return [value] if isinstance(value, dict) else []
+
+    request = next(iter(items(body.get("DatiRichiesta"))), {})
+    groups: dict[tuple[str, str, str], dict] = {}
+    for row_key, tags in (
+        ("ImmobileFabbricatiS", ("SituazioneAttualeFabbricati", "ImmobileFabbricati", "ImmobileFabbricatiS")),
+        ("ImmobileTerreniS", ("SituazioneAttualeTerreni", "ImmobileTerreni", "ImmobileTerreniS")),
+    ):
+        for tag in tags:
+            for source_row in items(body.get(tag)):
+                ident_container = source_row.get("DatiIdentificativi") or {}
+                if not isinstance(ident_container, dict):
+                    ident_container = {}
+                identifiers = items(ident_container.get("IdentificativoDefinitivo"))
+                if not identifiers:
+                    identifiers = items(source_row.get("IdentificativoDefinitivo"))
+                identifier = dict(identifiers[0]) if identifiers else {}
+                for field in ("CodiceComune", "Comune", "Provincia"):
+                    if not identifier.get(field) and request.get(field):
+                        identifier[field] = request[field]
+                code = str(identifier.get("CodiceComune") or "").strip().upper()
+                municipality = str(identifier.get("Comune") or "").strip()
+                province = str(identifier.get("Provincia") or "").strip()
+                group_key = (code, municipality.casefold(), province.casefold())
+                group = groups.setdefault(
+                    group_key,
+                    {
+                        "CodiceComune": code,
+                        "Descrizione": municipality,
+                        "Provincia": province,
+                        "Sezione": identifier.get("SezUrbana") or identifier.get("SezCensuaria") or "",
+                        "ImmobileFabbricatiS": [],
+                        "ImmobileTerreniS": [],
+                    },
+                )
+                row = dict(source_row)
+                row["DatiIdentificativi"] = {
+                    **ident_container,
+                    "IdentificativoDefinitivo": identifier,
+                }
+                group[row_key].append(row)
+
+    if not groups:
+        return None
+    return {"VisuraSoggetto": {"GruppoUnitaImmobiliari": list(groups.values())}}
+
+
+def _document_market_comparable_assets(land_registry_kpis: dict | None, map_lookup: dict | None) -> list[dict]:
+    """Build transient OpenData comparison targets from current building rows in a property visura."""
+    if not isinstance(land_registry_kpis, dict):
+        return []
+
+    def normalized_part(value) -> str:
+        text = str(value or "").strip().upper()
+        return str(int(text)) if text.isdigit() else text
+
+    markers = sorted(
+        (map_lookup or {}).get("parcel_markers") or [],
+        key=lambda marker: not bool((marker or {}).get("selected")),
+    )
+    output = []
+    seen = set()
+    for group in land_registry_kpis.get("table_estimates") or []:
+        for estimate in (group or {}).get("buildings") or []:
+            identity = estimate.get("asset_identity") if isinstance(estimate, dict) else None
+            if not isinstance(identity, dict):
+                continue
+            asset_key = str(identity.get("asset_key") or "").strip()
+            if not asset_key or asset_key in seen or estimate.get("duplicate_unit"):
+                continue
+            seen.add(asset_key)
+            municipality_code = str(identity.get("municipality_code") or "").strip().upper()
+            category = str(estimate.get("category") or "").strip()
+            if not municipality_code or not category:
+                continue
+
+            marker = next(
+                (
+                    item
+                    for item in markers
+                    if str(item.get("municipality_code") or "").strip().upper() == municipality_code
+                    and normalized_part(item.get("section")) == normalized_part(identity.get("section"))
+                    and normalized_part(item.get("sheet")) == normalized_part(identity.get("sheet"))
+                    and normalized_part(item.get("parcel")) == normalized_part(identity.get("parcel"))
+                ),
+                {},
+            )
+            try:
+                latitude = float(marker["latitude"])
+                longitude = float(marker["longitude"])
+                if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                    latitude = longitude = None
+            except (KeyError, TypeError, ValueError):
+                latitude = longitude = None
+
+            surface_source = str(estimate.get("actual_size_default_source") or "").strip().casefold()
+            area_sqm = estimate.get("actual_size_default_sqm") if surface_source == "superficie catastale" else None
+            output.append(
+                {
+                    "identity": identity,
+                    "category_code": category,
+                    "area_sqm": area_sqm,
+                    "zone_code": estimate.get("omi_zona"),
+                    "latitude": latitude,
+                    "longitude": longitude,
+                }
+            )
+    return output
 
 
 _CADASTRAL_VIEWS_TIMEOUT_MS = int(os.getenv("SISTER_CADASTRAL_VIEWS_TIMEOUT_MS", "40000"))

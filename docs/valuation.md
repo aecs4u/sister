@@ -71,7 +71,27 @@ case snapshot and report while storage, export, and report-use rights have not b
 case useful for recording cadastral evidence and a user's transparent assumptions, but it does not provide a Market
 Approach, comparable selection, adjustment calculations, or a professional appraisal. The migration is
 `20261215_valuation_case_workflow`; it must be applied through Alembic before the routes can use the new tables. The
-checkout implementation has not been verified against a browser or database runtime in this revision.
+case workflow and the new OpenData panel have not been verified in a browser or through a SISTER runtime in this revision.
+
+The case-detail and cadastral building-document pages have a live, read-only panel for normalized OpenData property
+quotations and RMV transactions in the municipalities represented by their assets. It shows the response/transaction
+identifier, OMI zone, available period or sale date, deed amount, and returned unit surfaces. The lookup follows the
+case-owner or document-access check, uses a PostgreSQL read-only transaction, and degrades to a status message if
+OpenData is unavailable. On subject pages it uses the portfolio's existing asset identities; on a building visura it
+uses the municipality codes in the parsed units.
+
+For standalone building visure, a separate page-only indicator matches transactions from the last five years by exact
+cadastral category and municipality, within 3 km of an available parcel marker or in the same OMI zone when coordinates
+are unavailable. It admits only deeds with one total property and exactly one detailed property row, then divides the
+deed price by OpenData's effective commercial surface. The per-unit median is multiplied by the visura's cadastral
+surface when that actual surface exists; a P25–P75 total range appears only with at least three matches. Fewer matches
+are still shown with a small-sample warning. This is a simple indicative calculation: commercial and cadastral areas
+can differ, and it does not adjust for condition, floor, rights, or shares. The table omits addresses and shows only
+sale date, zone, category/sector, surfaces, price, distance when available, and transaction ID. Neither this indicator
+nor the general references modify the visura, are saved in a case or snapshot, or appear in PDFs. The database does not
+currently provide the import timestamp needed to state data freshness; the page lookup is live but its coverage and
+the rights to display the source records have not been independently established. See
+[`immobiliare_market_gap_analysis.md`](immobiliare_market_gap_analysis.md) for table counts and remaining work.
 
 ## Proprietà per l'area (01T) e proprietà superficiaria (01S)
 

@@ -32,7 +32,9 @@
       "Read(//mnt/developer/git/aecs4u.it/property-scraper/.venv/lib/python3.12/site-packages/aecs4u_theme/**)",
       "Read(//mnt/developer/git/.aecs4u_venv/lib/python3.12/site-packages/aecs4u_theme/**)",
       "Read(//mnt/developer/git/aecs4u.it/aecs4u-theme/**)",
-      "mcp__playwright__browser_snapshot"
+      "mcp__playwright__browser_snapshot",
+      "mcp__claude-in-chrome__tabs_context_mcp",
+      "ClaudeInChromeDomain(localhost:8025)"
     ],
     "additionalDirectories": [
       "/mnt/developer/git/aecs4u.it/advisor/.github/workflows",
