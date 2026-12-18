@@ -25,7 +25,7 @@ env:
   USE_CLERK_AUTH: "true"
   CLERK_AFTER_SIGN_IN_URL: /web/
   CLERK_AFTER_SIGN_UP_URL: /web/
-  SISTER_GOOGLE_DRIVE_REDIRECT_URI: https://sister-service-flkilot47q-ew.a.run.app/auth/google/drive/callback
+  SISTER_GOOGLE_DRIVE_REDIRECT_URI: https://sister.aecs4u.com/auth/google/drive/callback
 
 secrets:
   DATABASE_DSN: SISTER_DATABASE_URL

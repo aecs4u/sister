@@ -11,10 +11,10 @@ SISTER supports connecting a separate Google Drive account for each signed-in us
    ```text
    http://localhost:8025/auth/google/drive/callback
    http://127.0.0.1:8025/auth/google/drive/callback
-   https://sister-service-flkilot47q-ew.a.run.app/auth/google/drive/callback
+   https://sister.aecs4u.com/auth/google/drive/callback
    ```
 
-   Local and staging profiles use the local callback while started with `scripts/start.sh` (default port 8025). The production callback uses the Cloud Run service URL. Register any custom domain callback separately if production is opened through a custom domain.
+   Local and staging profiles use the local callback while started with `scripts/start.sh` (default port 8025). Production uses `https://sister.aecs4u.com`.
 
 4. Configure the client ID and secret in the SISTER environment (prefer the environment-specific SISTER names):
 
