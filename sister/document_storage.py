@@ -1,11 +1,11 @@
 """Original document files (``.p7m``, ``.pdf``, ``.xml``, planimetrie) in a private Google Cloud Storage bucket.
 
-Locally the files live in ``SISTER_FILES_BASE``. A deployed container has no such disk, so the rows of the
-``document`` table point at files that do not exist there. With ``SISTER_DOCUMENTS_GCS_BUCKET`` set, a file missing
+Locally the files live in ``FILES_BASE``. A deployed container has no such disk, so the rows of the
+``document`` table point at files that do not exist there. With ``DOCUMENTS_GCS_BUCKET`` set, a file missing
 on disk is read from the bucket (through ``aecs4u-storage``) into a local cache and served from there; the code that
 reads ``doc["file_path"]`` (view, download, planimetrie, OCR) does not change.
 
-* ``SISTER_DOCUMENTS_GCS_BUCKET``: bucket name (fallback ``GCS_BUCKET``). Unset = feature off, disk only.
+* ``DOCUMENTS_GCS_BUCKET``: bucket name (fallback ``GCS_BUCKET``). Unset = feature off, disk only.
 * ``SISTER_DOCUMENTS_GCS_PREFIX``: folder in the bucket, default ``documents``. Object = ``<prefix>/<file_name>``.
 * ``SISTER_DOCUMENTS_CACHE_DIR``: where downloads are kept, default ``<tmp>/sister-documents`` (Cloud Run: in memory).
 * ``GCS_CREDENTIALS_FILE`` / ``GCS_PROJECT``: optional; on Cloud Run the service account is used (Application Default
@@ -34,7 +34,7 @@ _download_locks: dict[str, asyncio.Lock] = {}
 
 
 def bucket_name() -> str:
-    return (os.getenv("SISTER_DOCUMENTS_GCS_BUCKET") or os.getenv("GCS_BUCKET") or "").strip()
+    return (os.getenv("DOCUMENTS_GCS_BUCKET") or os.getenv("GCS_BUCKET") or "").strip()
 
 
 def enabled() -> bool:

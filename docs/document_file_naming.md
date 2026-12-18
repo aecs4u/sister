@@ -51,9 +51,9 @@ them uses `utils._document_key(stem)`, the stem without the ISO date, never the 
 
 ## Source filename links
 
-The downloaded file is stored in `SISTER_FILES_BASE` (the folder the web UI reads) when it is set, otherwise in
-`SISTER_OUTPUTS_DIR/documents`. A symlink with the original SISTER download name, usually `DOC_{id}.p7m`, is stored in
-the `document_links` directory (`SISTER_DOCUMENT_LINKS_DIR`, default `<outputs>/document_links`) and points to the
+The downloaded file is stored in `FILES_BASE` (the folder the web UI reads) when it is set, otherwise in
+`OUTPUTS_DIR/documents`. A symlink with the original SISTER download name, usually `DOC_{id}.p7m`, is stored in
+the `document_links` directory (`DOCUMENT_LINKS_DIR`, default `<outputs>/document_links`) and points to the
 downloaded file.
 
 For a signed `.p7m`, the XML payload is read and parsed in memory; no extracted `.xml` sibling or extensionless copy is

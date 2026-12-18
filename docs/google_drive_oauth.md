@@ -21,11 +21,11 @@ SISTER supports connecting a separate Google Drive account for each signed-in us
    ```text
    SISTER_GOOGLE_DRIVE_CLIENT_ID=...
    SISTER_GOOGLE_DRIVE_CLIENT_SECRET=...
-   SISTER_GOOGLE_DRIVE_REDIRECT_URI=https://<sister-host>/auth/google/drive/callback
-   SISTER_GOOGLE_DRIVE_TOKEN_SECRET=...
+   GOOGLE_DRIVE_REDIRECT_URI=https://<sister-host>/auth/google/drive/callback
+   GOOGLE_DRIVE_TOKEN_SECRET=...
    ```
 
-   `SISTER_GOOGLE_DRIVE_TOKEN_SECRET` must be the same in every profile connected to the shared database. It encrypts user refresh tokens independently of each environment's session secret. If the SISTER-specific client settings are absent, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are used. The existing company Drive refresh token is not used for personal connections.
+   `GOOGLE_DRIVE_TOKEN_SECRET` must be the same in every profile connected to the shared database. It encrypts user refresh tokens independently of each environment's session secret. If the SISTER-specific client settings are absent, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are used. The existing company Drive refresh token is not used for personal connections.
 
 5. Apply the Alembic migration before deploying the app:
 
@@ -42,7 +42,7 @@ SISTER supports connecting a separate Google Drive account for each signed-in us
 
 The requested scopes are `openid`, `email`, and `https://www.googleapis.com/auth/drive.file`. The Drive scope is limited to files created by SISTER or explicitly opened/shared with it; this does not grant blanket access to all existing Drive files.
 
-OAuth refresh tokens are encrypted at rest using `SISTER_GOOGLE_DRIVE_TOKEN_SECRET`. Drive code should obtain a user's refreshed credentials through `get_google_drive_credentials(request, user_id)` in `sister.google_drive_oauth`; it returns `None` when that user has not connected Drive.
+OAuth refresh tokens are encrypted at rest using `GOOGLE_DRIVE_TOKEN_SECRET`. Drive code should obtain a user's refreshed credentials through `get_google_drive_credentials(request, user_id)` in `sister.google_drive_oauth`; it returns `None` when that user has not connected Drive.
 
 ```python
 from googleapiclient.discovery import build

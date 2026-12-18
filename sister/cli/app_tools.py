@@ -61,7 +61,7 @@ def app_import_local_users(
 
     default_users_file = Path(__file__).resolve().parents[3] / "local_users.txt"
     path = file or Path(os.getenv("LOCAL_USERS_FILE", str(default_users_file))).expanduser()
-    admins = {name.strip() for name in os.getenv("SISTER_ADMIN_USERS", "").split(",") if name.strip()}
+    admins = {name.strip() for name in os.getenv("ADMIN_USERS", "").split(",") if name.strip()}
     result = asyncio.run(import_local_users.run(path, admins, apply))
     if _runtime.json_output_enabled():
         _runtime.emit_data(result)

@@ -68,7 +68,7 @@ from .utils import (
 logger = logging.getLogger("sister")
 
 # seconds during which a successful session check is trusted (0 = check before every request)
-SESSION_RECHECK_SECONDS = float(os.getenv("SISTER_SESSION_RECHECK_SECONDS", "120"))
+SESSION_RECHECK_SECONDS = float(os.getenv("SESSION_RECHECK_SECONDS", "120"))
 # the service never logs in by itself in CDP mode (see docs/portal_session.md); set true to let aecs4u-auth try to log in again
 AUTO_RELOGIN = os.getenv("SISTER_AUTO_RELOGIN", "false").strip().lower() in ("1", "true", "yes", "si")
 # SISTER ends a session this long after the login, whatever the activity (measured 2026-10-26: 29.6-30.4 min)

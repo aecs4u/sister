@@ -930,7 +930,7 @@ def _cache_dir() -> str:
     override = os.getenv("SISTER_OMI_CACHE_DIR", "").strip()
     if override:
         return override
-    outputs = os.getenv("SISTER_OUTPUTS_DIR") or os.path.join(os.path.dirname(os.path.dirname(__file__)), "outputs")
+    outputs = os.getenv("OUTPUTS_DIR") or os.path.join(os.path.dirname(os.path.dirname(__file__)), "outputs")
     return os.path.join(outputs, "cache", "omi_overview")
 
 

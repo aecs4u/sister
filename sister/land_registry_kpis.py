@@ -1470,6 +1470,23 @@ def _format_currency_it(value: float | Decimal, *, decimals: int = 0) -> str:
     return f"€ {whole},{fraction}" if decimals else f"€ {whole}"
 
 
+def _cadastral_value_note(building_units: int, land_rows: int) -> str:
+    """What the cadastral value covers and its formula, naming only the parts present (no land formula for a building)."""
+    covered, formulas = [], []
+    if building_units:
+        covered.append(f"{building_units} {'fabbricato' if building_units == 1 else 'fabbricati'} con rendita")
+        formulas.append("rendita × 1,05 × moltiplicatore di categoria")
+    if land_rows:
+        covered.append(f"{land_rows} {'classamento' if land_rows == 1 else 'classamenti'} con reddito dominicale")
+        formulas.append("reddito dominicale × 1,25 × 135")
+    if not covered:
+        return "Valore catastale (base imponibile IMU): nessuna rendita o reddito dominicale in visura."
+    return (
+        f"Valore catastale (base imponibile IMU) di {' e '.join(covered)}: {', '.join(formulas)}. "
+        "È un valore fiscale, non di mercato; quote di proprietà non applicate."
+    )
+
+
 def _document_imu_annual(buildings: list[dict[str, Any]]) -> dict[str, Any] | None:
     """Estimate the gross annual IMU only when this app has a sourced municipality/category rate."""
     distinct = [building for building in buildings if not building.get("duplicate")]
@@ -1991,13 +2008,7 @@ async def subject_land_registry_kpis(
         "cadastral_value_lands": land_figure(
             _format_currency_it(float(cadastral_lands)) if cadastral_land_rows else None
         ),
-        "cadastral_value_note": (
-            f"Valore catastale (base imponibile IMU) di {cadastral_building_units} "
-            f"{'fabbricato' if cadastral_building_units == 1 else 'fabbricati'} con rendita e "
-            f"{cadastral_land_rows} {'classamento' if cadastral_land_rows == 1 else 'classamenti'} con reddito dominicale: rendita × 1,05 × moltiplicatore di categoria, "
-            "reddito dominicale × 1,25 × 135. È un valore fiscale, non di mercato; quote di proprietà non applicate."
-            + duplicates_note
-        ),
+        "cadastral_value_note": _cadastral_value_note(cadastral_building_units, cadastral_land_rows) + duplicates_note,
         "imu_annual": _document_imu_annual(buildings),
         "asset_value": NOT_AVAILABLE if building_units else NO_BUILDINGS,
         "asset_value_note": (
@@ -2554,7 +2565,15 @@ async def subject_land_registry_kpis(
         f"{neighbour_zone_units} con un'altra zona intersecata dalla particella" if neighbour_zone_units else "",
         f"{municipality_range_units} con intervallo comunale su tutte le zone OMI" if municipality_range_units else "",
     ) if part)
-    coverage_note = (
+    if building_units and not valued_units:
+        # Nothing valued: say why instead of "0 di 1 … 0% … Copertura parziale".
+        coverage_note = (
+            f"Nessuna stima OMI per {'il fabbricato' if building_units == 1 else f'i {building_units} fabbricati'}"
+            + (f": {unvalued_reasons}." if unvalued_reasons else ".")
+        )
+    else:
+        coverage_note = ""
+    coverage_note = coverage_note or (
         f"Stima OMI indicativa su {valued_units} di {building_units} "
         f"{'fabbricato' if building_units == 1 else 'fabbricati'}"
         + (

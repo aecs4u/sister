@@ -11,7 +11,7 @@ review; only the users-page migration was applied in this change.
 [`admin/users.html`](../sister/templates/admin/users.html) now extends
 `aecs4u_theme/admin/users.html` in read-only directory mode. The shared template
 owns search, account rows, roles, status and empty results. SISTER retains its
-shell, labels and `SISTER_ADMIN_USERS` explanation. The theme's default
+shell, labels and `ADMIN_USERS` explanation. The theme's default
 API-driven management page remains available to other consumers.
 
 The theme loader now exposes package templates under `aecs4u_theme/`, allowing

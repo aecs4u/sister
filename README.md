@@ -295,8 +295,8 @@ non fa logout. Dettagli, livelli di ufficio (Nazionale/Provincia) e risoluzione 
 | `ADE_OTP_SECRET` | | — | Secret TOTP base32 (per provider con OTP) |
 | `BROWSER_HEADLESS` | | `true` | Esegui browser in modalità headless |
 | `BROWSER_CDP_ENDPOINT` | | — | Chrome condiviso a cui agganciarsi (es. `http://localhost:9222`) |
-| `SISTER_FILES_BASE` | | `<outputs>/documents` | Cartella dei documenti scaricati (letta anche dalla web UI) |
-| `SISTER_DOCUMENT_LINKS_DIR` | | `<outputs>/document_links` | Collegamenti con i nomi originali di SISTER |
+| `FILES_BASE` | | `<outputs>/documents` | Cartella dei documenti scaricati (letta anche dalla web UI) |
+| `DOCUMENT_LINKS_DIR` | | `<outputs>/document_links` | Collegamenti con i nomi originali di SISTER |
 | `SISTER_DOSSIER_GRAPHS_DIR` | | `dossier_graphs/` accanto ai documenti | Grafi proprietari ↔ immobili |
 | `BROWSER_MFA_TIMEOUT` | | `120` | Timeout in secondi per approvazione MFA |
 | `API_KEY` | | non impostata | Se impostata, richiede `X-API-Key` sugli endpoint operativi |

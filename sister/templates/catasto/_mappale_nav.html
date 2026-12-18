@@ -1,0 +1,87 @@
+{# Navigator of the mappale (FG/PT) of a Fabbricati visura: previous/next subalterno, every subalterno the archive knows with
+   its classamento, the documents of the mappale and of this unit, former identifiers and dossiers.
+   Context: `nav` from web._mappale_navigation (documents filtered to what the viewer may open). #}
+{% macro mappale_nav(nav) %}
+{% if nav and nav.subunits %}
+<nav class="card border-0 shadow-sm mb-4 mappale-nav no-print" aria-labelledby="mappaleNavHeading">
+    <div class="card-body py-3">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <h2 class="h6 mb-0" id="mappaleNavHeading">
+                <i class="fas fa-layer-group text-success me-2" aria-hidden="true"></i>Mappale FG {{ nav.sheet }} · PT {{ nav.parcel }}
+                <span class="text-muted fw-normal small ms-1">{{ nav.municipality }} · {{ nav.subunits|length }} {{ 'subalterno' if nav.subunits|length == 1 else 'subalterni' }} in archivio</span>
+            </h2>
+            <div class="btn-group btn-group-sm ms-auto" role="group" aria-label="Subalterno precedente e successivo">
+                {% if nav.previous %}
+                <a class="btn btn-outline-secondary" href="{{ nav.previous.url }}" rel="prev" title="Subalterno precedente" data-mappale-prev>
+                    <i class="fas fa-chevron-left me-1" aria-hidden="true"></i>Sub {{ nav.previous.subunit }}
+                </a>
+                {% else %}
+                <span class="btn btn-outline-secondary disabled" aria-disabled="true"><i class="fas fa-chevron-left" aria-hidden="true"></i><span class="visually-hidden">Nessun subalterno precedente</span></span>
+                {% endif %}
+                <span class="btn btn-success disabled fw-semibold" aria-current="page">Sub {{ nav.current or '—' }}</span>
+                {% if nav.next %}
+                <a class="btn btn-outline-secondary" href="{{ nav.next.url }}" rel="next" title="Subalterno successivo" data-mappale-next>
+                    Sub {{ nav.next.subunit }}<i class="fas fa-chevron-right ms-1" aria-hidden="true"></i>
+                </a>
+                {% else %}
+                <span class="btn btn-outline-secondary disabled" aria-disabled="true"><i class="fas fa-chevron-right" aria-hidden="true"></i><span class="visually-hidden">Nessun subalterno successivo</span></span>
+                {% endif %}
+            </div>
+        </div>
+
+        <ol class="mappale-subunits list-unstyled mb-0" aria-label="Subalterni del mappale">
+            {% for item in nav.subunits %}
+            {% set _family = (item.category[:1] if item.category else '') %}
+            {% set _details = [item.category, item.consistency, item.income, ('Piano ' ~ item.floor) if item.floor else '']|select|join(' · ') %}
+            <li>
+                {% if item.url and not item.current %}
+                <a class="mappale-sub mappale-sub-{{ _family|lower or 'x' }}" href="{{ item.url }}"
+                   title="{{ _details or 'Classamento non disponibile' }} · {{ item.document_count }} document{{ 'o' if item.document_count == 1 else 'i' }}">
+                {% else %}
+                <span class="mappale-sub mappale-sub-{{ _family|lower or 'x' }}{{ ' is-current' if item.current else ' is-missing' }}"
+                      {% if item.current %}aria-current="page"{% endif %}
+                      title="{{ 'Questa visura' if item.current else 'Nessuna visura in archivio' }}{% if _details %} · {{ _details }}{% endif %}">
+                {% endif %}
+                    <strong>Sub {{ item.subunit }}</strong>
+                    {% if item.category or item.income %}<small>{{ [item.category, item.income]|select|join(' · ') }}</small>{% endif %}
+                    {% if item.floor %}<small class="text-muted">Piano {{ item.floor }}</small>{% endif %}
+                    {% if item.dossier %}<i class="fas fa-cube mappale-sub-dossier" aria-label="dossier disponibile" title="Dossier disponibile"></i>{% endif %}
+                {% if item.url and not item.current %}</a>{% else %}</span>{% endif %}
+            </li>
+            {% endfor %}
+        </ol>
+
+        {% set _current = nav.subunits|selectattr('current')|first %}
+        {% if nav.parcel_documents or nav.unit_documents or nav.predecessors or nav.parcel_dossier or (_current and _current.dossier) %}
+        <div class="row g-3 mt-1 small">
+            {% if nav.parcel_documents or nav.parcel_dossier %}
+            <div class="col-md-6">
+                <h3 class="h6 small text-uppercase text-muted mb-1">Documenti del mappale</h3>
+                <ul class="list-inline mb-0">
+                    {% if nav.parcel_dossier %}<li class="list-inline-item"><a href="/dossiers/{{ nav.parcel_dossier }}"><i class="fas fa-folder-open me-1" aria-hidden="true"></i>Dossier del mappale</a></li>{% endif %}
+                    {% for d in nav.parcel_documents %}
+                    <li class="list-inline-item"><a href="{{ d.url }}">{{ d.label }}</a> <span class="text-muted">{{ d.date }}</span></li>
+                    {% endfor %}
+                </ul>
+            </div>
+            {% endif %}
+            {% if nav.unit_documents or nav.predecessors or (_current and _current.dossier) %}
+            <div class="col-md-6">
+                <h3 class="h6 small text-uppercase text-muted mb-1">Questa unità · Sub {{ nav.current }}</h3>
+                <ul class="list-inline mb-0">
+                    {% if _current and _current.dossier %}<li class="list-inline-item"><a href="/dossiers/{{ _current.dossier }}"><i class="fas fa-cube me-1" aria-hidden="true"></i>Dossier unità · vista 3D e planimetria</a></li>{% endif %}
+                    {% for d in nav.unit_documents %}
+                    <li class="list-inline-item"><a href="{{ d.url }}">{{ d.label }}</a> <span class="text-muted">{{ d.date }}</span></li>
+                    {% endfor %}
+                </ul>
+                {% for p in nav.predecessors %}
+                <p class="text-muted mb-0 mt-1"><i class="fas fa-code-branch me-1" aria-hidden="true"></i>Identificativo precedente: {{ p.reference }}{% if p.until %} (fino al {{ p.until }}){% endif %}</p>
+                {% endfor %}
+            </div>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+</nav>
+{% endif %}
+{% endmacro %}

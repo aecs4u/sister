@@ -152,10 +152,63 @@ def _identifier(element) -> dict[str, str]:
     return out
 
 
+def _plain_number(value: str) -> str:
+    """``8.0`` → ``8``, ``5.5`` → ``5,5`` (Italian decimal comma, no trailing zeros); anything else as is."""
+    import re
+    from decimal import Decimal, InvalidOperation
+
+    text = squeeze(value)
+    if not re.fullmatch(r"\d+(?:[.,]\d+)?", text):
+        return text
+    try:
+        number = Decimal(text.replace(",", "."))
+    except InvalidOperation:
+        return text
+    return format(number.normalize(), "f").replace(".", ",")
+
+
+def _euro(value: str) -> str:
+    """``743,7`` → ``743,70``: euro amounts always with two decimals (the history writes one)."""
+    import re
+
+    text = _amount(value)
+    match = re.fullmatch(r"(\d{1,3}(?:\.\d{3})*|\d+),(\d)", text)
+    return f"{match.group(1)},{match.group(2)}0" if match else text
+
+
+def _lire(value: str) -> str:
+    """``1440000`` → ``1.440.000``."""
+    text = _amount(value)
+    return f"{int(text):,}".replace(",", ".") if text.isdigit() else text
+
+
+def accent_apostrophes(value: str) -> str:
+    """``Proprieta'`` → ``Proprietà``: the portal writes a final accented vowel as vowel + apostrophe."""
+    import re
+
+    accents = {"a": "à", "e": "è", "i": "ì", "o": "ò", "u": "ù", "A": "À", "E": "È", "I": "Ì", "O": "Ò", "U": "Ù"}
+    return re.sub(r"(?<=\w)([aeiouAEIOU])'(?=$|[\s),.;:])", lambda m: accents[m.group(1)], squeeze(value))
+
+
+def reduced_quota(value: str) -> str:
+    """``1000/1000`` → ``1/1``, ``500/1000`` → ``1/2``: the share in lowest terms (anything else as is)."""
+    import re
+    from math import gcd
+
+    match = re.fullmatch(r"\s*(\d{1,9})\s*/\s*(\d{1,9})\s*", squeeze(value))
+    if not match:
+        return squeeze(value)
+    numerator, denominator = int(match.group(1)), int(match.group(2))
+    if not denominator:
+        return squeeze(value)
+    divisor = gcd(numerator, denominator) or 1
+    return f"{numerator // divisor}/{denominator // divisor}"
+
+
 def _consistency(element) -> str:
     if element is None:
         return ""
-    value, unit = squeeze(element.get("Valore")), squeeze(element.get("Unita"))
+    value, unit = _plain_number(element.get("Valore")), squeeze(element.get("Unita"))
     return f"{value} {unit}".strip()
 
 
@@ -185,8 +238,8 @@ def _classification_f(element) -> dict[str, str]:
         "category_description": category_description,
         "class": a.get("Classe", ""),
         "consistency": _consistency(element.find("Consistenza")),
-        "income_eur": _amount(a.get("RenditaEuro", "")),
-        "income_lire": _amount(a.get("RenditaLire", "")),
+        "income_eur": _euro(a.get("RenditaEuro", "")),
+        "income_lire": _lire(a.get("RenditaLire", "")),
         "partita": a.get("Partita", ""),
         "annotation": a.get("Annotazione", ""),
     }
@@ -204,10 +257,10 @@ def _classification_t(element) -> dict[str, str]:
         "quality": a.get("Qualita", ""),
         "class": a.get("Classe", ""),
         "area_m2": area,
-        "dominical_income_eur": _amount(a.get("RedditoDominicaleEuro", "")),
-        "dominical_income_lire": _amount(a.get("RedditoDominicaleLire", "")),
-        "agricultural_income_eur": _amount(a.get("RedditoAgrarioEuro", "")),
-        "agricultural_income_lire": _amount(a.get("RedditoAgrarioLire", "")),
+        "dominical_income_eur": _euro(a.get("RedditoDominicaleEuro", "")),
+        "dominical_income_lire": _lire(a.get("RedditoDominicaleLire", "")),
+        "agricultural_income_eur": _euro(a.get("RedditoAgrarioEuro", "")),
+        "agricultural_income_lire": _lire(a.get("RedditoAgrarioLire", "")),
         "deduction": a.get("SimboloDeduzione", ""),
         "portion": a.get("Porzione", ""),
     }
@@ -288,9 +341,10 @@ def _owner(element, as_of: str) -> dict[str, Any]:
         "birth_date_partial": name.get("birth_date_partial", ""),
         "birth_place": name.get("birth_place", ""),
         "registered_office": name.get("registered_office", ""),
-        "right": clean_right_description(r.get("Descrizione", "")),
+        "right": accent_apostrophes(clean_right_description(r.get("Descrizione", ""))),
         "right_code": r.get("CodiceDiritto", ""),
         "quota": clean_quota(r.get("Quota", "")),
+        "quota_display": reduced_quota(clean_quota(r.get("Quota", ""))),
         "period": {**period, "label": period_label(period)},
         "extra": {_EXTRA_LABELS.get(k, _humanize(k)): v for k, v in r.items() if k not in known and v},
     }
@@ -303,7 +357,24 @@ def _act(text: str) -> dict[str, str]:
     value = squeeze(text)
     match = re.search(r"\bdel\s+(\d{2}/\d{2}/\d{4})", value)
     kind = value[: match.start()].strip(" -") if match else ""
-    return {"text": value, "type": kind, "date": match.group(1) if match else ""}
+    # "Atto del … Pubblico ufficiale GIORGIO MIRRI Sede RAVENNA (RA) Repertorio n. 47316 - COMPRAVENDITA Trascrizione …"
+    nature = re.search(
+        r"Repertorio\s+n\.\s*\S+\s*-\s*(.+?)(?=\s+(?:Trascrizione|Voltura|Nota|Registrazione|in atti)\b|$)", value
+    )
+    officer = re.search(r"Pubblico ufficiale\s+(.+?)\s+Sede\b", value)
+    nature_text = squeeze(nature.group(1)).strip(" -") if nature else ""
+    officer_text = squeeze(officer.group(1)) if officer else ""
+    title = " · ".join(
+        part for part in (nature_text.capitalize() if nature_text else (kind or ""), officer_text.title()) if part
+    )
+    return {
+        "text": value,
+        "type": kind,
+        "date": match.group(1) if match else "",
+        "nature": nature_text,
+        "officer": officer_text,
+        "title": title or kind,
+    }
 
 
 def _mutation(element, as_of: str, family: str) -> dict[str, Any]:
@@ -334,6 +405,52 @@ def _mutation(element, as_of: str, family: str) -> dict[str, Any]:
             position if family == "terreni" else -position,
         ),
     }
+
+
+def _owner_key(owner: dict[str, Any]) -> tuple[str, str, str, str]:
+    return (owner["fiscal_code"] or owner["name"], owner["right_code"] or owner["right"], owner["quota"], owner["kind"])
+
+
+def _merge_split_acts(mutations: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """One entry per act: a variation of the identifiers (e.g. PT 799 → PT 1714) splits the same deed in two.
+
+    ``mutations`` is newest first. Two neighbours are merged when they carry the same act text and the same owners
+    (code, right, share) and the older one's rights end where the newer one's begin. The merged act keeps a
+    ``segments`` list (identifier and period of each part, oldest first) and the full period of the rights.
+    """
+    merged: list[dict[str, Any]] = []
+    for mutation in mutations:
+        mutation.setdefault(
+            "segments",
+            [{"reference": mutation["reference"], "start": mutation["start"], "end": mutation["end"],
+              "ongoing": mutation["ongoing"]}],
+        )
+        newer = merged[-1] if merged else None
+        if (
+            newer is not None
+            and newer["act"]["text"]
+            and newer["act"]["text"] == mutation["act"]["text"]
+            and sorted(_owner_key(o) for o in newer["owners"]) == sorted(_owner_key(o) for o in mutation["owners"])
+            and mutation["end"]
+            and newer["segments"][0]["start"] == mutation["end"]
+        ):
+            newer["segments"] = mutation["segments"] + newer["segments"]
+            newer["start"] = mutation["start"] or newer["start"]
+            older_owners = {_owner_key(o): o for o in mutation["owners"]}
+            for owner in newer["owners"]:
+                previous = older_owners.get(_owner_key(owner))
+                if previous and previous["period"]["start"]:
+                    period = {**owner["period"], "start": previous["period"]["start"]}
+                    owner["period"] = {**period, "label": period_label(period)}
+            continue
+        merged.append(mutation)
+    for mutation in merged:
+        if len(mutation["segments"]) > 1:
+            for segment in mutation["segments"]:
+                segment["label"] = period_label(
+                    {"start": segment["start"], "end": segment["end"], "ongoing": segment["ongoing"]}
+                )
+    return merged
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -464,6 +581,12 @@ def _history(body, family: str, as_of: str) -> list[dict[str, Any]]:
                    for d in derivations)
         entry["derived"] = derivations[0] if same and derivations[0]["description"] else None
         entry["current"] = bool(entry["period"]["ongoing"])
+        # The badge describes the period: a closed period of the current identifier is "superato", not "attuale"
+        # (StatoImmobile describes the identifier); periods of a former identifier stay "predecessore".
+        if entry["current"]:
+            entry["status"] = "attuale"
+        elif entry["status"] != "predecessore":
+            entry["status"] = "superato"
         entry.pop("_position", None)
         entry.pop("parts", None)
     return out
@@ -504,6 +627,7 @@ def build_visura_view(content: str | bytes | None) -> dict[str, Any] | None:
         for state in states:
             mutations += [_mutation(m, as_of, family) for m in state.findall("MutazioneSoggettiva")]
     mutations.sort(key=lambda m: m["_key"], reverse=True)  # newest first
+    mutations = _merge_split_acts(mutations)
     for position, mutation in enumerate(mutations):
         mutation["current"] = position == 0 and mutation["ongoing"]
         mutation.pop("_key", None)

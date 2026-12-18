@@ -76,7 +76,7 @@
             {% if unit.related %}
             <dt class="col-sm-3 col-lg-2">Mappali correlati</dt>
             <dd class="col-sm-9 col-lg-10">
-                {% for r in unit.related %}<span class="me-3">FG {{ r.Foglio or '—' }} · PT {{ (r.ParticellaNum or '—')|string|trim }}{% if r.Subalterno %} · Sub {{ r.Subalterno }}{% endif %}{% if r.SezCensuaria|trim %} · Sez. {{ r.SezCensuaria|trim }}{% endif %}{% if r.ProgrId %} · Prog. {{ r.ProgrId }}{% endif %}</span>{% endfor %}
+                {% for r in unit.related %}<span class="me-3">FG {{ r.Foglio or '—' }} · PT {{ (r.ParticellaNum or '—')|string|trim }}{% if r.Subalterno %} · Sub {{ r.Subalterno }}{% endif %}{% if r.SezCensuaria|trim %} · Sez. censuaria {{ r.SezCensuaria|trim }}{% endif %}{% if r.ProgrId %} · Prog. {{ r.ProgrId }}{% endif %}</span>{% endfor %}
             </dd>
             {% endif %}
         </dl>
@@ -102,18 +102,61 @@
 
 
 {# ── property history, one card per period ────────────────────────────── #}
+{% macro _status_badge(status) -%}
+{%- if status -%}
+<span class="badge {{ {'attuale': 'bg-success', 'superato': 'bg-light text-dark border', 'predecessore': 'bg-secondary'}.get(status, 'bg-secondary') }}"
+      title="{{ {'attuale': 'Periodo in corso', 'superato': 'Periodo concluso dello stesso identificativo', 'predecessore': 'Periodo di un identificativo precedente'}.get(status, '') }}">{{ 'in corso' if status == 'attuale' else status }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro _facet_value(facet_kind, data, family) -%}
+{%- if facet_kind == 'identificativi' %}{{ _reference(data) }}
+{%- elif facet_kind == 'indirizzo' %}{{ data.address or '—' }}
+{%- elif facet_kind == 'classamento' %}{{ _classification_line(data, family) }}
+{%- elif facet_kind == 'superficie' %}{% if data.total %}totale {{ data.total }} m²{% endif %}{% if data.excluded %} · escluse aree scoperte {{ data.excluded }} m²{% endif %}
+{%- else %}Nessuna variazione dei dati catastali{% endif -%}
+{%- endmacro %}
+
 {% macro property_history(view, heading_level=2) %}
 {% if view.history %}
 <h{{ heading_level }} class="h5 border-bottom pb-2 mb-3">
     <i class="fas fa-clock-rotate-left text-success me-2"></i>Storia dell'immobile
     <span class="badge bg-secondary ms-2">{{ view.history|length }} period{{ 'o' if view.history|length == 1 else 'i' }}</span>
 </h{{ heading_level }}>
-<div class="mb-4">
+{# One row per aspect (identificativi, indirizzo, classamento, superficie), its values newest first: the periods overlap
+   because each act changes only some aspects, so reading them aspect by aspect is what makes the changes clear. #}
+{% set _aspects = namespace(rows={}) %}
+{% for h in view.history %}{% for facet in h.facets if facet.kind != 'nessuna_variazione' %}{% for item in facet.records %}
+{% set _ = _aspects.rows.setdefault(facet.kind, {'label': facet.label, 'items': []}) %}
+{% set _ = _aspects.rows[facet.kind]['items'].append({'period': h.period.label, 'status': h.status, 'data': item.data, 'derived': (item.derived if item.derived and item.derived.description else h.derived)}) %}
+{% endfor %}{% endfor %}{% endfor %}
+<div class="table-responsive mb-2">
+    <table class="table table-sm align-top small mb-0 visura-history-by-aspect">
+        <caption class="visually-hidden">Storia dell'immobile per aspetto, dal più recente</caption>
+        <thead class="table-light"><tr><th scope="col">Aspetto</th><th scope="col">Periodo</th><th scope="col">Valore</th><th scope="col">Derivante da</th></tr></thead>
+        <tbody>
+        {% for kind in ['identificativi', 'indirizzo', 'classamento', 'superficie'] if kind in _aspects.rows %}
+        {% set aspect = _aspects.rows[kind] %}
+        {% for item in aspect['items'] %}
+        <tr class="{{ 'table-success' if item.status == 'attuale' else '' }}{{ ' visura-aspect-start' if loop.first else '' }}">
+            {% if loop.first %}<th scope="rowgroup" rowspan="{{ aspect['items']|length }}" class="text-nowrap">{{ aspect.label }}</th>{% endif %}
+            <td class="text-nowrap">{{ item.period or '—' }} {{ _status_badge(item.status) }}</td>
+            <td>{{ _facet_value(kind, item.data, view.family) }}</td>
+            <td class="text-muted">{{ item.derived.description if item.derived else '' }}</td>
+        </tr>
+        {% endfor %}
+        {% endfor %}
+        </tbody>
+    </table>
+</div>
+<details class="mb-4 visura-history-periods">
+    <summary class="small text-muted">Dettaglio per periodo, con annotazioni e altri immobili interessati</summary>
+<div class="mt-2">
     {% for h in view.history %}
     <div class="card mb-2 {{ 'border-success' if h.current else '' }}">
         <div class="card-header py-2 d-flex flex-wrap align-items-center gap-2 {{ 'bg-success bg-opacity-10' if h.current else '' }}">
             <span class="fw-semibold">{{ h.period.label or '—' }}</span>
-            {% if h.status %}<span class="badge bg-{{ 'success' if h.status == 'attuale' else 'secondary' }}">{{ h.status }}</span>{% endif %}
+            {{ _status_badge(h.status) }}
         </div>
         <div class="card-body py-2 small">
             {% if h.derived %}<div class="mb-2">{{ _derivation(h.derived) }}</div>{% endif %}
@@ -122,13 +165,7 @@
                 {% for item in facet.records %}
                 <dt class="col-sm-3 col-lg-2">{{ facet.label if loop.first else '' }}</dt>
                 <dd class="col-sm-9 col-lg-10">
-                    {% if facet.kind == 'identificativi' %}{{ _reference(item.data) }}
-                    {% elif facet.kind == 'indirizzo' %}{{ item.data.address or '—' }}
-                    {% elif facet.kind == 'classamento' %}{{ _classification_line(item.data, view.family) }}
-                    {% elif facet.kind == 'superficie' %}
-                        {% if item.data.total %}totale {{ item.data.total }} m²{% endif %}{% if item.data.excluded %} · escluse {{ item.data.excluded }} m²{% endif %}
-                    {% else %}Nessuna variazione dei dati catastali
-                    {% endif %}
+                    {{ _facet_value(facet.kind, item.data, view.family) }}
                     {% if not h.derived %}{{ _derivation(item.derived) }}{% endif %}
                 </dd>
                 {% endfor %}
@@ -138,6 +175,7 @@
     </div>
     {% endfor %}
 </div>
+</details>
 {% endif %}
 {% endmacro %}
 
@@ -149,7 +187,7 @@
         <span class="tl-owner-name">{{ o.name or '—' }}</span>
         {% if o.kind == 'legal_entity' %}<span class="badge bg-info text-dark">ente / società</span>{% endif %}
         {% if o.fiscal_code %}<span class="tl-owner-cf">{{ o.fiscal_code }}</span>{% endif %}
-        {% if o.quota %}<span class="badge {{ badge }} tl-owner-share">{{ o.quota }}</span>{% endif %}
+        {% if o.quota %}<span class="badge {{ badge }} tl-owner-share"{% if o.quota_display and o.quota_display != o.quota %} title="Quota nella visura: {{ o.quota }}"{% endif %}>{{ o.quota_display or o.quota }}</span>{% endif %}
     </div>
     <div class="small text-muted">
         <span class="text-body">{{ o.right or 'Diritto' }}{% if o.right_code %} ({{ o.right_code }}){% endif %}</span>
@@ -194,7 +232,7 @@ details.tl-details > summary:focus-visible { outline: 2px solid var(--tl-color, 
                 <details class="tl-card tl-details {{ 'tl-card-current' if m.current else '' }}" {% if m.current or _open_all %}open{% endif %}>
                     <summary class="tl-header {{ 'tl-header-current' if m.current else '' }}">
                         <span class="badge {{ badge if m.current else 'bg-secondary' }}">{{ 'Attuale' if m.current else 'Storico' }}</span>
-                        <span class="tl-desc" title="{{ m.act.text }}">{{ m.act.type or m.act.text or ('Mutazione ' ~ m.index) }}</span>
+                        <span class="tl-desc" title="{{ m.act.text }}">{{ m.act.title or m.act.type or m.act.text or ('Mutazione ' ~ m.index) }}</span>
                         <span class="tl-date-tag">{{ m.act.date }}</span>
                         <i class="fas fa-chevron-down tl-chevron"></i>
                     </summary>
@@ -206,8 +244,13 @@ details.tl-details > summary:focus-visible { outline: 2px solid var(--tl-color, 
                             {% elif m.start and m.end %}diritti dal {{ m.start }} al {{ m.end }}
                             {% elif m.end %}diritti fino al {{ m.end }}
                             {% elif m.start %}diritti dal {{ m.start }}{% endif %}
-                            {% if m.reference.reference %}<span class="text-muted ms-2">· {{ m.reference.reference }}</span>{% endif %}
+                            {% if m.reference.reference and (m.segments|default([])|length) < 2 %}<span class="text-muted ms-2">· {{ m.reference.reference }}</span>{% endif %}
                         </p>
+                        {% if (m.segments|default([])|length) > 1 %}
+                        <ul class="small text-muted list-unstyled ps-3 mb-2" aria-label="Identificativi nel periodo dell'atto">
+                            {% for seg in m.segments %}<li><i class="fas fa-arrow-turn-down-right me-1" aria-hidden="true"></i>{{ seg.reference.reference or '—' }} · {{ seg.label }}</li>{% endfor %}
+                        </ul>
+                        {% endif %}
                         {% for o in m.owners %}{{ _owner(o, badge) }}{% endfor %}
                     </div>
                 </details>

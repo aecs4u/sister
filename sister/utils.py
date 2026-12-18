@@ -2015,10 +2015,10 @@ async def _download_richieste_documents(
         log.warning("Salva bloccato: %d righe Richieste richiedono conferma del passaggio a pagamento", len(blocked_paid))
         return RichiesteDownloadResult(blocked_paid=blocked_paid)
 
-    # Documents live under SISTER_FILES_BASE (what the web UI reads); fall back to <outputs>/documents
-    docs_dir = os.getenv("SISTER_FILES_BASE") or os.path.join(OUTPUTS_DIR, "documents")
+    # Documents live under FILES_BASE (what the web UI reads); fall back to <outputs>/documents
+    docs_dir = os.getenv("FILES_BASE") or os.path.join(OUTPUTS_DIR, "documents")
     os.makedirs(docs_dir, exist_ok=True)
-    links_dir = os.getenv("SISTER_DOCUMENT_LINKS_DIR") or os.path.join(OUTPUTS_DIR, "document_links")
+    links_dir = os.getenv("DOCUMENT_LINKS_DIR") or os.path.join(OUTPUTS_DIR, "document_links")
 
     # --- Step 2: Download each document ---
     downloaded = []

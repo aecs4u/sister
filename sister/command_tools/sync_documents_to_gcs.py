@@ -76,6 +76,6 @@ async def _run(apply: bool) -> int:
 
 def run(*, apply: bool = False) -> int:
     if not document_storage.enabled():
-        print("SISTER_DOCUMENTS_GCS_BUCKET is not set")
+        print("DOCUMENTS_GCS_BUCKET is not set")
         return 2
     return asyncio.run(_run(apply))

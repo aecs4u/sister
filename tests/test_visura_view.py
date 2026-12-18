@@ -145,3 +145,94 @@ def test_story_macros_render(tmp_path):
     assert "fino al 01/09/2012" in html and "dal 01/09/2012 · in corso" in html
     assert "Livellario (21)" in html and "ROSSI Gaetano" in html and "333/1000" in html
     assert html.index("Attuale") < html.index("Storico")  # newest act first
+
+
+# A unit renumbered by a map alignment (PT 799 → PT 1714 in 2005): the deed of 2002 is listed twice, once per
+# identifier; the address of the current identifier changed in 2019, so the 2005-2019 address period is closed.
+RENUMBERED = """<?xml version="1.0" encoding="UTF-8"?>
+<Visura><VisuraFabbricatiStorica>
+  <TitoloVisura Titolo="Visura storico fabbricato" SituazioneAl="20261008" Data="20261008" Ora="232205"/>
+  <SituazioneAttualeFabbricati>
+    <DatiIdentificativi><IdentificativoDefinitivo Provincia="RA" CodiceComune="H199" Comune="RAVENNA" Foglio="103" ParticellaNum="1714" Subalterno="7" SezUrbana="RA" ProgrId="1"/></DatiIdentificativi>
+    <DatiClassamentoF Categoria="A/4 ABITAZIONI DI TIPO POPOLARE" Classe="4" ZonaCensuaria="1" RenditaEuro="743,7"><Consistenza Unita="VANI" Valore="8.0"/></DatiClassamentoF>
+    <IndirizzoImm>VIA EL ALAMEIN n. 2 Piano T-3</IndirizzoImm>
+  </SituazioneAttualeFabbricati>
+  <StoriaImmobileFabbricati>
+    <DatiIndirizzo><IdentificativoDefinitivoRiferimento Provincia="RA" Foglio="103" ParticellaNum="1714" Subalterno="7" StatoImmobile="attuale"/>
+      <DatiDerivantiDa Descrizione="VARIAZIONE TOPONOMASTICA del 10/09/2019"/><Situazione>dal 10/09/2019 al 08/10/2026</Situazione><IndirizzoImm>VIA EL ALAMEIN n. 2 Piano T-3</IndirizzoImm></DatiIndirizzo>
+    <DatiIndirizzo><IdentificativoDefinitivoRiferimento Provincia="RA" Foglio="103" ParticellaNum="1714" Subalterno="7" StatoImmobile="attuale"/>
+      <DatiDerivantiDa Descrizione="VARIAZIONE IDENTIFICATIVI del 20/05/2005"/><Situazione>dal 20/05/2005 al 10/09/2019</Situazione><IndirizzoImm>VIA SAN MAMA Piano T-3</IndirizzoImm></DatiIndirizzo>
+    <DatiClassamentoF Categoria="A/4" Classe="4" ZonaCensuaria="1" RenditaEuro="743,7" RenditaLire="1440000">
+      <IdentificativoDefinitivoRiferimento Provincia="RA" Foglio="103" ParticellaNum="799" Subalterno="7" StatoImmobile="predecessore"/>
+      <Consistenza Unita="VANI" Valore="8.0"/><DatiDerivantiDa Descrizione="Variazione del quadro tariffario del 01/01/1992"/>
+      <Situazione>dal 01/01/1992 al 20/05/2005</Situazione></DatiClassamentoF>
+  </StoriaImmobileFabbricati>
+  <StoriaIntestazione>
+    <MutazioneSoggettiva IndiceMutazione="1">
+      <IdentificativoDefinitivoRiferimento Provincia="RA" Foglio="103" ParticellaNum="1714" Subalterno="7" StatoImmobile="attuale"/>
+      <DatiDerivantiDaMutazSogg>Atto del 22/04/2002 Pubblico ufficiale GIORGIO MIRRI Sede RAVENNA (RA) Repertorio n. 47316 - COMPRAVENDITA Trascrizione n. 5561.1/2002 in atti dal 25/04/2002</DatiDerivantiDaMutazSogg>
+      <Intestazione><Intestato IndiceIntestato="1"><Nominativo>ROSSI Maria 31/10/1969; Comune MONTAZZOLI (CH)</Nominativo><CF>RSSMRA69R71F433X</CF>
+        <DirittiReali CodiceDiritto="01" Descrizione="Proprieta'" Quota="per 1/1" FineDiritto="dal 20/05/2005 al 08/10/2026"/></Intestato></Intestazione>
+    </MutazioneSoggettiva>
+    <MutazioneSoggettiva IndiceMutazione="2">
+      <IdentificativoDefinitivoRiferimento Provincia="RA" Foglio="103" ParticellaNum="799" Subalterno="7" StatoImmobile="predecessore"/>
+      <DatiDerivantiDaMutazSogg>Atto del 22/04/2002 Pubblico ufficiale GIORGIO MIRRI Sede RAVENNA (RA) Repertorio n. 47316 - COMPRAVENDITA Trascrizione n. 5561.1/2002 in atti dal 25/04/2002</DatiDerivantiDaMutazSogg>
+      <Intestazione><Intestato IndiceIntestato="1"><Nominativo>ROSSI Maria 31/10/1969; Comune MONTAZZOLI (CH)</Nominativo><CF>RSSMRA69R71F433X</CF>
+        <DirittiReali CodiceDiritto="01" Descrizione="Proprieta'" Quota="per 1/1" FineDiritto="dal 22/04/2002 al 20/05/2005"/></Intestato></Intestazione>
+    </MutazioneSoggettiva>
+    <MutazioneSoggettiva IndiceMutazione="3">
+      <IdentificativoDefinitivoRiferimento Provincia="RA" Foglio="103" ParticellaNum="799" Subalterno="7" StatoImmobile="predecessore"/>
+      <DatiDerivantiDaMutazSogg>Impianto meccanografico del 30/06/1987</DatiDerivantiDaMutazSogg>
+      <Intestazione><Intestato IndiceIntestato="1"><Nominativo>BIANCHI Luigi 22/08/1920; Comune RAVENNA (RA)</Nominativo><CF>BNCLGU20M22H199X</CF>
+        <DirittiReali CodiceDiritto="01" Descrizione="Proprieta'" Quota="per 1000/1000" FineDiritto="dall'impianto al 22/04/2002"/></Intestato></Intestazione>
+    </MutazioneSoggettiva>
+  </StoriaIntestazione>
+</VisuraFabbricatiStorica></Visura>
+"""
+
+
+def test_history_badge_describes_the_period_not_the_identifier():
+    statuses = {h["period"]["label"]: h["status"] for h in build_visura_view(RENUMBERED)["history"]}
+
+    assert statuses["dal 10/09/2019 · in corso"] == "attuale"
+    assert statuses["dal 20/05/2005 al 10/09/2019"] == "superato"  # closed period of the current identifier
+    assert statuses["dal 01/01/1992 al 20/05/2005"] == "predecessore"
+
+
+def test_amounts_consistency_rights_and_shares_read_the_italian_way():
+    view = build_visura_view(RENUMBERED)
+    current = view["units"][0]["classification"]
+    old = next(f for h in view["history"] for f in h["facets"] if f["kind"] == "classamento")["records"][0]["data"]
+
+    assert (current["consistency"], current["income_eur"]) == ("8 VANI", "743,70")
+    assert (old["consistency"], old["income_eur"], old["income_lire"]) == ("8 VANI", "743,70", "1.440.000")
+    oldest = view["ownership"][-1]["owners"][0]
+    assert (oldest["right"], oldest["quota"], oldest["quota_display"]) == ("Proprietà", "1000/1000", "1/1")
+
+
+def test_the_same_deed_split_by_a_renumbering_is_one_act():
+    acts = build_visura_view(RENUMBERED)["ownership"]
+
+    assert len(acts) == 2
+    deed = acts[0]
+    assert deed["current"] and deed["act"]["title"] == "Compravendita · Giorgio Mirri"
+    assert [(s["reference"]["parcel"], s["label"]) for s in deed["segments"]] == [
+        ("799", "dal 22/04/2002 al 20/05/2005"), ("1714", "dal 20/05/2005 · in corso")]
+    assert deed["start"] == "22/04/2002" and deed["owners"][0]["period"]["label"] == "dal 22/04/2002 · in corso"
+    assert acts[1]["act"]["title"] == "Impianto meccanografico"
+
+
+def test_value_helpers():
+    from sister.visura_view import accent_apostrophes, reduced_quota
+
+    assert accent_apostrophes("Proprieta'") == "Proprietà" and accent_apostrophes("NUDA PROPRIETA'") == "NUDA PROPRIETÀ"
+    assert accent_apostrophes("D'ANGELO") == "D'ANGELO"
+    assert reduced_quota("500/1000") == "1/2" and reduced_quota("333/1000") == "333/1000" and reduced_quota("x") == "x"
+
+
+def test_cadastral_value_note_names_only_what_the_visura_has():
+    from sister.land_registry_kpis import _cadastral_value_note
+
+    building = _cadastral_value_note(1, 0)
+    assert "1 fabbricato con rendita" in building and "reddito dominicale" not in building
+    assert "reddito dominicale × 1,25 × 135" in _cadastral_value_note(0, 2)

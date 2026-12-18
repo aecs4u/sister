@@ -110,14 +110,14 @@ class _User:
 
 def test_admin_gating_is_opt_in(monkeypatch):
     monkeypatch.setenv("REQUIRE_AUTHENTICATION", "true")
-    monkeypatch.delenv("SISTER_ADMIN_USERS", raising=False)
+    monkeypatch.delenv("ADMIN_USERS", raising=False)
     assert web._is_admin(_User()) is False  # nobody configured: nobody is an admin (fail closed)
     assert web._is_admin(_User(role="admin")) is True
 
 
 def test_admin_gating_when_configured(monkeypatch):
     monkeypatch.setenv("REQUIRE_AUTHENTICATION", "true")
-    monkeypatch.setenv("SISTER_ADMIN_USERS", "ops@example.com")
+    monkeypatch.setenv("ADMIN_USERS", "ops@example.com")
     assert web._is_admin(_User(role="admin")) is True
     assert web._is_admin(_User(is_superuser=True)) is True
     assert web._is_admin(_User()) is False
@@ -127,7 +127,7 @@ def test_admin_gating_when_configured(monkeypatch):
 @pytest.mark.asyncio
 async def test_require_admin_returns_403_for_regular_users(monkeypatch):
     monkeypatch.setenv("REQUIRE_AUTHENTICATION", "true")
-    monkeypatch.setenv("SISTER_ADMIN_USERS", "ops@example.com")
+    monkeypatch.setenv("ADMIN_USERS", "ops@example.com")
     with pytest.raises(HTTPException) as exc:
         await web._require_admin(_request(), user=_User())
     assert exc.value.status_code == 403
@@ -285,7 +285,7 @@ async def test_non_admin_workflow_quote_and_run_exclude_mortgage_paid_steps(monk
     from sister import purchases_billing, workflows
 
     monkeypatch.setenv("REQUIRE_AUTHENTICATION", "true")
-    monkeypatch.delenv("SISTER_ADMIN_USERS", raising=False)
+    monkeypatch.delenv("ADMIN_USERS", raising=False)
     monkeypatch.setenv("SECRET_KEY", "test-secret")
     monkeypatch.setattr(purchases_billing, "wallet_backend", lambda: "memory")
 
@@ -375,7 +375,7 @@ def test_query_submission_requires_the_exact_confirmed_price(monkeypatch):
     from types import SimpleNamespace
 
     monkeypatch.setenv("REQUIRE_AUTHENTICATION", "true")
-    monkeypatch.delenv("SISTER_ADMIN_USERS", raising=False)
+    monkeypatch.delenv("ADMIN_USERS", raising=False)
     user = SimpleNamespace(id="buyer", role="user")
     body = {
         "_query_confirmed_price_path": "/visura/query",
@@ -407,7 +407,7 @@ async def test_non_admin_cannot_poll_an_unscoped_request_id(monkeypatch):
     from types import SimpleNamespace
 
     monkeypatch.setenv("REQUIRE_AUTHENTICATION", "true")
-    monkeypatch.delenv("SISTER_ADMIN_USERS", raising=False)
+    monkeypatch.delenv("ADMIN_USERS", raising=False)
     response = await web.web_api_poll(
         "someone-elses-request",
         _request(method="GET", accept="application/json", path="/api/ui/visura/someone-elses-request"),
@@ -465,11 +465,11 @@ def test_api_docs_are_behind_the_same_authentication():
 
 def test_admin_check_tolerates_a_template_without_a_user(monkeypatch):
     """Public pages (guide, cheat sheet, glossary) render the shared sidebar without a ``user``; that crashed with
-    ``'user' is undefined`` once SISTER_ADMIN_USERS was set."""
+    ``'user' is undefined`` once ADMIN_USERS was set."""
     from jinja2 import Undefined
 
     monkeypatch.setenv("REQUIRE_AUTHENTICATION", "true")
-    monkeypatch.setenv("SISTER_ADMIN_USERS", "ops@example.com")
+    monkeypatch.setenv("ADMIN_USERS", "ops@example.com")
     assert web._is_admin(Undefined()) is False
     assert web._is_admin(None) is False
 

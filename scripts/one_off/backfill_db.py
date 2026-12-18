@@ -26,7 +26,7 @@ logging.basicConfig(level=logging.INFO, format="%(message)s")
 log = logging.getLogger(__name__)
 
 OUTPUTS_DIR = os.getenv(
-    "SISTER_OUTPUTS_DIR",
+    "OUTPUTS_DIR",
     str(Path(__file__).resolve().parents[2] / "outputs"),
 )
 

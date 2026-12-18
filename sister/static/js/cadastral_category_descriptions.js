@@ -8,6 +8,15 @@
   var EMPTY_VALUES = ['', '—', '-', ':'];
 
   function descriptions() {
+    // Property visura pages embed the descriptions; subject pages publish them with their page data.
+    var embedded = document.querySelector('[data-category-descriptions]');
+    if (embedded) {
+      try {
+        return JSON.parse(embedded.textContent || '{}') || {};
+      } catch (error) {
+        return {};
+      }
+    }
     var data = document.querySelector('[data-subject-page-json]');
     if (!data) return {};
     try {

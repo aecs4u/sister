@@ -17,7 +17,7 @@ class FakeProvider:
 
 
 def _setup(monkeypatch, tmp_path, objects):
-    monkeypatch.setenv("SISTER_DOCUMENTS_GCS_BUCKET", "bucket")
+    monkeypatch.setenv("DOCUMENTS_GCS_BUCKET", "bucket")
     monkeypatch.setenv("SISTER_DOCUMENTS_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.delenv("SISTER_DOCUMENTS_GCS_PREFIX", raising=False)
     provider = FakeProvider(objects)
@@ -33,7 +33,7 @@ def test_object_key_rejects_paths():
 
 
 def test_disabled_without_bucket(monkeypatch):
-    monkeypatch.delenv("SISTER_DOCUMENTS_GCS_BUCKET", raising=False)
+    monkeypatch.delenv("DOCUMENTS_GCS_BUCKET", raising=False)
     monkeypatch.delenv("GCS_BUCKET", raising=False)
     assert not ds.enabled()
     assert asyncio.run(ds.ensure_local("a.p7m", "/nonexistent/a.p7m")) is None

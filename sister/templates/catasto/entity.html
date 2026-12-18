@@ -11,6 +11,7 @@
 {% from "_doc_macros.html" import document_favorite_action, optional_data_notice %}
 {% from "components/subject_notes.html" import subject_note_panel %}
 {% from "land_registry/components/document_parcel_map.html" import document_parcel_map_assets, document_parcel_map %}
+{% from "catasto/_mappale_nav.html" import mappale_nav %}
 
 {% set subject_documents = subject_documents|default([], true) %}
 {% set subject_fiscal_code = subject_fiscal_code|default('', true) %}
@@ -445,9 +446,11 @@
 
 {% macro document_property_valuation(kpis) -%}
 {% if kpis %}
+{% set _imu_card = land_map_kind == 'fabbricati' and (kpis.imu_annual|default({}, true)).get('amount') is not none %}
+{% set _col = 'col-lg-4' if _imu_card else 'col-lg-6' %}
 <section class="container-fluid py-3" aria-label="Valori OMI, catastale e IMU della visura">
     <div class="row g-3">
-        <div class="col-12 col-lg-4">
+        <div class="col-12 {{ _col }}">
             <article class="card border-0 shadow-sm h-100">
                 <div class="card-body py-3">
                     <h2 class="h6 mb-1">Valore OMI indicativo fabbricati</h2>
@@ -457,25 +460,26 @@
                 </div>
             </article>
         </div>
-        <div class="col-12 col-lg-4">
+        <div class="col-12 {{ _col }}">
             <article class="card border-0 shadow-sm h-100">
                 <div class="card-body py-3">
                     <h2 class="h6 mb-1">Valore catastale · base imponibile IMU</h2>
                     <div class="fs-5 fw-semibold">{{ kpis.cadastral_value }}</div>
                     <p class="small text-muted mb-0">{{ kpis.cadastral_value_note }} <a href="/valuation#valore-catastale">Come si calcola</a></p>
+                    {% set imu_annual = kpis.imu_annual|default({}, true) %}
+                    {% if land_map_kind == 'fabbricati' and imu_annual.get('amount') is none %}
+                    <p class="small text-muted mb-0 mt-2"><strong>IMU{% if imu_annual.year %} {{ imu_annual.year }}{% endif %}:</strong> {{ imu_annual.note or 'aliquota comunale verificata non disponibile per questo immobile.' }}</p>
+                    {% endif %}
                 </div>
             </article>
         </div>
-        {% if land_map_kind == 'fabbricati' %}
-        {% set imu_annual = kpis.imu_annual|default({}, true) %}
+        {% if land_map_kind == 'fabbricati' and imu_annual.get('amount') is not none %}
         <div class="col-12 col-lg-4">
             <article class="card border-0 shadow-sm h-100" aria-label="Stima annuale IMU">
                 <div class="card-body py-3">
                     <h2 class="h6 mb-1">IMU lorda annua indicativa{% if imu_annual.year %} · {{ imu_annual.year }}{% endif %}</h2>
-                    <div class="fs-5 fw-semibold">{{ imu_annual.amount_label or 'Non disponibile' }}</div>
-                    {% if imu_annual.get('amount') is not none %}
+                    <div class="fs-5 fw-semibold">{{ imu_annual.amount_label }}</div>
                     <p class="small mb-1">Aliquota {{ imu_annual.rate_label }} · base imponibile {{ imu_annual.taxable_base_label }}</p>
-                    {% endif %}
                     <p class="small text-muted mb-0">{{ imu_annual.note or 'Aliquota comunale verificata non disponibile per questo immobile.' }}{% if imu_annual.source_url %} <a href="{{ imu_annual.source_url }}" target="_blank" rel="noopener">Fonte aliquote ufficiali</a>.{% endif %}</p>
                 </div>
             </article>
@@ -612,7 +616,7 @@
 {% block extra_css %}
 {{ super() }}
 {{ document_parcel_map_assets(land_registry_map, include_layout=land_map_slot == 'sidecar' and land_registry_kpis) }}
-<link rel="stylesheet" href="/static/css/pages/document_visura.css?v=20261030a">
+<link rel="stylesheet" href="/static/css/pages/document_visura.css?v=20261218a">
 <link rel="stylesheet" href="/static/css/pages/subject_notes.css?v=20261029a">
 {% endblock %}
 
@@ -624,7 +628,6 @@
         {% if doc and doc.id %}{{ document_favorite_action(doc.id, doc.is_favorite|default(false), doc.favorites_enabled|default(false)) }}{% endif %}
         {% if pdf_url and not complete_subject_report %}
         <a href="{{ pdf_url }}" class="btn btn-outline-primary" data-document-pdf="true" title="Scarica la visura in PDF (A4 orizzontale)"><i class="fas fa-file-pdf me-2" aria-hidden="true"></i>PDF</a>
-        <button type="button" class="btn btn-outline-primary" data-aecs4u-share="native" data-share-title="{{ report_share_title }}" title="Condividi il link della visura"><i class="fas fa-share-nodes me-2" aria-hidden="true"></i>Social</button>
         <button type="button" class="btn btn-outline-primary" data-aecs4u-share="email" data-share-title="{{ report_share_title }}" title="Invia il link della visura via email"><i class="fas fa-envelope me-2" aria-hidden="true"></i>Invia email</button>
         {% endif %}
     </div>
@@ -689,6 +692,7 @@
 
 {# ... layouts built on visura_base put it in their own `after_query` slot. #}
 {% block after_query %}
+{{ mappale_nav(mappale_navigation|default(none)) }}
 {% if land_map_slot == 'after_query' %}
 {% set deferred_property_map.markup = super() %}
 {% else %}
@@ -715,7 +719,7 @@
 {{ super() }}
 {% if land_map_slot == 'after_query' %}
 {% if land_map_kind in ['fabbricati', 'terreni'] %}{{ document_property_valuation(land_registry_kpis) }}{% endif %}
-{% if land_map_kind == 'fabbricati' %}{% include "components/realestate_market_evidence.html" %}{% endif %}
+{% if land_map_kind == 'fabbricati' and not (market_evidence and market_evidence.status == 'unconfigured') %}{% include "components/realestate_market_evidence.html" %}{% endif %}
 {{ deferred_property_map.markup }}
 {{ prior_ownership_map_toggle() }}
 {{ document_parcel_map(land_registry_map, labels=subject_map_labels) }}
@@ -732,7 +736,8 @@
 {% endif %}
 {{ cadastral_table_scripts() }}
 {% if subject_page_data_url %}<span hidden data-subject-page-json-url="{{ subject_page_data_url }}"></span>{% endif %}
-<script src="/static/js/cadastral_category_descriptions.js?v=20261116a" defer></script>
+{% if category_descriptions|default(none) %}<script type="application/json" nonce="{{ csp_nonce }}" data-category-descriptions>{{ category_descriptions|tojson }}</script>{% endif %}
+<script src="/static/js/cadastral_category_descriptions.js?v=20261218a" defer></script>
 {% if land_registry_map and land_registry_map.available %}
 <script src="/static/vendor/leaflet/leaflet.js" data-document-map-script defer></script>
 <script src="/land-registry/static/consumer-map.js" data-document-map-script defer></script>

@@ -482,7 +482,7 @@ def _files_base() -> "Path":
 
     from .database import DATA_ROOT
 
-    return Path(os.getenv("SISTER_FILES_BASE", str(DATA_ROOT / "documents"))).resolve()
+    return Path(os.getenv("FILES_BASE", str(DATA_ROOT / "documents"))).resolve()
 
 
 def _ispezione_group_key(filename: str) -> str:
@@ -2047,7 +2047,7 @@ def _dossiers_base() -> "Path":
 
     from .database import DATA_ROOT
 
-    return Path(os.getenv("SISTER_DOSSIERS_BASE", str(DATA_ROOT / "dossiers"))).resolve()
+    return Path(os.getenv("DOSSIERS_BASE", str(DATA_ROOT / "dossiers"))).resolve()
 
 
 # Cache only the lightweight index metadata. The file's nanosecond mtime and
@@ -3211,7 +3211,7 @@ def _is_admin(user) -> bool:
     if callable(has_role) and has_role("admin"):
         return True
     configured_admins = {
-        identity.strip().casefold() for identity in os.getenv("SISTER_ADMIN_USERS", "").split(",") if identity.strip()
+        identity.strip().casefold() for identity in os.getenv("ADMIN_USERS", "").split(",") if identity.strip()
     }
     if not configured_admins:
         return False
@@ -5199,7 +5199,7 @@ async def web_admin_extractions(
 async def web_admin_users(request: Request, q: str = Query("", max_length=200), user=Depends(_require_admin)):
     """List configured local accounts for administrators without exposing credentials."""
     configured_admins = {
-        identity.strip().casefold() for identity in os.getenv("SISTER_ADMIN_USERS", "").split(",") if identity.strip()
+        identity.strip().casefold() for identity in os.getenv("ADMIN_USERS", "").split(",") if identity.strip()
     }
     users = []
     for key in getattr(request.app.state, "local_user_keys", []) or []:
@@ -8267,6 +8267,9 @@ async def _render_doc_from_db(
                 )
             except Exception as exc:  # noqa: BLE001 - optional valuation must not block opening the visura.
                 logger.warning("Standalone document valuation unavailable: %s", type(exc).__name__)
+    mappale_nav = await _mappale_navigation(doc, user) if land_map_kind == "fabbricati" and not as_pdf else None
+    if mappale_nav and map_lookup:
+        map_lookup["related_subunits"] = []  # the mappale navigator lists them, with their classamento
     if land_map_kind == "fabbricati" and not as_pdf:
         comparable_assets = _document_market_comparable_assets(land_registry_kpis, map_lookup)
     if (market_assets or comparable_assets or land_map_kind == "fabbricati") and not as_pdf:
@@ -8475,8 +8478,19 @@ async def _render_doc_from_db(
         document_favorites_enabled=document_favorites_enabled,
         subject_document_id=doc.get("id") if subject_fiscal_code else None,
         manual_valuation_enabled=bool(_favorite_user_key(user)),
+        mappale_navigation=mappale_nav,
+        category_descriptions=_category_descriptions_for_page(land_map_kind),
         **_land_map_layout(land_map_kind, theme),
     )
+
+
+def _category_descriptions_for_page(land_map_kind: str) -> dict[str, str] | None:
+    """Category descriptions for the "Descrizione categoria" column of a property visura (subject pages load them as JSON)."""
+    if land_map_kind not in {"fabbricati", "terreni"}:
+        return None
+    from .cadastral_categories import CATEGORY_DESCRIPTIONS
+
+    return CATEGORY_DESCRIPTIONS
 
 
 def _cadastral_map_lookup_key(item: dict, *, feature_type: str) -> str:
@@ -8939,6 +8953,159 @@ def _adjacent_parcels_memo(reference: str, dsn: str, options: str, sql: str) -> 
 
 _MAP_CONTEXT_CACHE: dict[int, tuple[float, dict]] = {}
 _MAP_CONTEXT_TTL = float(os.getenv("SISTER_MAP_CONTEXT_SECONDS", "600"))
+
+
+# Labels of the documents listed by the mappale navigator. The file name wins over the stored type: some older
+# imports typed an ``elab_plan_…`` PDF as a visura.
+_MAPPALE_FILE_LABELS = (
+    ("elab_plan_", "Elaborato planimetrico"),
+    ("el_imm_", "Elenco immobili"),
+    ("el_sub_", "Elenco subalterni"),
+    ("plan_", "Planimetria"),
+    ("isp_", "Ispezione ipotecaria"),
+    ("estr_", "Estratto di mappa"),
+)
+_MAPPALE_TYPE_LABELS = {
+    "visura_fabbricati": "Visura",
+    "visura_storica": "Visura storica",
+    "visura": "Visura",
+    "visura_soggetto": "Visura per soggetto",
+    "elaborato_planimetrico": "Elaborato planimetrico",
+    "elenco_immobili": "Elenco immobili",
+    "elenco_subalterni": "Elenco subalterni",
+    "planimetria": "Planimetria",
+    "ispezione_ipotecaria": "Ispezione ipotecaria",
+    "estratto_mappa": "Estratto di mappa",
+}
+
+
+def _mappale_document_item(item: dict[str, Any]) -> dict[str, Any]:
+    from .display import it_date, it_enum
+
+    name = str(item.get("file_name") or "").lower()
+    label = next((text for prefix, text in _MAPPALE_FILE_LABELS if name.startswith(prefix)), "")
+    label = label or _MAPPALE_TYPE_LABELS.get(item.get("document_type") or "", "") or it_enum(item.get("document_type"))
+    return {"id": item["id"], "url": f"/documents/{item['id']}", "label": label,
+            "date": it_date(item.get("created_at"), with_time=False)}
+
+
+async def _mappale_navigation(doc: dict, user) -> dict[str, Any] | None:
+    """Navigator of the mappale (FG/PT) of a Fabbricati visura: its subalterni, the previous/next one, its documents.
+
+    Lists only documents this user may open (admins: all). ``None`` when the visura has no sheet/parcel.
+    """
+    from . import unit_dossiers
+    from .database import get_mappale_overview
+    from .display import it_money
+    from .provinces import province_code
+
+    view = doc.get("view") or {}
+    units = view.get("units") or []
+    identifier = (units[0].get("identifier") or {}) if units and isinstance(units[0], dict) else {}
+    sheet = str(identifier.get("sheet") or doc.get("foglio") or "").strip()
+    parcel = str(identifier.get("parcel") or doc.get("particella") or "").strip()
+    province = str(identifier.get("province") or doc.get("provincia") or "").strip()
+    municipality = str(identifier.get("municipality") or doc.get("comune") or "").strip()
+    section = str(identifier.get("urban_section") or doc.get("sezione_urbana") or "").strip()
+    current = str(identifier.get("subunit") or doc.get("subalterno") or "").strip().lstrip("0")
+    if not (sheet and parcel and province and municipality):
+        return None
+    try:
+        overview = await get_mappale_overview(
+            province=province, municipality=municipality, sheet=sheet, parcel=parcel, section=section,
+            user_keys=None if _is_admin(user) else _principal_keys(user),
+        )
+    except Exception as exc:  # noqa: BLE001 - the navigator is an addition: the visura opens without it
+        logger.warning("Mappale navigator unavailable: %s", type(exc).__name__)
+        return None
+
+    # dossiers known without asking the cloud store (its listing takes seconds): built-in, reconstructed, Drive-mapped,
+    # locally built
+    try:
+        known_dossiers = {
+            unit_dossiers.OFFLINE_DOSSIER_ID, unit_dossiers.OFFLINE_PARCEL_DOSSIER_ID, *unit_dossiers.RECONSTRUCTIONS,
+            *unit_dossiers.DOSSIER_DRIVE_FOLDER_IDS, *unit_dossiers.local_dossier_ids(),
+        }
+    except OSError as exc:
+        logger.info("Local dossier folder unreadable: %s", type(exc).__name__)
+        known_dossiers = set()
+    qualifiers = [q for q in dict.fromkeys((section.upper(), province_code(province) or province.upper())) if q]
+
+    def dossier_for(subunit: str = "") -> str:
+        suffix = f"_SUB{subunit}" if subunit else ""
+        return next(
+            (candidate for q in qualifiers if (candidate := f"{q}_FG{sheet}_PT{parcel}{suffix}") in known_dossiers), ""
+        )
+
+    subunits = []
+    for entry in overview["subunits"]:
+        address = str(entry.get("address") or "")
+        floor = re.search(r"\bPiano\s+(.+)$", address, flags=re.IGNORECASE)
+        subunits.append(
+            {
+                "subunit": entry["subunit"],
+                "current": entry["subunit"] == current,
+                "url": f"/documents/{entry['document_id']}" if entry.get("document_id") else "",
+                "document_count": entry.get("document_count") or 0,
+                "category": entry.get("category") or "",
+                "income": it_money(entry["income_eur"]) if entry.get("income_eur") is not None else "",
+                "consistency": entry.get("consistency") or "",
+                "floor": floor.group(1).strip() if floor else "",
+                "dossier": dossier_for(entry["subunit"]),
+            }
+        )
+    if current and not any(item["current"] for item in subunits):
+        subunits.append({"subunit": current, "current": True, "url": f"/documents/{doc.get('id')}",
+                         "document_count": 1, "category": "", "income": "", "consistency": "", "floor": "",
+                         "dossier": dossier_for(current)})
+        subunits.sort(key=lambda item: (0, int(item["subunit"]), "") if item["subunit"].isdigit() else (1, 0, item["subunit"]))
+    navigable = [item for item in subunits if item["url"] or item["current"]]
+    position = next((index for index, item in enumerate(navigable) if item["current"]), None)
+    previous = navigable[position - 1] if position is not None and position > 0 else None
+    following = navigable[position + 1] if position is not None and position + 1 < len(navigable) else None
+
+    # identifiers this unit had before (e.g. PT 799 until a 2005 map alignment)
+    predecessors, seen = [], set()
+    for period in view.get("history") or []:
+        if period.get("status") != "predecessore":
+            continue
+        for facet in period.get("facets") or []:
+            if facet.get("kind") != "identificativi":
+                continue
+            for record in facet.get("records") or []:
+                data = record.get("data") or {}
+                key = (data.get("sheet"), data.get("parcel"), data.get("subunit"))
+                if key in seen or (data.get("sheet"), data.get("parcel")) == (sheet, parcel):
+                    continue
+                seen.add(key)
+                predecessors.append({
+                    "reference": " · ".join(part for part in (
+                        f"FG {data['sheet']}" if data.get("sheet") else "",
+                        f"PT {data['parcel']}" if data.get("parcel") else "",
+                        f"Sub {data['subunit']}" if data.get("subunit") else "",
+                    ) if part),
+                    "until": (period.get("period") or {}).get("end", ""),
+                })
+
+    this_unit_documents = [
+        _mappale_document_item(item)
+        for item in overview["unit_documents"].get(current, [])
+        if item["id"] != doc.get("id")
+    ][:12]
+    return {
+        "sheet": sheet,
+        "parcel": parcel,
+        "municipality": municipality,
+        "province": province,
+        "current": current,
+        "subunits": subunits,
+        "previous": previous,
+        "next": following,
+        "parcel_documents": [_mappale_document_item(item) for item in overview["parcel_documents"]][:12],
+        "unit_documents": this_unit_documents,
+        "predecessors": predecessors,
+        "parcel_dossier": dossier_for(),
+    }
 
 
 async def _google_maps_context(doc: dict, *, refresh_only: bool = False) -> dict[str, Any] | None:
@@ -12881,7 +13048,7 @@ async def _backfill_document_metadata(
     """Fill the unit, view subtype, reference date and archived XML text of documents that have none yet.
 
     A document counts as lacking metadata when it has neither a cadastral unit nor archived content; its file is found
-    by name under SISTER_FILES_BASE (= base).
+    by name under FILES_BASE (= base).
     """
     import asyncio
 
@@ -17249,6 +17416,8 @@ async def web_unit_dossier(
         manifest["files"].extend(
             item for item in local_manifest["files"] if item.get("id") not in known_file_ids
         )
+        if isinstance(local_manifest.get("surface_check"), dict):
+            manifest["surface_check"] = local_manifest["surface_check"]
     except unit_dossiers.UnitDossierError:
         pass
 

@@ -682,7 +682,7 @@ try:
 
         # Environment overrides supplement the role stored on canonical user rows.
         _admin_usernames = {
-            name.strip().casefold() for name in os.getenv("SISTER_ADMIN_USERS", "").split(",") if name.strip()
+            name.strip().casefold() for name in os.getenv("ADMIN_USERS", "").split(",") if name.strip()
         }
         _local_directory = LocalUserDirectory(
             admin_usernames=_admin_usernames,

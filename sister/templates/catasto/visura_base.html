@@ -1,0 +1,90 @@
+{# Local SISTER override of aecs4u-theme/catasto/visura_base.html (theme > 1.6.2 has the same change: Italian dates and the
+   liquidation in the Documento card, no bottom "Documenti" button). Delete this copy after bumping the theme. #}
+{# Shared shell of the Visura Fabbricati / Visura Terreni document pages (layout: `base_template`, default base.html).
+
+   A child page extends this file and defines, at top level (after its {% extends %}):
+     _v            the parsed visura body (xml_parsed.Visura…)
+     _kind_label   'Fabbricati' | 'Terreni'      _icon  hero icon      _card_color  visura_doc_card colour
+     _accent / _badge   colours of the ownership timeline and the "Dati completi" dump
+     _complete_expanded   open the "Dati completi" section by default
+     _hist_flag / _syn_flag   kind-specific markers that make the visura "Storica" / "Sintetica"
+     _hero_extra   (optional, {% set %} … {% endset %}) text appended to the hero subtitle
+   _hero_class   modifier for the hero (page-hero-fabbricati | page-hero-terreni)
+   and fills the blocks: extra_css (its stylesheet), query_location, after_query, view_units,
+   xml_fallback, before_liquidazione, extra_js. #}
+{% extends base_template|default("base.html") %}
+{% from "components/timeline.html" import timeline_css, timeline_js %}
+{% from "components/nested.html" import complete_data_section %}
+{% from "components/catasto.html" import assets as catasto_assets %}
+{% from "components/hero.html" import hero_section %}
+{% from "catasto/visura_header.html" import visura_doc_card %}
+{% from "catasto/visura_story.html" import property_history, ownership_history %}
+{% set _t = _v.TitoloVisura or {} %}
+{% set _dr = _v.DatiRichiesta or {} %}
+{% set _title = (_t.Titolo or '')|lower %}
+{% set _is_historical = 'storic' in _title or _hist_flag %}
+{% set _is_synthetic = 'sintetic' in _title or _syn_flag %}
+{% set _variant_label = 'Sintetica' if _is_synthetic else ('Storica' if _is_historical else 'Attuale') %}
+
+{% block page_title %}
+    Visura {{ _kind_label }} {{ _variant_label }} — FG {{ doc.foglio or _dr.Foglio or '-' }} PT {{ doc.particella or _dr.ParticellaNum or '-' }}{% if doc.subalterno %}/{{ doc.subalterno }}{% endif %}
+{% endblock %}
+
+{% block extra_css %}
+{{ super() }}
+{{ catasto_assets() }}
+{{ timeline_css() }}
+<link rel="stylesheet" href="{{ static_url_path|default('/static/aecs4u-theme') }}/css/visura.css{{ theme_asset_v|default('', true) }}">
+{% endblock %}
+
+{% block content %}
+{# ── Hero ───────────────────────────────────────────────────────────────── #}
+{% call hero_section('Visura ' ~ _kind_label ~ ' ' ~ _variant_label, _icon, documents_url|default('/documents'), 'Documenti',
+                     breadcrumb_parent='Documenti', breadcrumb_current='Visura ' ~ _kind_label ~ ' ' ~ _variant_label,
+                     extra_class=_hero_class) %}
+{{ doc.comune or _dr.Comune or '' }}
+— FG <strong>{{ doc.foglio or _dr.Foglio or '-' }}</strong>
+PT <strong>{{ doc.particella or _dr.ParticellaNum or '-' }}</strong>
+{{ _hero_extra }}
+{% endcall %}
+
+<div class="container-fluid">
+
+    {# ── Query info (theme: location_section) ────────────────────────────── #}
+    <div class="row mb-4">
+        <div class="col-lg-8 mb-3 mb-lg-0">
+            {% block query_location %}{% endblock %}
+            {% if _t.Provenienza %}<p class="small text-muted mb-0 mt-n2"><i class="fas fa-landmark me-1"></i>{{ _t.Provenienza }}</p>{% endif %}
+        </div>
+        <div class="col-lg-4">
+            {{ visura_doc_card(_card_color, _t, _dr, doc, _v.DatiLiquidazione or {}) }}
+        </div>
+    </div>
+
+    {% block after_query %}{% endblock %}
+
+    {% if doc.view and doc.view.units %}
+    {# ── Interpreted model (sister/visura_view.py): current state, history by period, ownership acts ── #}
+    {% block view_units %}{% endblock %}
+    {{ property_history(doc.view) }}
+    {{ ownership_history(doc.view, color=_accent, badge=_badge) }}
+    {% else %}
+    {# ── Fallback: render straight from the parsed XML ───────────────────── #}
+    {% block xml_fallback %}{% endblock %}
+    {% endif %}
+
+    {# the liquidation is in the Documento card (visura_doc_card); the block keeps its name for child templates #}
+    {% block before_liquidazione %}{% endblock %}
+
+    {# ── Dati completi (exhaustive dump) ─────────────────────────────────── #}
+    {{ complete_data_section(doc.xml_parsed, accent=_accent, expanded=_complete_expanded) }}
+
+    {# "Documenti" is in the hero and the breadcrumb: no third copy at the bottom #}
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+{{ timeline_js(csp_nonce) }}
+{% endblock %}

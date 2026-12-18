@@ -163,7 +163,7 @@ uv run sister build dossier-graph --seed <CF|PIVA>
 - Hardening: CSRF for cookie-authenticated browser requests (`sister/csrf.py`, token derived from the auth cookie; the
   `csrf_token`/`csrf_input()` template helpers and `static/js/sister_csrf.js` add it), per-path rate limits (`/auth/*` 20/min,
   rest 600/min, per socket peer), nonce-based CSP outside `/docs` (`sister/security.py`), opt-in admin gating via
-  `SISTER_ADMIN_USERS` (Browser Control, imports, rescans), hashed passwords in `local_users.txt` (`sister app hash-password`).
+  `ADMIN_USERS` (Browser Control, imports, rescans), hashed passwords in `local_users.txt` (`sister app hash-password`).
   Sign-in/out/password-help pages are SISTER's own (`sister/auth_pages.py`), mounted before the package's.
 - Core front-end assets are self-hosted in `sister/static/vendor/` (official Bootstrap 5.3.2, Font Awesome 6.5.0,
   Tabulator 6.3.1, Chart.js 4.4.4 — do not use crowdaction's trimmed CSS copies; fonts are local too). Map views request
@@ -259,9 +259,9 @@ saved portal forms in `tests/fixtures/portal_forms/`. `QueryForm.documents` (`op
   a dead page (`login.jsp`, `sessione_scaduta`) or a form that does not show falls back to the full path. A subject with several
   provinces goes *Indietro* to the province table for the next one (`run_soggetto_immobili`, `open_list(from_list=True)`) instead of
   repeating the whole search. A `no match` answer costs two loads. The per-request session check of `aecs4u-auth` opens SceltaServizio,
-  so `browser._ensure_authenticated` trusts a good check for `SISTER_SESSION_RECHECK_SECONDS` (120, 0 = every request) while the tab is on a
+  so `browser._ensure_authenticated` trusts a good check for `SESSION_RECHECK_SECONDS` (120, 0 = every request) while the tab is on a
   live SISTER page. Measured 2026-10-26: 4-7 s for a no-match, ~7 s with properties (was 11 s / 13-22 s). Verify changes with a real run.
-  **Batch runs: set `SISTER_SESSION_RECHECK_SECONDS=1500`** (in `.env` since 2026-11-07). At 120 s the package check opened SceltaServizio about
+  **Batch runs: set `SESSION_RECHECK_SECONDS=1500`** (in `.env` since 2026-11-07). At 120 s the package check opened SceltaServizio about
   every two minutes and the next row took the full path (Cambia Ufficio → Applica → menu link), which failed in 4 of 9 starts on 2026-11-07
   (15 s timeout, then a retry: +20-60 s; normal rows take ~8 s, that run did ~4 rows/min). When the menu link bounces back to SceltaServizio,
   `_wait_for_search_form` now presses it once more at once instead of waiting 15 s (unit-tested with a fake page, **not yet seen on a live run**).

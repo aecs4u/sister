@@ -89,10 +89,10 @@ def _oauth_config(request: Request) -> GoogleOAuthConfig:
     # Staging and production share the same database, so OAuth token encryption
     # must use a stable SISTER-wide secret rather than an environment-specific
     # browser-session key.
-    secret_key = os.getenv("SISTER_GOOGLE_DRIVE_TOKEN_SECRET", "").strip()
+    secret_key = os.getenv("GOOGLE_DRIVE_TOKEN_SECRET", "").strip()
     if not client_id or not client_secret or not secret_key:
         raise HTTPException(status_code=503, detail="Google Drive OAuth is not configured")
-    redirect_uri = os.getenv("SISTER_GOOGLE_DRIVE_REDIRECT_URI", "").strip() or None
+    redirect_uri = os.getenv("GOOGLE_DRIVE_REDIRECT_URI", "").strip() or None
     return GoogleOAuthConfig(
         client_id=client_id,
         client_secret=client_secret,
@@ -205,7 +205,7 @@ async def google_drive_status(
     """Report the current user's Google Drive connection without exposing tokens."""
     token = await get_token_async(db, UserGoogleDriveToken, _user_id(user))
     return {
-        "configured": all(_client_pair()) and bool(os.getenv("SISTER_GOOGLE_DRIVE_TOKEN_SECRET", "").strip()),
+        "configured": all(_client_pair()) and bool(os.getenv("GOOGLE_DRIVE_TOKEN_SECRET", "").strip()),
         "connected": token is not None,
         "email": token.email if token else None,
         "scopes": token.scopes.split() if token and token.scopes else [],
@@ -242,7 +242,7 @@ async def google_drive_settings(
     from .web import _get_theme
 
     token = await get_token_async(db, UserGoogleDriveToken, _user_id(user))
-    configured = all(_client_pair()) and bool(os.getenv("SISTER_GOOGLE_DRIVE_TOKEN_SECRET", "").strip())
+    configured = all(_client_pair()) and bool(os.getenv("GOOGLE_DRIVE_TOKEN_SECRET", "").strip())
     return _get_theme(request).render(
         "google_drive_settings.html",
         request,

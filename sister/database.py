@@ -2243,7 +2243,7 @@ async def save_response(
         _export_response_file(request_id, success, tipo_catasto, data, error)
 
 
-OUTPUTS_DIR = os.getenv("SISTER_OUTPUTS_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "outputs"))
+OUTPUTS_DIR = os.getenv("OUTPUTS_DIR", os.path.join(os.path.dirname(os.path.dirname(__file__)), "outputs"))
 
 
 def _export_response_file(
@@ -2274,10 +2274,10 @@ def _export_response_file(
 
 
 def document_file_path(file_name: Optional[str]) -> Optional[str]:
-    """Full path of a stored document: the documents directory (``SISTER_FILES_BASE``) plus its file name."""
+    """Full path of a stored document: the documents directory (``FILES_BASE``) plus its file name."""
     if not file_name:
         return None
-    return str(Path(os.getenv("SISTER_FILES_BASE", str(DATA_ROOT / "documents"))).expanduser() / file_name)
+    return str(Path(os.getenv("FILES_BASE", str(DATA_ROOT / "documents"))).expanduser() / file_name)
 
 
 async def get_response(request_id: str) -> Optional[dict]:
@@ -5165,6 +5165,137 @@ async def get_cadastral_sibling_visuras(
             label = str(sibling_subunit or "").strip()
             siblings.setdefault(label, {"subunit": label, "document_id": doc_id})
     return list(siblings.values())[:25]
+
+
+_MAPPALE_VISURA_TYPES = ("visura_fabbricati", "visura_storica", "visura")
+
+
+def _natural_subunit_key(value: str) -> tuple[int, int, str]:
+    text = str(value or "").strip()
+    return (0, int(text), "") if text.isdigit() else (1, 0, text.upper())
+
+
+async def get_mappale_overview(
+    *,
+    province: str,
+    municipality: str,
+    sheet: str,
+    parcel: str,
+    section: str = "",
+    user_keys: Iterable[str] | None = None,
+) -> dict[str, Any]:
+    """Every subalterno of one mappale (FG/PT) the archive knows, for the navigator of the document page.
+
+    ``subunits``: one entry per subalterno, naturally ordered (1, 2, … 10), with its latest visura document (the link),
+    how many documents the archive has for it and its current classamento from the typed XML tables (category,
+    class, rendita, address). ``parcel_documents``: documents of the mappale without a subalterno (elaborato
+    planimetrico, elenco immobili, ispezioni …), newest first. ``unit_documents``: per subalterno, its other documents.
+    Units stored with an empty section count as the same mappale (older rows have no section).
+    ``user_keys`` limits the documents to the ones these identities purchased; ``None`` means every document (admin).
+    """
+    from .visura_xml_models import BuildingUnit
+
+    prov, place = province_code(province), place_name(municipality)
+    empty = {"subunits": [], "parcel_documents": [], "unit_documents": {}}
+    if not all((prov, place, sheet, parcel)):
+        return empty
+    sections = {"", str(section or "").strip().upper()}
+    # Units indexed without a comune (older imports) are recognised by the stored file name, which starts with the
+    # office, sheet and parcel: ``elab_plan_RA_FG103_PT1714_…``; ``_SUB8_`` in it names the subalterno.
+    sheet_number, parcel_number = str(sheet).strip().lstrip("0"), str(parcel).strip().lstrip("0")
+    name_pattern = f"%\\_{prov}\\_FG{sheet_number}\\_PT{parcel_number}\\_%"
+    async with _get_session_factory()() as session:
+        statement = (
+            select(
+                Document.id, Document.document_type, Document.created_at, CadastralUnit.subunit, CadastralUnit.id,
+                Document.file_name,
+            )
+            .join(CadastralUnit, Document.cadastral_unit_id == CadastralUnit.id)
+            .outerjoin(IstatMunicipality, CadastralUnit.comune_id == IstatMunicipality.numeric_code)
+            .where(
+                or_(
+                    and_(
+                        func.upper(IstatMunicipality.province_abbreviation) == prov,
+                        func.upper(func.coalesce(IstatMunicipality.italian_name, IstatMunicipality.name)) == place,
+                    ),
+                    and_(
+                        CadastralUnit.comune_id.is_(None),
+                        func.upper(Document.file_name).like(name_pattern, escape="\\"),
+                    ),
+                ),
+                func.upper(func.coalesce(CadastralUnit.sheet, "")).in_(_reference_values(sheet)),
+                func.upper(func.coalesce(CadastralUnit.parcel, "")).in_(_reference_values(parcel)),
+                func.upper(func.coalesce(CadastralUnit.section, "")).in_(sections),
+                func.coalesce(CadastralUnit.cadastre_type, "F").in_(("F", "E")),
+            )
+            .order_by(Document.created_at.desc(), Document.id.desc())
+            .limit(2000)
+        )
+        if user_keys is not None:
+            keys = _purchase_user_keys(user_keys)
+            if not keys:
+                return empty
+            statement = statement.where(
+                select(DocumentPurchase.document_id)
+                .where(
+                    DocumentPurchase.document_id == Document.id,
+                    func.lower(DocumentPurchase.user_id).in_(keys),
+                    _active_purchase_clause(),
+                )
+                .exists()
+            )
+        rows = (await session.execute(statement)).all()
+
+        subunits: dict[str, dict[str, Any]] = {}
+        unit_documents: dict[str, list[dict[str, Any]]] = {}
+        parcel_documents: list[dict[str, Any]] = []
+        unit_ids: dict[int, str] = {}
+        for doc_id, doc_type, created_at, subunit, unit_id, file_name in rows:
+            if not str(subunit or "").strip():
+                named = re.search(r"_SUB(\d+)_", str(file_name or "").upper())
+                subunit = named.group(1) if named else subunit
+                unit_id = None if named else unit_id  # the unit row is the mappale's: no classamento of its own
+            label = str(subunit or "").strip().lstrip("0") or str(subunit or "").strip()
+            item = {"id": doc_id, "document_type": doc_type or "", "created_at": _iso(created_at), "file_name": file_name or ""}
+            if not label:
+                parcel_documents.append(item)
+                continue
+            if unit_id is not None:
+                unit_ids[unit_id] = label
+            entry = subunits.setdefault(label, {"subunit": label, "document_id": None, "document_count": 0})
+            entry["document_count"] += 1
+            if entry["document_id"] is None and doc_type in _MAPPALE_VISURA_TYPES:
+                entry["document_id"] = doc_id  # rows are newest first
+            unit_documents.setdefault(label, []).append(item)
+
+        if unit_ids:
+            current = (
+                await session.execute(
+                    select(
+                        BuildingUnit.cadastral_unit_id, BuildingUnit.category, BuildingUnit.cadastral_class,
+                        BuildingUnit.cadastral_income_eur, BuildingUnit.address_text, BuildingUnit.consistency_value,
+                        BuildingUnit.consistency_unit,
+                    )
+                    .where(BuildingUnit.cadastral_unit_id.in_(list(unit_ids)), BuildingUnit.is_current.is_(True))
+                    .order_by(BuildingUnit.document_id.desc())
+                )
+            ).all()
+            for unit_id, category, cadastral_class, income, address, consistency, consistency_unit in current:
+                entry = subunits.get(unit_ids.get(unit_id, ""))
+                if entry is None or "category" in entry:
+                    continue  # newest document first: keep its classamento
+                entry.update(
+                    category=category or "",
+                    cadastral_class=cadastral_class or "",
+                    income_eur=income,
+                    address=address or "",
+                    consistency=(
+                        f"{format(Decimal(consistency).normalize(), 'f').replace('.', ',')} {consistency_unit or ''}".strip()
+                        if consistency is not None else ""
+                    ),
+                )
+    ordered = sorted(subunits.values(), key=lambda entry: _natural_subunit_key(entry["subunit"]))
+    return {"subunits": ordered, "parcel_documents": parcel_documents, "unit_documents": unit_documents}
 
 
 def _iso(value: Any) -> Optional[str]:

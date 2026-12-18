@@ -269,7 +269,7 @@ def local_dossiers_base() -> Path:
     configured = os.getenv("SISTER_UNIT_DOSSIERS_LOCAL_BASE", "").strip()
     if configured:
         return Path(configured).expanduser()
-    dossiers = os.getenv("SISTER_DOSSIERS_BASE", "").strip()
+    dossiers = os.getenv("DOSSIERS_BASE", "").strip()
     root = Path(dossiers).expanduser().parent if dossiers else Path(__file__).resolve().parents[1] / "data"
     return root / "unit-dossiers"
 
@@ -664,7 +664,7 @@ def _storage(backend: str | None = None, dossier_id: str | None = None) -> _Stor
         return store
     if selected == "gcs":
         if not document_storage.enabled():
-            raise UnitDossierStorageUnavailable("Configure SISTER_DOCUMENTS_GCS_BUCKET or GCS_BUCKET")
+            raise UnitDossierStorageUnavailable("Configure DOCUMENTS_GCS_BUCKET or GCS_BUCKET")
         try:
             return _Storage(backend="gcs", provider=document_storage.get_provider())
         except Exception as exc:  # noqa: BLE001 - do not leak credentials or bucket details to the UI
@@ -682,7 +682,7 @@ def _storage(backend: str | None = None, dossier_id: str | None = None) -> _Stor
             logger.warning("Unit dossier GCS initialization failed: %s", type(exc).__name__)
             raise UnitDossierStorageUnavailable("Google Cloud Storage is unavailable") from exc
     raise UnitDossierStorageUnavailable(
-        "Configure GDRIVE_REFRESH_TOKEN or SISTER_DOCUMENTS_GCS_BUCKET/GCS_BUCKET"
+        "Configure GDRIVE_REFRESH_TOKEN or DOCUMENTS_GCS_BUCKET/GCS_BUCKET"
     )
 
 
@@ -726,7 +726,7 @@ def _stores_for_listing() -> list[_Storage]:
     if document_storage.enabled():
         return [_storage("gcs")]
     raise UnitDossierStorageUnavailable(
-        "Configure GDRIVE_REFRESH_TOKEN or SISTER_DOCUMENTS_GCS_BUCKET/GCS_BUCKET"
+        "Configure GDRIVE_REFRESH_TOKEN or DOCUMENTS_GCS_BUCKET/GCS_BUCKET"
     )
 
 

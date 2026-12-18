@@ -148,7 +148,7 @@ async def test_subject_indexes_show_only_the_signed_in_owners_records(monkeypatc
     import json
 
     monkeypatch.setenv("REQUIRE_AUTHENTICATION", "true")
-    monkeypatch.delenv("SISTER_ADMIN_USERS", raising=False)
+    monkeypatch.delenv("ADMIN_USERS", raising=False)
     for index, code in enumerate((owned, other)):
         async with database._get_session_factory()() as session:
             await session.execute(
@@ -191,7 +191,7 @@ async def test_query_only_profile_opens_for_grantee_and_keeps_document_checks(mo
     user = SimpleNamespace(id="clerk-user", email="emanuele@example.test")
     await database.grant_subject_access("email:emanuele@example.test", kind, code, "operator")
     monkeypatch.setenv("REQUIRE_AUTHENTICATION", "true")
-    monkeypatch.delenv("SISTER_ADMIN_USERS", raising=False)
+    monkeypatch.delenv("ADMIN_USERS", raising=False)
     monkeypatch.setattr(web, "_load_subject_profile_indexes", AsyncMock(return_value=(set(), {})))
     monkeypatch.setattr(web, "_load_subject_profile_files", AsyncMock(return_value=({}, [])))
     monkeypatch.setattr(web, "_subject_visura_candidates", AsyncMock(return_value=[]))
@@ -230,7 +230,7 @@ async def test_query_only_profile_opens_for_grantee_and_keeps_document_checks(mo
 @pytest.mark.parametrize("kind,code", [("company", "00112580535"), ("person", "SCRTRS58H41G273E")])
 async def test_subject_map_requires_matching_grant(monkeypatch, kind, code):
     monkeypatch.setenv("REQUIRE_AUTHENTICATION", "true")
-    monkeypatch.delenv("SISTER_ADMIN_USERS", raising=False)
+    monkeypatch.delenv("ADMIN_USERS", raising=False)
     await database.grant_subject_access("email:emanuele@example.test", kind, code, "operator")
     profile = {"code": code}
     hub = AsyncMock(return_value=profile)
