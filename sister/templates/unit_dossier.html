@@ -1,0 +1,446 @@
+{% extends "_base.html" %}
+{% block page_title %}Dossier catastale — {{ manifest.unit.identifier }}{% endblock %}
+
+{% block content %}
+{% set unit = manifest.unit %}
+{% set record = manifest.properties[0] if manifest.properties else none %}
+{% set surface_labels = {'Indoor area': 'Superficie interna', 'Including balcony': 'Compreso il balcone',
+  'Indoor area with cantina': 'Interna + cantina (25%)', 'Including balcony and cantina': 'Compresi balcone e cantina (25%)'} %}
+<div class="container-fluid py-4">
+  <nav class="mb-3" aria-label="breadcrumb">
+    <ol class="breadcrumb mb-0">
+      <li class="breadcrumb-item"><a href="/dossiers">Dossier</a></li>
+      <li class="breadcrumb-item active" aria-current="page">{{ unit.identifier }}</li>
+    </ol>
+  </nav>
+
+  <header class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+    <div>
+      <p class="text-uppercase small text-muted mb-1">Fascicolo dell’unità catastale · {{ unit.registry or 'Fabbricati' }}</p>
+      <h1 class="h2 mb-1">
+        {% if unit.municipality and unit.municipality != 'Non disponibile' %}{{ unit.municipality }} · {% endif %}Foglio {{ unit.sheet }} · Particella {{ unit.parcel }}{% if unit.subunit and unit.subunit != '—' %} · Sub. {{ unit.subunit }}{% endif %}
+      </h1>
+      <p class="mb-1">
+        {% if record and record.address %}<i class="fas fa-location-dot text-muted me-1" aria-hidden="true"></i>{{ record.address }}{% endif %}
+        {% if manifest.title and manifest.title != 'Dossier catastale — ' ~ unit.identifier %}<span class="text-muted">{% if record and record.address %} · {% endif %}{{ manifest.title }}</span>{% endif %}
+      </p>
+      <code class="small text-muted">{{ unit.identifier }}</code>
+    </div>
+    {% set reports = dossier_files|selectattr('category', 'equalto', 'report')|list %}
+    {% if manifest.drive_folder_url or reports %}
+    <div class="d-flex flex-wrap gap-2">
+      {% for report in reports %}
+      <a class="btn btn-primary" href="{{ report.get('external_url') or '/dossiers/' ~ dossier_id ~ '/files/' ~ report.id ~ '?inline=true' }}" target="_blank" rel="noopener" title="{{ report.description }}">
+        <i class="fas fa-file-pdf me-1" aria-hidden="true"></i>{{ report.get('report_label') or report.name }}
+      </a>
+      {% endfor %}
+      {% if manifest.drive_folder_url %}
+      <a class="btn btn-outline-primary" href="{{ manifest.drive_folder_url }}" target="_blank" rel="noopener">
+        <i class="fab fa-google-drive me-1" aria-hidden="true"></i>Cartella Google Drive
+      </a>
+      {% endif %}
+    </div>
+    {% endif %}
+  </header>
+
+  {% if not storage_available %}
+  <div class="alert alert-light border small py-2" role="status">
+    <i class="fas fa-cloud me-2 text-warning" aria-hidden="true"></i>
+    Archivio cloud non raggiungibile: sono mostrati i dati di SISTER e i file locali; i file presenti soltanto nel cloud non sono elencati.
+  </div>
+  {% endif %}
+
+  <section class="card border-0 shadow-sm mb-4" aria-labelledby="unit-details-title">
+    <div class="card-header bg-white"><h2 class="h5 mb-0" id="unit-details-title">Dati catastali</h2></div>
+    <div class="card-body">
+      <dl class="row mb-0">
+        <div class="col-6 col-md-4 col-xl-2 mb-3"><dt class="small text-muted">Comune</dt><dd class="mb-0">{{ unit.municipality }}{% if unit.municipality_code and unit.municipality_code != 'Non disponibile' %} <span class="text-muted">({{ unit.municipality_code }})</span>{% endif %}</dd></div>
+        <div class="col-6 col-md-4 col-xl-2 mb-3"><dt class="small text-muted">Provincia</dt><dd class="mb-0">{{ unit.province }}</dd></div>
+        <div class="col-6 col-md-4 col-xl-2 mb-3"><dt class="small text-muted">Sezione</dt><dd class="mb-0">{{ unit.section }}</dd></div>
+        <div class="col-6 col-md-4 col-xl-2 mb-3"><dt class="small text-muted">Foglio</dt><dd class="mb-0">{{ unit.sheet }}</dd></div>
+        <div class="col-6 col-md-4 col-xl-2 mb-3"><dt class="small text-muted">Particella</dt><dd class="mb-0">{{ unit.parcel }}</dd></div>
+        <div class="col-6 col-md-4 col-xl-2 mb-3"><dt class="small text-muted">Subalterno</dt><dd class="mb-0">{{ unit.subunit }}</dd></div>
+      </dl>
+      {% for property in manifest.properties %}
+      <dl class="row mb-0 border-top pt-3">
+        <div class="col-12 col-xl-4 mb-3"><dt class="small text-muted">Indirizzo</dt><dd class="mb-0">{{ property.address or 'Non indicato' }}</dd></div>
+        <div class="col-6 col-md-4 col-xl-2 mb-3">
+          <dt class="small text-muted">Categoria</dt>
+          <dd class="mb-0">
+            {% if property.category %}<span title="{{ category_description(property.category) if category_description is defined else '' }}">{{ property.category }}</span>
+            {% if category_description is defined and category_description(property.category) %}<span class="d-block small text-muted">{{ category_description(property.category) }}</span>{% endif %}
+            {% else %}Non indicata{% endif %}
+          </dd>
+        </div>
+        <div class="col-6 col-md-4 col-xl-1 mb-3"><dt class="small text-muted">Classe</dt><dd class="mb-0">{{ property.get('cadastral_class') or '—' }}</dd></div>
+        <div class="col-6 col-md-4 col-xl-2 mb-3">
+          <dt class="small text-muted">Consistenza</dt>
+          <dd class="mb-0">
+            {% if property.area_sqm is not none %}{{ property.area_sqm|it_amount }} m²
+            {% elif property.consistency_sqm is not none %}{{ property.consistency_sqm|it_amount }} m²
+            {% elif property.consistency_value is not none %}{{ '%g'|format(property.consistency_value) }} {{ (property.consistency_unit or '')|lower }}
+            {% else %}Non indicata{% endif %}
+          </dd>
+        </div>
+        <div class="col-6 col-md-4 col-xl-1 mb-3"><dt class="small text-muted">Zona cens.</dt><dd class="mb-0">{{ property.get('census_zone') or '—' }}</dd></div>
+        <div class="col-6 col-md-4 col-xl-2 mb-3"><dt class="small text-muted">Rendita catastale</dt><dd class="mb-0">{{ property.get('income_eur')|it_money }}</dd></div>
+      </dl>
+      {% endfor %}
+      {% if not manifest.properties %}
+      <p class="small text-muted border-top pt-3 mb-0">Nessuna visura di questa unità archiviata in SISTER: categoria, consistenza e rendita non sono disponibili.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card border-0 shadow-sm mb-4" aria-labelledby="surface-check-title">
+    <div class="card-header bg-white"><h2 class="h5 mb-0" id="surface-check-title">Verifica della superficie</h2></div>
+    <div class="card-body">
+      {% if commercial_surface %}
+      {% set cs = commercial_surface %}
+      <p class="mb-3">{{ cs.summary }}</p>
+      {% if cs.rows %}
+      <h3 class="h6 text-uppercase text-muted small mb-2">Superficie commerciale dalla planimetria</h3>
+      <div class="table-responsive mb-3">
+        <table class="table table-sm align-middle mb-0">
+          <caption class="visually-hidden">Componenti della superficie commerciale e coefficienti applicati</caption>
+          <thead class="table-light">
+            <tr>
+              <th scope="col">Componente</th>
+              <th scope="col" class="text-end">Superficie misurata</th>
+              <th scope="col" class="text-end">Coefficiente</th>
+              <th scope="col" class="text-end">Superficie commerciale</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in cs.rows %}
+            <tr>
+              <td>
+                <span class="fw-semibold">{{ row.name }}</span>
+                {% if row.uncovered %}<span class="badge text-bg-light border ms-1">area scoperta</span>{% endif %}
+                <div class="small text-muted">{{ row.category }}{% if row.note %} · {{ row.note }}{% endif %}</div>
+              </td>
+              <td class="text-end text-nowrap">
+                {{ row.measured_m2|it_amount }} m² <span class="small {{ 'text-warning-emphasis' if row.basis == 'netta' else 'text-muted' }}">{{ row.basis }}</span>
+                {% if row.net_m2 is not none %}<div class="small text-muted">netta {{ row.net_m2|it_amount }} m²</div>{% endif %}
+              </td>
+              <td class="text-end small">{{ row.coefficient }}</td>
+              <td class="text-end text-nowrap fw-semibold">{{ row.weighted_m2|it_amount }} m²</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% endif %}
+      <h3 class="h6 text-uppercase text-muted small mb-2">Confronto con la visura</h3>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-2">
+          <caption class="visually-hidden">Superficie commerciale ricostruita e superficie catastale della visura</caption>
+          <thead class="table-light">
+            <tr>
+              <th scope="col">Superficie commerciale</th>
+              <th scope="col" class="text-end">Planimetria</th>
+              <th scope="col" class="text-end">Visura (catastale)</th>
+              <th scope="col" class="text-end">Differenza</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for total in cs.totals %}
+            <tr class="{{ 'fw-semibold' if loop.last }}">
+              <td>{{ total.label }}</td>
+              <td class="text-end text-nowrap">{% if total.plan_m2 is not none %}{{ total.plan_m2|it_amount }} m²{% else %}—{% endif %}</td>
+              <td class="text-end text-nowrap">{% if total.visura_m2 is not none %}{{ '%.0f'|format(total.visura_m2) }} m²{% else %}non riportata{% endif %}</td>
+              <td class="text-end text-nowrap">
+                {% if total.difference_pct is not none %}
+                  {% set delta = total.plan_m2 - total.visura_m2 %}
+                  {% set pct = total.difference_pct %}
+                  <span class="{{ 'text-success' if pct|abs <= 5 else 'text-danger' if pct|abs > 10 else 'text-warning-emphasis' }}">
+                    {% if delta < 0 %}−{{ (-delta)|it_amount }}{% else %}+{{ delta|it_amount }}{% endif %} m²
+                    ({% if pct < 0 %}−{{ (-pct)|it_amount }}{% else %}+{{ pct|it_amount }}{% endif %}%)
+                  </span>
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if cs.net_only %}
+      <p class="small text-warning-emphasis mb-1">La planimetria fornisce solo superfici nette: la superficie catastale comprende i muri, quindi la differenza è attesa.</p>
+      {% endif %}
+      <p class="small text-muted mt-2 mb-0">
+        Coefficienti del {{ cs.source }}: vani principali 100% (superficie lorda, muri compresi), accessori comunicanti 50%,
+        non comunicanti 25%, balconi e logge comunicanti 30% fino a 25 m² e 10% oltre; in verde gli scarti entro il 5%.
+        {% if manifest.surface_check and manifest.surface_check.get('caveat') %}{{ manifest.surface_check.caveat }}{% endif %}
+      </p>
+      {% elif manifest.surface_check %}
+      <p class="mb-3">{{ manifest.surface_check.summary }}</p>
+      {% if manifest.surface_check.get('comparison') %}
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-2">
+          <thead class="table-light">
+            <tr>
+              <th scope="col">Misura</th>
+              <th scope="col" class="text-end">Planimetria</th>
+              <th scope="col" class="text-end">Visura</th>
+              <th scope="col" class="text-end">Differenza</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for comparison in manifest.surface_check.get('comparison') %}
+            <tr>
+              <td>{{ surface_labels.get(comparison.measurement, comparison.measurement) }}</td>
+              <td class="text-end">{{ comparison.floor_plan_m2|it_amount }} m²</td>
+              <td class="text-end">{{ '%.0f'|format(comparison.visura_m2) }} m²</td>
+              <td class="text-end">
+                {% if comparison.visura_m2 %}
+                  {% set difference_percent = ((comparison.floor_plan_m2 - comparison.visura_m2) / comparison.visura_m2 * 100) %}
+                  <span class="{{ 'text-danger' if difference_percent|abs > 10 else 'text-body' }} fw-semibold">
+                  {% if difference_percent < 0 %}−{{ (-difference_percent)|it_amount }}%{% else %}+{{ difference_percent|it_amount }}%{% endif %}
+                  </span>
+                {% else %}—{% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="d-flex flex-wrap gap-3 small">
+        {% if manifest.surface_check.get('indoor_plan_m2') is not none %}<span><strong>Interno stimato dalla planimetria:</strong> {{ manifest.surface_check.indoor_plan_m2|it_amount }} m²</span>{% endif %}
+        {% if manifest.surface_check.get('outdoor_plan_m2') is not none %}<span><strong>Balcone stimato:</strong> {{ manifest.surface_check.outdoor_plan_m2|it_amount }} m²</span>{% endif %}
+        {% if manifest.surface_check.get('cantina_plan_m2') is not none %}<span><strong>Cantina (lorda):</strong> {{ manifest.surface_check.cantina_plan_m2|it_amount }} m²</span>{% endif %}
+        {% if manifest.surface_check.get('total_plan_m2') %}<span><strong>Totale calcolato:</strong> {{ manifest.surface_check.total_plan_m2|it_amount }} m²</span>{% endif %}
+        {% if manifest.surface_check.get('cadastral_reference_m2') is not none %}<span><strong>Dato catastale di confronto:</strong> {{ manifest.surface_check.cadastral_reference_m2 }} m²</span>{% endif %}
+      </div>
+      {% endif %}
+      <p class="small text-muted mt-2 mb-0">{{ manifest.surface_check.caveat }}</p>
+      {% elif manifest.properties %}
+      <p class="mb-2">Superfici disponibili nei dati catastali collegati a questo dossier.</p>
+      <ul class="small mb-0">
+        {% for property in manifest.properties %}
+        <li>{{ property.address or 'Unità catastale' }} —
+          {% if property.area_sqm is not none %}{{ property.area_sqm|it_amount }} m²
+          {% elif property.consistency_sqm is not none %}{{ property.consistency_sqm|it_amount }} m²
+          {% elif property.consistency_value is not none %}{{ property.consistency_value }} {{ property.consistency_unit or '' }}
+          {% else %}superficie non disponibile{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="text-muted mb-0">Superficie non disponibile per questo dossier. Servono una planimetria misurabile o un dato catastale associato all’unità.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  {% if has_floorplan or model_views %}
+  {% if reconstruction %}
+  <p class="alert alert-info">Planimetria e modello 3D indicativi, ricavati dalla
+    <a href="/dossiers/RA_FG103_PT1714?view=third-floor">TAV.02 del terzo piano</a>.
+    La vista mostra l’{{ reconstruction }}. Superfici nette stimate dal disegno, aperture indicative e altezza ipotizzata di 2,80 m.
+    Sono esclusi i locali al piano terra.</p>
+  {% endif %}
+  <section class="card border-0 shadow-sm mb-4" aria-label="Viste dell’unità catastale">
+    <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-end gap-2 pb-0">
+      <ul class="nav nav-tabs card-header-tabs" role="tablist" aria-label="Viste dell’immobile">
+        {% for plan in floorplan_views %}
+        <li class="nav-item" role="presentation">
+          <a class="nav-link{% if active_view == plan.view %} active{% endif %}" id="plan-tab-{{ plan.view }}"
+             href="/dossiers/{{ dossier_id }}?view={{ plan.view }}" data-view-url="/dossiers/{{ dossier_id }}?view={{ plan.view }}"
+             data-bs-toggle="tab" data-bs-target="#plan-panel-{{ plan.view }}"
+             role="tab" aria-controls="plan-panel-{{ plan.view }}" aria-selected="{{ 'true' if active_view == plan.view else 'false' }}">
+            <i class="fas fa-ruler-combined me-1" aria-hidden="true"></i>{{ plan.label }}
+          </a>
+        </li>
+        {% endfor %}
+        {% for model in model_views %}
+        <li class="nav-item" role="presentation">
+          <a class="nav-link{% if active_view == model.view %} active{% endif %}" id="model-tab-{{ model.view }}"
+             href="/dossiers/{{ dossier_id }}?view={{ model.view }}" data-view-url="/dossiers/{{ dossier_id }}?view={{ model.view }}"
+             data-bs-toggle="tab" data-bs-target="#model-panel-{{ model.view }}"
+             role="tab" aria-controls="model-panel-{{ model.view }}" aria-selected="{{ 'true' if active_view == model.view else 'false' }}">
+            <i class="fas fa-cube me-1" aria-hidden="true"></i>{{ model.label }}
+          </a>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="tab-content">
+      {% for plan in floorplan_views %}
+      <div class="tab-pane fade{% if active_view == plan.view %} show active{% endif %}" id="plan-panel-{{ plan.view }}"
+           role="tabpanel" aria-labelledby="plan-tab-{{ plan.view }}" tabindex="0">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 pt-3">
+          <div>
+            <h2 class="h5 mb-1">{{ plan.title }}</h2>
+            {% if plan.id == 'floorplan-ground' %}<p class="small text-muted mb-0">Autorimesse, locali comuni e vano scala al piano terra.</p>{% endif %}
+            {% if plan.id == 'floorplan-third' %}<p class="small text-muted mb-0">Tre appartamenti e vano scala al piano terzo.</p>{% endif %}
+            {% if plan.id == 'floorplan-svg' %}<p class="small text-muted mb-0">Planimetria dell’unità catastale archiviata nel dossier.</p>{% endif %}
+          </div>
+          <div class="d-flex gap-2">
+            <a class="btn btn-sm btn-outline-secondary" href="/dossiers/{{ dossier_id }}/files/{{ plan.id }}?inline=true" target="_blank" rel="noopener">
+              <i class="fas fa-up-right-and-down-left-from-center me-1" aria-hidden="true"></i>Ingrandisci
+            </a>
+            <a class="btn btn-sm btn-outline-primary" href="/dossiers/{{ dossier_id }}/files/{{ plan.id }}" download>
+              <i class="fas fa-download me-1" aria-hidden="true"></i>Scarica tavola
+            </a>
+          </div>
+        </div>
+        <div class="p-2 p-lg-3 text-center bg-light">
+          <img src="/dossiers/{{ dossier_id }}/files/{{ plan.id }}?inline=true" alt="{{ plan.title }} — {{ unit.identifier }}"
+               loading="lazy" style="display:block;width:100%;max-height:78vh;object-fit:contain;background:#fff;">
+        </div>
+      </div>
+      {% endfor %}
+
+      {% for model in model_views %}
+      <div class="tab-pane fade{% if active_view == model.view %} show active{% endif %}" id="model-panel-{{ model.view }}"
+           role="tabpanel" aria-labelledby="model-tab-{{ model.view }}" tabindex="0">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 pt-3 pb-2">
+          <p class="small text-muted mb-0">Trascina per ruotare, Maiusc + trascina per spostare, rotella per lo zoom; clic su un vano per identificarlo.</p>
+          <a class="btn btn-sm btn-outline-primary" href="{{ model.url }}" target="_blank" rel="noopener">
+            <i class="fas fa-expand me-1" aria-hidden="true"></i>Schermo intero
+          </a>
+        </div>
+        <iframe src="{{ model.url }}" title="{{ model.label }} — {{ unit.identifier }}"
+                loading="lazy" style="display:block;width:100%;height:min(72vh,720px);min-height:440px;border:0;"></iframe>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% for group in document_groups %}
+  <section class="card border-0 shadow-sm mb-4" aria-labelledby="documents-{{ group.key }}-title">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+      <h2 class="h5 mb-0" id="documents-{{ group.key }}-title">{{ group.label }}</h2>
+      <span class="badge text-bg-light border">{{ group['items']|length }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col" class="ps-3">Documento</th>
+            <th scope="col">Data</th>
+            <th scope="col">Formato</th>
+            <th scope="col" class="text-end pe-3"><span class="visually-hidden">Azioni</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in group['items'] %}
+          <tr>
+            <td class="ps-3">
+              {% if item.get('view_url') %}<a href="{{ item.get('view_url') }}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}
+              <span class="d-block small text-muted text-break">{{ item.filename }}</span>
+            </td>
+            <td class="text-nowrap">{{ item.get('reference_date')|it_date(False) }}</td>
+            <td><span class="badge text-bg-light border">{{ item.description }}</span></td>
+            <td class="text-end pe-3 text-nowrap">
+              {% if item.get('view_url') %}
+              <a class="btn btn-sm btn-outline-primary" href="{{ item.get('view_url') }}" title="Apri in SISTER" aria-label="Apri {{ item.name }} in SISTER">
+                <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i>
+              </a>
+              {% endif %}
+              {% if item.get('download_url') %}
+              <a class="btn btn-sm btn-outline-secondary" href="{{ item.get('download_url') }}" download title="Scarica l’originale" aria-label="Scarica {{ item.filename }}">
+                <i class="fas fa-download" aria-hidden="true"></i>
+              </a>
+              {% elif item.get('external_url') %}
+              <a class="btn btn-sm btn-outline-secondary" href="{{ item.get('external_url') }}" target="_blank" rel="noopener" title="Apri su Google Drive">
+                <i class="fab fa-google-drive" aria-hidden="true"></i>
+              </a>
+              {% else %}
+              <span class="small text-muted" title="File originale non disponibile in questo ambiente">—</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endfor %}
+
+  {% if dossier_files %}
+  <div class="d-flex flex-wrap align-items-end justify-content-between gap-2 mb-3">
+    <div>
+      <h2 class="h5 mb-1">File del fascicolo</h2>
+      <p class="text-muted small mb-0">Planimetria, modello 3D e anteprime: {{ dossier_files|length }} file.</p>
+    </div>
+  </div>
+
+  <div class="row g-3">
+    {% for item in dossier_files %}
+    <div class="col-12 col-md-6 col-xl-4">
+      <article class="card h-100 border-0 shadow-sm">
+        {% if item.category == 'preview' and not item.get('external_url') %}
+        <a href="/dossiers/{{ dossier_id }}/files/{{ item.id }}?inline=true" target="_blank" rel="noopener" aria-label="Apri {{ item.name }}">
+          <img class="card-img-top bg-light" src="/dossiers/{{ dossier_id }}/files/{{ item.id }}?inline=true" alt="{{ item.name }}" loading="lazy" style="height: 230px; object-fit: contain;">
+        </a>
+        {% endif %}
+        <div class="card-body">
+          <div class="d-flex align-items-start gap-3">
+            <span class="text-primary fs-4" aria-hidden="true">
+              <i class="fas {{ 'fa-cube' if item.category == 'model' else 'fa-image' if item.category == 'preview' else 'fa-ruler-combined' if item.category == 'plan' else 'fa-file-pdf' if item.category == 'report' else 'fa-file-lines' }}"></i>
+            </span>
+            <div class="min-w-0">
+              <h3 class="h6 mb-1">{{ item.name }}</h3>
+              <p class="small text-muted mb-2">{{ item.description }}</p>
+              <span class="badge text-bg-light border text-break">{{ item.filename }}</span>
+              {% if item.get('size_bytes') %}<span class="badge text-bg-light border">{{ (item.size_bytes / 1048576)|it_amount }} MB</span>{% endif %}
+            </div>
+          </div>
+        </div>
+        <div class="card-footer bg-white d-flex flex-wrap gap-2">
+          {% if item.get('external_url') %}
+          <a class="btn btn-sm btn-outline-primary" href="{{ item.get('external_url') }}" target="_blank" rel="noopener">
+            <i class="fab fa-google-drive me-1" aria-hidden="true"></i>Apri su Google Drive
+          </a>
+          {% else %}
+          {% if item.category == 'report' %}
+          <a class="btn btn-sm btn-outline-primary" href="/dossiers/{{ dossier_id }}/files/{{ item.id }}?inline=true" target="_blank" rel="noopener">
+            <i class="fas fa-file-pdf me-1" aria-hidden="true"></i>Apri
+          </a>
+          {% endif %}
+          <a class="btn btn-sm btn-outline-primary" href="/dossiers/{{ dossier_id }}/files/{{ item.id }}" download>
+            <i class="fas fa-download me-1" aria-hidden="true"></i>Scarica
+          </a>
+          {% endif %}
+          {% if item.get('model_view') or (item.id in ('model-glb', 'viewer-html') and has_viewer) %}
+          <a class="btn btn-sm btn-outline-secondary" href="/dossiers/{{ dossier_id }}?view={{ item.get('model_view') or 'model-3d' }}">
+            <i class="fas fa-cube me-1" aria-hidden="true"></i>Visualizza in 3D
+          </a>
+          {% endif %}
+        </div>
+      </article>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if not manifest.files %}
+  <p class="text-muted">{% if storage_available %}Nessun file archiviato in questo dossier.{% else %}Nessun documento registrato nel database disponibile; i file cloud non possono essere elencati al momento.{% endif %}</p>
+  {% endif %}
+
+  <p class="small text-muted mt-4 mb-0">{% if manifest.created_at %}Dossier creato il {{ manifest.created_at|it_date(False) }}. {% endif %}I collegamenti richiedono l’accesso a SISTER.</p>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{{ super() }}
+<script nonce="{{ csp_nonce }}">
+(() => {
+  const tabs = Array.from(document.querySelectorAll('[data-bs-toggle="tab"][data-view-url]'));
+  const tabUrl = (tab) => new URL(tab.dataset.viewUrl, window.location.origin);
+  tabs.forEach((tab) => tab.addEventListener('shown.bs.tab', (event) => {
+    const url = tabUrl(event.currentTarget);
+    if (window.location.pathname + window.location.search !== url.pathname + url.search) {
+      window.history.pushState({}, '', url);
+    }
+  }));
+  window.addEventListener('popstate', () => {
+    const requestedView = new URLSearchParams(window.location.search).get('view');
+    const tab = tabs.find((item) => tabUrl(item).searchParams.get('view') === requestedView);
+    if (tab && window.bootstrap?.Tab) window.bootstrap.Tab.getOrCreateInstance(tab).show();
+  });
+})();
+</script>
+{% endblock %}

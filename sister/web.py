@@ -27,14 +27,14 @@ from urllib.parse import quote, urlencode, urlsplit
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from jinja2 import TemplateNotFound
 from sqlalchemy.engine import make_url
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import StreamingResponse
 
-from . import database, document_storage
+from . import database, document_storage, unit_dossiers
 from .database import (
     count_result_rows,
     count_total_result_rows,
@@ -7551,6 +7551,274 @@ def _building_geocode_queries(query: str) -> list[str]:
     street, _, rest = query.partition(",")
     cleaned = _hub_map_geocode_query(street, rest.strip(" ,"), "")
     return [q for q in dict.fromkeys((cleaned, query)) if q]
+
+
+_FLOOR_PLAN_FILE_LIMIT = 30 * 1024 * 1024
+_FLOOR_PLAN_JSON_LIMIT = 2 * 1024 * 1024
+_PROPERTY_3D_UPLOAD_LIMIT = 30 * 1024 * 1024
+
+
+def _floor_plan_page(
+    request: Request,
+    user,
+    *,
+    error_message: str | None = None,
+    result: dict | None = None,
+    property_index: int = 0,
+    tolerance_m2: float = 1.0,
+    tolerance_percent: float = 0.05,
+    status_code: int = 200,
+):
+    response = _get_theme(request).render(
+        "floor_plan.html",
+        request,
+        user=user,
+        error_message=error_message,
+        result=result,
+        property_index=property_index,
+        tolerance_m2=tolerance_m2,
+        tolerance_percent=tolerance_percent,
+        floor_plan_url="/floor-plan",
+    )
+    response.status_code = status_code
+    return response
+
+
+@router.get("/floor-plan", response_class=HTMLResponse)
+async def web_floor_plan(request: Request, user=Depends(_require_auth)):
+    """Show the optional Ocular floor-plan area checker."""
+    return _floor_plan_page(request, user)
+
+
+@router.post("/floor-plan", response_class=HTMLResponse)
+async def web_floor_plan_submit(request: Request, user=Depends(_require_auth)):
+    """Run the Ocular floor-plan area check using uploaded plan and JSON inputs."""
+    from starlette.datastructures import UploadFile
+
+    content_length = request.headers.get("content-length", "")
+    try:
+        if content_length and int(content_length) > _FLOOR_PLAN_FILE_LIMIT + 3 * _FLOOR_PLAN_JSON_LIMIT:
+            return _floor_plan_page(
+                request,
+                user,
+                error_message="I file caricati superano il limite complessivo consentito.",
+                status_code=413,
+            )
+    except ValueError:
+        return _floor_plan_page(request, user, error_message="Dimensione della richiesta non valida.", status_code=400)
+
+    try:
+        form = await request.form(max_files=4, max_fields=12, max_part_size=_FLOOR_PLAN_FILE_LIMIT)
+    except Exception:
+        return _floor_plan_page(
+            request,
+            user,
+            error_message="Impossibile leggere i file inviati. Controlla il formato della richiesta.",
+            status_code=400,
+        )
+
+    plan = form.get("floor_plan_file")
+    calibration_file = form.get("calibration_file")
+    rooms_file = form.get("rooms_file")
+    visura_file = form.get("visura_file")
+    if not isinstance(plan, UploadFile) or not plan.filename:
+        return _floor_plan_page(request, user, error_message="Seleziona il PDF della planimetria.", status_code=422)
+    if Path(plan.filename).suffix.casefold() != ".pdf":
+        return _floor_plan_page(request, user, error_message="La planimetria deve essere un file PDF.", status_code=422)
+    if not isinstance(calibration_file, UploadFile) or not calibration_file.filename:
+        return _floor_plan_page(request, user, error_message="Carica il file JSON di calibrazione.", status_code=422)
+    if not isinstance(rooms_file, UploadFile) or not rooms_file.filename:
+        return _floor_plan_page(request, user, error_message="Carica il file JSON con ambienti e perimetri.", status_code=422)
+
+    async def read_upload(upload: UploadFile, limit: int) -> bytes:
+        data = await upload.read(limit + 1)
+        if len(data) > limit:
+            raise ValueError(f"Il file {Path(upload.filename or 'caricato').name} supera il limite consentito.")
+        return data
+
+    def parse_json(data: bytes, field_name: str):
+        try:
+            value = json.loads(data.decode("utf-8-sig"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Il file {field_name} deve contenere JSON UTF-8 valido.") from exc
+        return value
+
+    try:
+        plan_bytes = await read_upload(plan, _FLOOR_PLAN_FILE_LIMIT)
+        if not plan_bytes.startswith(b"%PDF-"):
+            raise ValueError("Il file della planimetria non sembra un PDF valido.")
+        calibration = parse_json(await read_upload(calibration_file, _FLOOR_PLAN_JSON_LIMIT), "calibrazione")
+        rooms = parse_json(await read_upload(rooms_file, _FLOOR_PLAN_JSON_LIMIT), "ambienti")
+        if not isinstance(calibration, dict):
+            raise ValueError("La calibrazione deve essere un oggetto JSON.")
+        if not isinstance(rooms, list) or not all(isinstance(room, dict) for room in rooms):
+            raise ValueError("Gli ambienti devono essere un array JSON di oggetti.")
+        visura = {}
+        if isinstance(visura_file, UploadFile) and visura_file.filename:
+            visura = parse_json(await read_upload(visura_file, _FLOOR_PLAN_JSON_LIMIT), "visura")
+            if not isinstance(visura, dict):
+                raise ValueError("La visura deve essere un oggetto JSON.")
+    except ValueError as exc:
+        return _floor_plan_page(request, user, error_message=str(exc), status_code=422)
+
+    try:
+        property_index = int(form.get("property_index", 0))
+        tolerance_m2 = float(form.get("tolerance_m2", 1))
+        tolerance_percent = float(form.get("tolerance_percent", 5)) / 100
+        if property_index < 0 or tolerance_m2 < 0 or tolerance_percent < 0:
+            raise ValueError
+    except (TypeError, ValueError):
+        return _floor_plan_page(
+            request,
+            user,
+            error_message="Indice e tolleranze devono essere numeri validi e non negativi.",
+            status_code=422,
+        )
+
+    from .floor_plan import FloorPlanFeatureUnavailable, validate_visura_against_floor_plan
+
+    try:
+        with tempfile.TemporaryDirectory(prefix="sister-floor-plan-") as temp_dir:
+            work_dir = Path(temp_dir)
+            plan_path = work_dir / "floor-plan.pdf"
+            plan_path.write_bytes(plan_bytes)
+            result = await validate_visura_against_floor_plan(
+                visura=visura,
+                floor_plan_path=plan_path,
+                calibration=calibration,
+                rooms=rooms,
+                property_index=property_index,
+                tolerance_m2=tolerance_m2,
+                tolerance_percent=tolerance_percent,
+                output_dir=work_dir / "output",
+                save_to_db=False,
+            )
+            # Keep the template context JSON-safe; Ocular outputs may include Path/date values.
+            result = json.loads(json.dumps(result, ensure_ascii=False, default=str))
+    except FloorPlanFeatureUnavailable as exc:
+        return _floor_plan_page(request, user, error_message=str(exc), status_code=503)
+    except Exception as exc:  # noqa: BLE001 - display a bounded error; do not expose workflow traces.
+        logger.exception("Floor-plan validation failed")
+        return _floor_plan_page(
+            request,
+            user,
+            error_message=f"La verifica della planimetria non è riuscita ({type(exc).__name__}).",
+            property_index=property_index,
+            tolerance_m2=tolerance_m2,
+            tolerance_percent=tolerance_percent,
+            status_code=422,
+        )
+
+    return _floor_plan_page(
+        request,
+        user,
+        result=result,
+        property_index=property_index,
+        tolerance_m2=tolerance_m2,
+        tolerance_percent=tolerance_percent,
+    )
+
+
+def _property_3d_page(
+    request: Request,
+    user,
+    *,
+    error_message: str | None = None,
+    status_code: int = 200,
+    source_type: str = "floor_plan",
+    address: str = "",
+    floor_count: int = 1,
+    floor_height_m: float = 3.0,
+    roof_type: str = "flat",
+    model: dict | None = None,
+):
+    response = _get_theme(request).render(
+        "property_3d.html",
+        request,
+        user=user,
+        property_3d_url="/property-3d",
+        error_message=error_message,
+        source_type=source_type,
+        address=address,
+        floor_count=floor_count,
+        floor_height_m=floor_height_m,
+        roof_type=roof_type,
+        model=model,
+    )
+    response.status_code = status_code
+    return response
+
+
+@router.get("/property-3d", response_class=HTMLResponse)
+async def web_property_3d(request: Request, user=Depends(_require_auth)):
+    """Show the future property-specific 3D reconstruction page."""
+    return _property_3d_page(request, user)
+
+
+@router.post("/property-3d", response_class=HTMLResponse)
+async def web_property_3d_submit(request: Request, user=Depends(_require_auth)):
+    """Accept the reconstruction form and explain when the model generator is unavailable."""
+    from starlette.datastructures import UploadFile
+
+    try:
+        form = await request.form(max_files=2, max_fields=12, max_part_size=_PROPERTY_3D_UPLOAD_LIMIT)
+        source_type = str(form.get("source_type", "floor_plan"))
+        address = str(form.get("address", "")).strip()[:250]
+        floor_count = int(form.get("floor_count", 1))
+        floor_height_m = float(form.get("floor_height_m", 3))
+        roof_type = str(form.get("roof_type", "flat"))
+        plan = form.get("floor_plan_file")
+        cadastral_map = form.get("cadastral_map_file")
+        if source_type not in {"floor_plan", "cadastral_map"}:
+            raise ValueError("Scegli una planimetria o una mappa catastale come sorgente.")
+        if not 1 <= floor_count <= 100 or not 1 <= floor_height_m <= 20:
+            raise ValueError("Numero di piani o altezza di piano fuori dai limiti consentiti.")
+        if roof_type not in {"flat", "pitched", "unknown"}:
+            raise ValueError("Tipo di copertura non valido.")
+        selected = plan if source_type == "floor_plan" else cadastral_map
+        if not isinstance(selected, UploadFile) or not selected.filename:
+            label = "planimetria" if source_type == "floor_plan" else "mappa catastale"
+            raise ValueError(f"Carica il file della {label} selezionata.")
+        suffix = Path(selected.filename).suffix.casefold()
+        allowed_suffixes = (
+            {".pdf", ".png", ".jpg", ".jpeg"}
+            if source_type == "floor_plan"
+            else {".json", ".geojson", ".kml", ".kmz", ".dxf"}
+        )
+        if suffix not in allowed_suffixes:
+            raise ValueError("Il formato del file non è supportato per la sorgente selezionata.")
+        data = await selected.read(_PROPERTY_3D_UPLOAD_LIMIT + 1)
+        if len(data) > _PROPERTY_3D_UPLOAD_LIMIT:
+            raise ValueError("Il file supera il limite di 30 MB.")
+        if not data:
+            raise ValueError("Il file caricato è vuoto.")
+    except (TypeError, ValueError) as exc:
+        return _property_3d_page(
+            request,
+            user,
+            error_message=str(exc),
+            source_type=source_type if "source_type" in locals() else "floor_plan",
+            address=address if "address" in locals() else "",
+            floor_count=floor_count if "floor_count" in locals() else 1,
+            floor_height_m=floor_height_m if "floor_height_m" in locals() else 3.0,
+            roof_type=roof_type if "roof_type" in locals() else "flat",
+            status_code=422,
+        )
+
+    return _property_3d_page(
+        request,
+        user,
+        error_message=(
+            "Il modulo è collegato, ma in SISTER non è ancora installato un generatore che ricostruisca un modello 3D "
+            "da questi file. Al momento è disponibile la vista geografica /3d basata su indirizzo e dati cartografici."
+        ),
+        source_type=source_type,
+        address=address,
+        floor_count=floor_count,
+        floor_height_m=floor_height_m,
+        roof_type=roof_type,
+        status_code=501,
+    )
 
 
 @router.get("/3d", response_class=HTMLResponse)
@@ -16926,6 +17194,324 @@ async def web_dossier_view(request: Request, path: str, user=Depends(_require_ad
     return theme.render("result_detail.html", request, user=user, result=result, request_id=target.name)
 
 
+def _unit_dossier_http_error(exc: Exception) -> HTTPException:
+    if isinstance(exc, unit_dossiers.UnitDossierNotFound):
+        return HTTPException(status_code=404, detail="Dossier o file non trovato")
+    if isinstance(exc, unit_dossiers.UnitDossierStorageUnavailable):
+        return HTTPException(status_code=503, detail="Archivio dei dossier temporaneamente non disponibile")
+    return HTTPException(status_code=500, detail="Impossibile leggere il dossier")
+
+
+@router.get("/dossiers/{dossier_id}", response_class=HTMLResponse)
+async def web_unit_dossier(
+    request: Request,
+    dossier_id: str,
+    view: str = Query(default=""),
+    user=Depends(_require_admin),
+):
+    """Render a cadastral-unit dossier, including a metadata-only page during storage outages."""
+    storage_available = True
+    database_manifest = None
+    try:
+        database_manifest = await database.get_unit_dossier_database_data(dossier_id)
+    except Exception as exc:  # noqa: BLE001 - keep the dossier page available during database outages.
+        logger.warning("Loading unit dossier %s from SISTER failed: %s", dossier_id, type(exc).__name__)
+
+    try:
+        manifest = await unit_dossiers.load_dossier(dossier_id)
+    except (unit_dossiers.UnitDossierStorageUnavailable, unit_dossiers.UnitDossierNotFound) as exc:
+        logger.warning("Rendering unit dossier %s without cloud storage: %s", dossier_id, type(exc).__name__)
+        try:
+            manifest = unit_dossiers.offline_manifest(dossier_id)
+        except unit_dossiers.UnitDossierError as invalid_exc:
+            raise _unit_dossier_http_error(invalid_exc) from invalid_exc
+        storage_available = False
+    except unit_dossiers.UnitDossierError as exc:
+        raise _unit_dossier_http_error(exc) from exc
+
+    manifest.setdefault("properties", [])
+    manifest.setdefault("drive_folder_url", unit_dossiers.drive_folder_url(dossier_id))
+    if database_manifest:
+        manifest["unit"].update(database_manifest["unit"])
+        manifest["properties"] = database_manifest["properties"]
+        cloud_files = manifest.get("files", [])
+        database_files = database_manifest["files"]
+        existing_ids = {item.get("id") for item in database_files if isinstance(item, dict)}
+        manifest["files"] = database_files + [
+            item for item in cloud_files if not isinstance(item, dict) or item.get("id") not in existing_ids
+        ]
+
+    try:
+        local_manifest = unit_dossiers.offline_manifest(dossier_id)
+        known_file_ids = {
+            item.get("id") for item in manifest["files"] if isinstance(item, dict)
+        }
+        manifest["files"].extend(
+            item for item in local_manifest["files"] if item.get("id") not in known_file_ids
+        )
+    except unit_dossiers.UnitDossierError:
+        pass
+
+    try:
+        from . import google_drive_oauth
+
+        drive_user_id = google_drive_oauth._user_id(user)
+        drive_credentials = (
+            await google_drive_oauth.get_google_drive_credentials(request, drive_user_id)
+            if drive_user_id and manifest.get("drive_folder_url")
+            else None
+        )
+        if drive_credentials:
+            drive_files = await unit_dossiers.list_drive_folder_files(dossier_id, drive_credentials)
+            known_drive_ids = {
+                str(item.get("drive_file_id") or item.get("storage_key") or "")
+                for item in manifest["files"]
+                if isinstance(item, dict)
+            }
+            for drive_file in drive_files:
+                if drive_file["drive_file_id"] in known_drive_ids:
+                    continue
+                existing = next(
+                    (
+                        item
+                        for item in manifest["files"]
+                        if isinstance(item, dict)
+                        and str(item.get("filename") or "").casefold() == drive_file["filename"].casefold()
+                    ),
+                    None,
+                )
+                if existing is not None:
+                    existing.setdefault("external_url", drive_file["external_url"])
+                    existing["drive_file_id"] = drive_file["drive_file_id"]
+                else:
+                    manifest["files"].append(drive_file)
+                known_drive_ids.add(drive_file["drive_file_id"])
+    except Exception as exc:  # noqa: BLE001 - keep rendering the dossier if Drive listing is unavailable.
+        logger.info("Drive folder listing unavailable for dossier %s: %s", dossier_id, type(exc).__name__)
+
+    file_ids = {item.get("id") for item in manifest["files"] if isinstance(item, dict)}
+    plan_definitions = {
+        "floorplan-svg": {"view": "floorplan", "label": "Planimetria unità", "title": "Planimetria catastale dell’unità"},
+        "floorplan-ground": {"view": "ground-floor", "label": "Piano terra · garage", "title": "Tavola comparativa — piano terra"},
+        "floorplan-third": {"view": "third-floor", "label": "Piano terzo · appartamenti", "title": "Tavola comparativa — piano terzo"},
+    }
+    # Plans built by build_unit_model name their own tab (manifest "plan_view"/"plan_label"/"plan_title").
+    for item in manifest["files"]:
+        if isinstance(item, dict) and item.get("plan_view") and item.get("id") not in plan_definitions:
+            plan_definitions[item["id"]] = {
+                "view": str(item["plan_view"]),
+                "label": str(item.get("plan_label") or item.get("name") or item["id"]),
+                "title": str(item.get("plan_title") or item.get("name") or item["id"]),
+            }
+    reconstruction = unit_dossiers.RECONSTRUCTIONS.get(dossier_id)
+    if reconstruction:
+        plan_definitions["floorplan-svg"]["title"] = "Planimetria indicativa del terzo piano"
+    floorplan_views = [
+        {"id": document_id, **definition}
+        for document_id, definition in plan_definitions.items()
+        if document_id in file_ids
+    ]
+    has_floorplan = bool(floorplan_views)
+    has_viewer = "model-glb" in file_ids and ("viewer-html" in file_ids or bool(reconstruction))
+    # One 3D tab per model: the primary viewer ("viewer-html") plus any viewer build_unit_model marked with "model_view"
+    # (e.g. an unbuilt design next to the actual state), served by /viewer?model=<id>.
+    model_views = []
+    viewer_entries = {
+        str(item["id"]): item
+        for item in manifest["files"]
+        if isinstance(item, dict) and item.get("id") and item.get("content_type") == "text/html"
+    }
+    if has_viewer:
+        model_views.append(
+            {
+                "id": "viewer-html",
+                "view": "model-3d",
+                "label": str(viewer_entries.get("viewer-html", {}).get("model_label") or "Modello 3D"),
+                "url": f"/dossiers/{dossier_id}/viewer",
+            }
+        )
+    for document_id, item in viewer_entries.items():
+        if document_id != "viewer-html" and item.get("model_view") and item.get("category") == "model":
+            model_views.append(
+                {
+                    "id": document_id,
+                    "view": str(item["model_view"]),
+                    "label": str(item.get("model_label") or item.get("name") or document_id),
+                    "url": f"/dossiers/{dossier_id}/viewer?model={quote(document_id)}",
+                }
+            )
+    requested_view = (view or "").strip().casefold()
+    if requested_view in {"3d", "model", "model-3d", "3d-model"} and model_views:
+        active_view = model_views[0]["view"]
+    elif any(model["view"] == requested_view for model in model_views):
+        active_view = requested_view
+    elif any(plan["view"] == requested_view for plan in floorplan_views):
+        active_view = requested_view
+    elif requested_view in {"floor-plan", "plan"} and has_floorplan:
+        active_view = floorplan_views[0]["view"]
+    elif has_floorplan:
+        active_view = floorplan_views[0]["view"]
+    elif model_views:
+        active_view = model_views[0]["view"]
+    else:
+        active_view = ""
+
+    # SISTER archive documents are listed per kind; the dossier's own files (plan, model, previews) stay as cards.
+    grouped_files: dict[str, list[dict]] = {}
+    for item in manifest["files"]:
+        if isinstance(item, dict):
+            grouped_files.setdefault(str(item.get("group") or ""), []).append(item)
+    dossier_files = grouped_files.pop("", [])
+    group_labels = database.UNIT_DOSSIER_DOCUMENT_GROUPS
+    document_groups = [
+        {"key": key, "label": group_labels.get(key, group_labels["document"]), "items": items}
+        for key, items in sorted(
+            grouped_files.items(),
+            key=lambda entry: list(group_labels).index(entry[0]) if entry[0] in group_labels else len(group_labels),
+        )
+    ]
+
+    # Superficie commerciale: the plan's components weighted as the cadastre does (DPR 138/98), against the
+    # visura's "Totale" and "Totale escluse aree scoperte" (stored visura first, the dossier's own figures otherwise).
+    surface_check = manifest.get("surface_check") if isinstance(manifest.get("surface_check"), dict) else {}
+    commercial_surface = unit_dossiers.commercial_comparison(
+        surface_check.get("commercial_components"),
+        (database_manifest or {}).get("visura_surface") or surface_check.get("visura_surface"),
+    )
+
+    theme = _get_theme(request)
+    return theme.render(
+        "unit_dossier.html",
+        request,
+        user=user,
+        manifest=manifest,
+        dossier_files=dossier_files,
+        document_groups=document_groups,
+        dossier_id=dossier_id,
+        storage_available=storage_available,
+        has_floorplan=has_floorplan,
+        floorplan_views=floorplan_views,
+        reconstruction=reconstruction,
+        has_viewer=has_viewer,
+        model_views=model_views,
+        commercial_surface=commercial_surface,
+        active_view=active_view,
+        floorplan_view_url=(f"/dossiers/{dossier_id}?view={floorplan_views[0]['view']}" if floorplan_views else ""),
+        model_view_url=f"/dossiers/{dossier_id}?view=model-3d",
+    )
+
+
+@router.get("/dossiers/{dossier_id}/files/{document_id}")
+async def web_unit_dossier_file(
+    dossier_id: str,
+    document_id: str,
+    inline: bool = Query(default=False),
+    user=Depends(_require_admin),
+):
+    """Download one listed dossier file; only previews, plans, models and PDF reports may be rendered inline."""
+    try:
+        item, content = await unit_dossiers.load_document(dossier_id, document_id)
+    except unit_dossiers.UnitDossierError as exc:
+        raise _unit_dossier_http_error(exc) from exc
+
+    filename = Path(str(item.get("filename") or "document")).name
+    media_type = str(item.get("content_type") or "application/octet-stream")
+    can_inline = inline and media_type in {
+        "image/png",
+        "image/jpeg",
+        "image/svg+xml",
+        "model/gltf-binary",
+        "application/pdf",
+    }
+    disposition = "inline" if can_inline else "attachment"
+    headers = {
+        "Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(filename)}",
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "private, no-store",
+    }
+    if media_type == "image/svg+xml" and can_inline:
+        headers["Content-Security-Policy"] = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:"
+    return Response(content=content, media_type=media_type, headers=headers)
+
+
+@router.get("/dossiers/{dossier_id}/viewer", response_class=HTMLResponse)
+async def web_unit_dossier_viewer(
+    request: Request,
+    dossier_id: str,
+    model: str | None = Query(default=None, max_length=64),
+    user=Depends(_require_admin),
+):
+    """Serve the generated, bundled 3D viewer with its model routed through SISTER auth.
+
+    ``model`` names another bundled viewer of the dossier (a manifest entry of category "model").
+    """
+    if model is not None and not re.fullmatch(r"[a-z0-9][a-z0-9-]*", model):
+        raise HTTPException(status_code=404, detail="Visualizzatore 3D non trovato")
+    if dossier_id in unit_dossiers.RECONSTRUCTIONS and model is None:
+        template = _get_theme(request).templates.env.get_template("dossier_plan_viewer.html")
+        return HTMLResponse(
+            template.render(
+                dossier_id=dossier_id,
+                unit=dossier_id.split("_SUB")[1],
+                nonce=getattr(request.state, "csp_nonce", ""),
+            ),
+            headers={"Cache-Control": "private, no-store"},
+        )
+    try:
+        item, content = await unit_dossiers.load_document(dossier_id, model or "viewer-html")
+    except unit_dossiers.UnitDossierError as exc:
+        raise _unit_dossier_http_error(exc) from exc
+    if item.get("content_type") != "text/html" or (model and item.get("category") != "model"):
+        raise HTTPException(status_code=404, detail="Visualizzatore 3D non trovato")
+    try:
+        html = content.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=503, detail="Visualizzatore 3D non valido") from exc
+
+    base = f'<base href="/dossiers/{dossier_id}/viewer/">'
+    script_marker = '<script type="module">'
+    html_tag = re.search(r'<html lang="[A-Za-z-]+">', html)
+    if html_tag is None or script_marker not in html:
+        raise HTTPException(status_code=503, detail="Visualizzatore 3D non valido")
+    html = html[: html_tag.end()] + base + html[html_tag.end() :]
+    nonce = getattr(request.state, "csp_nonce", "")
+    if nonce and re.fullmatch(r"[A-Za-z0-9_-]+", nonce):
+        # The bundle has two module scripts (three.js, then the viewer): each needs the nonce or the CSP blocks it
+        # and the page stays on "Opening the model…".
+        html = html.replace(script_marker, f'<script type="module" nonce="{nonce}">')
+    return HTMLResponse(
+        content=html,
+        headers={
+            "Content-Security-Policy": (
+                "default-src 'none'; base-uri 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                "img-src data: blob:; connect-src 'self' data: blob:; worker-src blob:; font-src data:"
+            ),
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@router.get("/dossiers/{dossier_id}/viewer/Dante-8.glb")
+async def web_unit_dossier_viewer_model(dossier_id: str, user=Depends(_require_admin)):
+    """Model URL used by the bundled Condominio Dante viewer."""
+    try:
+        item, content = await unit_dossiers.load_document(dossier_id, "model-glb")
+    except unit_dossiers.UnitDossierError as exc:
+        raise _unit_dossier_http_error(exc) from exc
+    if item.get("content_type") != "model/gltf-binary":
+        raise HTTPException(status_code=404, detail="Modello 3D non trovato")
+    return Response(
+        content=content,
+        media_type="model/gltf-binary",
+        headers={
+            "Content-Disposition": "inline",
+            "X-Content-Type-Options": "nosniff",
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
 @router.get("/dossiers", response_class=HTMLResponse)
 @router.get("/dossiers/{path:path}", response_class=HTMLResponse)
 async def web_dossiers(request: Request, path: str = "", download: str = "", user=Depends(_require_admin)):
@@ -16948,9 +17534,58 @@ async def web_dossiers(request: Request, path: str = "", download: str = "", use
             filename=target.name if download else None,
         )
 
-    # Root → list dossier files with extracted metadata, off the event loop.
+    # Root → list legacy query-response files and cloud-backed cadastral-unit dossiers.
     dossiers = await run_in_threadpool(_load_dossier_index, base)
     groups = _build_dossier_groups(dossiers)
+    unit_dossier_entries: list[dict] = []
+    unit_dossier_storage_available = True
+    try:
+        unit_dossier_entries = await unit_dossiers.list_dossiers()
+    except unit_dossiers.UnitDossierError:
+        # A storage/OAuth outage must not make the existing query-dossier index unavailable.
+        unit_dossier_storage_available = False
+
+    # Keep the index useful when cloud manifests are unavailable and include dossiers
+    # already represented by SISTER's canonical property/document records.
+    dossier_entries_by_id = {entry["id"]: entry for entry in unit_dossier_entries if entry.get("id")}
+    try:
+        database_entries = await database.list_unit_dossier_database_summaries()
+    except Exception as exc:  # noqa: BLE001 - either source can be unavailable independently.
+        logger.info("SISTER dossier index data unavailable: %s", type(exc).__name__)
+        database_entries = []
+    for entry in database_entries:
+        current = dossier_entries_by_id.get(entry["id"])
+        if current is None:
+            dossier_entries_by_id[entry["id"]] = entry
+            continue
+        current["source"] = "Cloud e SISTER"
+        current["unit"] = {**entry.get("unit", {}), **current.get("unit", {})}
+
+    for dossier_id in dict.fromkeys((unit_dossiers.OFFLINE_DOSSIER_ID, unit_dossiers.OFFLINE_PARCEL_DOSSIER_ID,
+                                     *unit_dossiers.RECONSTRUCTIONS, *unit_dossiers.local_dossier_ids())):
+        try:
+            local_manifest = unit_dossiers.offline_manifest(dossier_id)
+        except unit_dossiers.UnitDossierError:
+            continue
+        local_summary = {
+            "id": dossier_id,
+            "title": local_manifest["title"],
+            "created_at": "",
+            "unit": local_manifest["unit"],
+            "file_count": len(local_manifest["files"]),
+            "source": "File locali",
+        }
+        current = dossier_entries_by_id.get(dossier_id)
+        if current is None:
+            dossier_entries_by_id[dossier_id] = local_summary
+        else:
+            current["source"] = "Cloud e file locali"
+            if not current.get("unit"):
+                current["unit"] = local_summary["unit"]
+    unit_dossier_entries = sorted(
+        dossier_entries_by_id.values(),
+        key=lambda entry: (str(entry.get("unit", {}).get("municipality") or "").casefold(), entry["id"]),
+    )
 
     n_errors = sum(
         1
@@ -16967,6 +17602,9 @@ async def web_dossiers(request: Request, path: str = "", download: str = "", use
         groups=groups,
         total=len(dossiers),
         n_errors=n_errors,
+        unit_dossiers=unit_dossier_entries,
+        unit_dossier_total=len(unit_dossier_entries),
+        unit_dossier_storage_available=unit_dossier_storage_available,
     )
 
 

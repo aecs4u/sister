@@ -33,6 +33,7 @@ from sister.cadastral import (  # noqa: F401, E402
     CadastralQuery,
 )
 from sister.database_config import database_dsn_setting, get_database_dsn  # noqa: E402
+from sister.google_drive_oauth import UserGoogleDriveToken  # noqa: F401, E402
 from sister.db_models import (  # noqa: F401, E402
     ActivityAction,
     ActivityLog,

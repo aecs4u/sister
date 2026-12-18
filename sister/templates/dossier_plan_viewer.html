@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Condominio Dante · Sub {{ unit }} · Piano terzo</title>
+<style nonce="{{ nonce }}">
+*{box-sizing:border-box}body{margin:0;color:#203e40;background:#f6f5f0;font:14px system-ui, sans-serif;display:flex;flex-direction:column;height:100dvh;overflow:hidden}header,footer,.line,nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header,footer{padding:18px 3.2vw;justify-content:space-between}header{border-bottom:1px solid #d5dad6}footer{border-top:1px solid #d5dad6;color:#4a6364;font-size:13px}
+h1{font:normal clamp(23px,2.4vw,36px) Georgia,serif;margin:3px 0 0;letter-spacing:-.03em}small{font-size:10px;font-weight:650;letter-spacing:2px;text-transform:uppercase}button,a{display:inline-block;font:600 13px system-ui;border:1px solid #c8d1cd;border-radius:8px;padding:9px 14px;cursor:pointer;background:#fffefa;color:inherit;text-decoration:none}
+button:hover,a:hover{border-color:#21776a}button[aria-pressed=true],a{background:#19564e;color:#fff;border-color:#19564e}button:focus-visible,a:focus-visible{outline:3px solid #ce8537}main{flex:1;position:relative;min-height:0;background:#e8ebe6}canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#msg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;pointer-events:none}
+#zoom{position:absolute;bottom:15px;right:3.2vw;display:flex;gap:4px}#zoom button{font-size:17px;width:40px;padding:5px}
+#caption{position:absolute;left:3.2vw;bottom:15px;background:#fffefaeb;padding:10px 14px;border-radius:8px;font-size:13px;pointer-events:none}
+#caption:empty{display:none}.stat{font-weight:600;color:#294a49}
+@media(max-width:820px){header,footer{padding:12px 15px}button,a{padding:8px;font-size:12px}nav{gap:4px}.line{width:100%;justify-content:space-between}footer{font-size:11px}#caption{bottom:60px}}
+</style>
+<header><div class="line"><div><small>Condominio Dante &nbsp; / &nbsp; Ravenna</small><h1>Sub {{ unit }} · Piano terzo</h1></div></div>
+<nav aria-label="View controls"><button id="home">Vista 3D</button><button id="top">Dall’alto</button><button aria-pressed="true" id="walls">Pareti</button><button aria-pressed="true" id="pieces">Parapetti</button><a href="/dossiers/{{ dossier_id }}/files/model-glb" id="download" download="sub{{ unit }}.glb">Scarica GLB ↓</a></nav>
+</header>
+<main><canvas tabindex="0" aria-label="Interactive apartment model. Use arrow keys to rotate, plus and minus to zoom."></canvas>
+<div id="msg" role="status">Caricamento…</div><div id="caption" role="status"></div><div id="zoom"><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button></div></main>
+<footer><span class="stat">Ricostruzione indicativa · TAV.02 · Altezza ipotizzata 2,80 m</span>
+<span>Trascina per ruotare · Maiusc per spostare · Clic per identificare</span></footer>
+<script type="module" nonce="{{ nonce }}">
+import * as T from '/static/vendor/three-0.160.1/three.module.min.js';
+const $=id=>document.getElementById(id),canvas=document.querySelector('canvas'),stage=document.querySelector('main');
+try {
+const response = await fetch('/dossiers/{{ dossier_id }}/files/model-glb');
+if (!response.ok) throw new Error('Modello non disponibile');
+const file = await response.arrayBuffer();
+const length = new DataView(file).getUint32(12,true);
+const doc = JSON.parse(new TextDecoder().decode(new Uint8Array(file,20,length)));
+const renderer=new T.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:true});
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+const scene=new T.Scene(),camera=new T.OrthographicCamera(-10,10,6,-6,.1,70);
+// The TAV.02 exporter instances one unit cube, with a transform per building element.
+const layers = {walls:new T.Group(),pieces:new T.Group(),rooms:new T.Group()};
+scene.add(...Object.values(layers));
+const cube = new T.BoxGeometry();
+const materials = doc.materials.map(m => new T.MeshStandardMaterial({
+  color:new T.Color(...m.pbrMetallicRoughness.baseColorFactor.slice(0,3)), roughness:.85
+}));
+for (const node of doc.nodes) {
+  const mesh = new T.Mesh(cube, materials[doc.meshes[node.mesh].primitives[0].material]);
+  mesh.position.fromArray(node.translation);
+  mesh.scale.fromArray(node.scale);
+  mesh.name = node.name;
+  mesh.castShadow = mesh.receiveShadow = true;
+  const layer = node.translation[1]<0 ? layers.rooms : node.name==='Parapetto' ? layers.pieces : layers.walls;
+  layer.add(mesh);
+}
+const bounds = new T.Box3().setFromObject(layers.rooms);
+const size = bounds.getSize(new T.Vector3());
+const ground=new T.Mesh(new T.PlaneGeometry(200,200),new T.MeshStandardMaterial({color:0xe6eae7}));ground.rotation.x=-Math.PI/2;ground.position.y=-.165;ground.receiveShadow=true;scene.add(ground);
+scene.add(new T.HemisphereLight(0xfffcf6,0xcacdd2,2.02));
+const sun=new T.DirectionalLight(0xfff5df,1.24);sun.position.set(1,16,8);sun.target.position.set(7,0,3.5);
+sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-10,right:10,top:10,bottom:-10,near:1,far:36});sun.shadow.normalBias=.012;sun.shadow.bias=-.00015;scene.add(sun,sun.target);
+const fill=new T.DirectionalLight(0xe4f2ff,.48);fill.position.set(3,3,-4);scene.add(fill);
+const rt=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),samples:4});
+const screen=new T.Scene(),eye=new T.OrthographicCamera(-1,1,1,-1,0,1);
+const post=new T.ShaderMaterial({uniforms:{colorImage:{value:rt.texture},depthImage:{value:rt.depthTexture},texel:{value:new T.Vector2()},worldPx:{value:1}},
+vertexShader:'varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}',
+fragmentShader:`varying vec2 v;
+uniform sampler2D colorImage,depthImage;
+uniform vec2 texel;
+uniform float worldPx;
+float z(vec2 d){return texture2D(depthImage,v+d*texel).r*(-69.9);}
+void main(){
+ float center=z(vec2(0.));
+ vec2 a=vec2(1.,0.),b=a.yx;
+ float x1=z(a)-center,x2=center-z(-a),y1=z(b)-center,y2=center-z(-b);
+ vec3 n=normalize(vec3(abs(x1)<abs(x2)?-x1:-x2,abs(y1)<abs(y2)?-y1:-y2,worldPx));
+ float occ=0.;
+ float phase=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*6.283;
+ for(int i=0;i<32;i++){
+   float t=(float(i)+1.)/32.;
+   float angle=phase+float(i)*2.39996;
+   vec2 d=floor(vec2(cos(angle),sin(angle))*(1.8+t*t*.85/worldPx)+.5);
+   vec3 q=vec3(d*worldPx,z(d)-center);
+   float len=length(q);
+   if(any(lessThan(v+d*texel,vec2(0.)))||any(greaterThan(v+d*texel,vec2(1.))))continue;occ+=max(0.,dot(n,q)/len-.055)*(1.-smoothstep(.0,1.,len));
+ }
+ vec3 rgb=texture2D(colorImage,v).rgb*exp(-occ*.13);
+ gl_FragColor=vec4(rgb,1.);
+ #include <colorspace_fragment>
+}`});
+screen.add(new T.Mesh(new T.PlaneGeometry(2,2),post));
+let yaw=-.32,tilt=1.02,zoom=1,span,aspect,dirty=false,pan=new T.Vector3(),focus=bounds.getCenter(new T.Vector3()).setY(1.35);
+function render(){
+ dirty=false;const c=focus.clone().add(pan),r=30*Math.cos(tilt);
+ camera.position.set(c.x+Math.sin(yaw)*r,c.y+30*Math.sin(tilt),c.z+Math.cos(yaw)*r);
+ camera.lookAt(c);const sn=Math.abs(Math.sin(yaw)), cs=Math.abs(Math.cos(yaw));
+ span=1.09*Math.max((size.x*cs+size.z*sn)/aspect,(size.x*sn+size.z*cs)*Math.sin(tilt)+3*Math.cos(tilt))/zoom;
+ Object.assign(camera,{top:span/2,bottom:-span/2,left:-span*aspect/2,right:span*aspect/2});
+ camera.updateProjectionMatrix();post.uniforms.worldPx.value=span/rt.height;
+ renderer.setRenderTarget(rt);renderer.render(scene,camera);renderer.setRenderTarget(null);renderer.render(screen,eye);
+}
+function update(){if(!dirty){dirty=true;requestAnimationFrame(render)}}
+function resize(){let w=stage.clientWidth,h=stage.clientHeight;if(!w||!h)return;aspect=w/h;const f=Math.min(2,Math.max(1,devicePixelRatio),2100/Math.max(w,h));renderer.setSize(Math.round(w*f),Math.round(h*f),false);rt.setSize(canvas.width,canvas.height);post.uniforms.texel.value.set(1/rt.width,1/rt.height);update()}
+new ResizeObserver(resize).observe(stage);
+function reset(top){pan.set(0,0,0);tilt=top?Math.PI/2-.0001:1.02;yaw=top?0:-.32;zoom=1;$('caption').textContent='';update()}
+$('home').onclick=()=>reset(false);$('top').onclick=()=>reset(true);
+for(let id of ['walls','pieces'])$(id).onclick=()=>{let layer=layers[id];layer.visible=!layer.visible;$(id).setAttribute('aria-pressed',String(layer.visible));$('caption').textContent='';update()};
+function magnify(f){zoom=T.MathUtils.clamp(zoom*f,.55,6);update()}
+$('plus').onclick=()=>magnify(1.2);$('minus').onclick=()=>magnify(1/1.2);
+function spin(x,y){yaw-=x;tilt=T.MathUtils.clamp(tilt+y,.09,Math.PI/2-.0001);update()}
+const pointers=new Map();let start=null;
+function gap(){const [a,b]=[...pointers.values()];return a.distanceTo(b)}
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);const q=new T.Vector2(e.clientX,e.clientY);pointers.set(e.pointerId,q);start=pointers.size===1?q.clone():null};
+canvas.onpointermove=e=>{const q=pointers.get(e.pointerId);if(!q)return;
+ const x=e.clientX-q.x,y=e.clientY-q.y,d=pointers.size===2?gap():0;q.set(e.clientX,e.clientY);
+ if(d){magnify(gap()/d);return}
+ if(e.shiftKey||e.buttons===2){pan.addScaledVector(new T.Vector3().setFromMatrixColumn(camera.matrixWorld,0),-x*span/stage.clientHeight).addScaledVector(new T.Vector3().setFromMatrixColumn(camera.matrixWorld,1),y*span/stage.clientHeight);update()}else spin(x*.007,y*.007)
+};
+canvas.onpointerup=e=>{
+ if(start&&start.distanceTo(new T.Vector2(e.clientX,e.clientY))<5){
+ const rect=canvas.getBoundingClientRect(),ray=new T.Raycaster();ray.setFromCamera(new T.Vector2((e.clientX-rect.left)/rect.width*2-1,1-(e.clientY-rect.top)/rect.height*2),camera);
+ const h=ray.intersectObjects(Object.values(layers).filter(l=>l.visible),true)[0];$('caption').textContent=h?h.object.name:'';
+ }
+ pointers.delete(e.pointerId);start=null;
+};
+canvas.onpointercancel=e=>{pointers.delete(e.pointerId);start=null};canvas.oncontextmenu=e=>e.preventDefault();
+canvas.onwheel=e=>{e.preventDefault();magnify(Math.exp(-e.deltaY*.0012))};
+canvas.onkeydown=e=>{let cmd={ArrowLeft:()=>spin(-.13,0),ArrowRight:()=>spin(.13,0),ArrowUp:()=>spin(0,.1),ArrowDown:()=>spin(0,-.1),'+':()=>magnify(1.15),'-':()=>magnify(.87),Home:()=>reset(false)}[e.key];if(cmd){e.preventDefault();cmd()}};
+resize();render();$('msg').textContent='';window.loaded=true;
+
+}catch(e){console.error(e);$('msg').textContent='Modello non visualizzabile. Scarica il GLB per aprirlo in un visualizzatore 3D.'}
+</script></html>

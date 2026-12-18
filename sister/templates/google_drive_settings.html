@@ -1,0 +1,45 @@
+{% extends "_base.html" %}
+
+{% block page_title %}Google Drive{% endblock %}
+
+{% block content %}
+<main class="container py-4" id="main-content">
+    <div class="row justify-content-center">
+        <div class="col-12 col-lg-8">
+            <h1 class="h3 mb-3">Google Drive personale</h1>
+            <p class="text-muted">Collega il tuo account Google per consentire a SISTER di lavorare sui file creati o aperti tramite l’app. Puoi revocare l’accesso da questa pagina.</p>
+
+            {% if notice == 'connected' %}
+            <div class="alert alert-success" role="status">Google Drive è stato collegato.</div>
+            {% elif notice == 'disconnected' %}
+            <div class="alert alert-info" role="status">Google Drive è stato scollegato.</div>
+            {% elif notice == 'denied' %}
+            <div class="alert alert-warning" role="status">Il consenso Google è stato annullato.</div>
+            {% endif %}
+
+            {% if not configured %}
+            <div class="alert alert-warning" role="alert">Google Drive OAuth non è configurato per SISTER.</div>
+            {% elif connected %}
+            <section class="card shadow-sm" aria-label="Stato Google Drive">
+                <div class="card-body">
+                    <p class="mb-1"><span class="badge text-bg-success">Collegato</span></p>
+                    <p class="mb-3">Account Google: <strong>{{ google_email or 'collegato' }}</strong></p>
+                    <form method="post" action="/settings/google-drive/disconnect">
+                        {{ csrf_input() }}
+                        <button class="btn btn-outline-danger" type="submit">Scollega Google Drive</button>
+                    </form>
+                </div>
+            </section>
+            {% else %}
+            <section class="card shadow-sm" aria-label="Collega Google Drive">
+                <div class="card-body">
+                    <p>Non hai ancora collegato un account Google.</p>
+                    <p class="small text-muted">SISTER richiede l’accesso limitato ai file creati o aperti con l’app.</p>
+                    <a class="btn btn-primary" href="/auth/google/drive/connect">Collega Google Drive</a>
+                </div>
+            </section>
+            {% endif %}
+        </div>
+    </div>
+</main>
+{% endblock %}

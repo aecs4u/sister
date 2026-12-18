@@ -17,7 +17,8 @@
 {% call hero_section('Dossier', 'fa-folder-open', '/', 'Dashboard',
                      breadcrumb_parent='Dashboard', breadcrumb_current='Dossier',
                      extra_btn_url='/documents', extra_btn_label='Documenti', extra_btn_icon='fa-folder-tree') %}
-<strong>{{ total }}</strong> dossier — query <em>single-step</em> e <em>workflow multi-step</em>
+<strong>{{ total }}</strong> dossier query — <em>single-step</em> e <em>workflow multi-step</em>
+<span class="d-block mt-1"><strong>{{ unit_dossier_total }}</strong> dossier catastali</span>
 {% if n_errors %}
 <a class="d-inline-block ms-2 fw-semibold text-white" href="#dossier-filter-errors" data-show-errors>
     <i class="fas fa-circle-exclamation me-1" aria-hidden="true"></i>{{ n_errors }} {{ 'errore' if n_errors == 1 else 'errori' }}
@@ -26,6 +27,61 @@
 {% endcall %}
 
 <div class="container-fluid">
+    <section class="card border-0 shadow-sm mb-4" aria-labelledby="unit-dossiers-title">
+        <div class="card-header bg-white d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div>
+                <h2 class="h5 mb-1" id="unit-dossiers-title"><i class="fas fa-building-columns text-primary me-2" aria-hidden="true"></i>Dossier catastali</h2>
+                <p class="small text-muted mb-0">Documenti, planimetrie e modelli collegati a una particella o unità immobiliare.</p>
+            </div>
+            <span class="badge text-bg-light border">{{ unit_dossier_total }} dossier</span>
+        </div>
+        <div class="card-body">
+            {% if not unit_dossier_storage_available %}
+            <div class="alert alert-warning" role="status">
+                <i class="fas fa-cloud-exclamation me-2" aria-hidden="true"></i>
+                Archivio cloud dei dossier catastali non disponibile in questo momento. Le righe da SISTER e dai file locali restano consultabili.
+            </div>
+            {% endif %}
+            {% if not unit_dossiers %}
+            <p class="text-muted mb-0">Nessun dossier catastale archiviato.</p>
+            {% else %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th scope="col">Dossier catastale</th>
+                            <th scope="col">Comune · provincia</th>
+                            <th scope="col">Identificativi</th>
+                            <th scope="col" class="text-end">File</th>
+                            <th scope="col">Disponibilità</th>
+                            <th scope="col" class="text-end"><span class="visually-hidden">Apri</span></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                {% for d in unit_dossiers %}
+                        <tr>
+                            <th scope="row">
+                                <a href="/dossiers/{{ d.id }}">{{ d.unit.identifier|default(d.id, true) }}</a>
+                                <span class="d-block small text-muted fw-normal">{{ d.title }}</span>
+                            </th>
+                            <td>{{ d.unit.municipality|default('Comune non indicato', true) }}{% if d.unit.province %}<span class="text-muted"> ({{ d.unit.province }})</span>{% endif %}</td>
+                            <td class="small text-nowrap">
+                                {% if d.unit.sheet %}Foglio {{ d.unit.sheet }}{% endif %}
+                                {% if d.unit.parcel %} · Particella {{ d.unit.parcel }}{% endif %}
+                                {% if d.unit.subunit and d.unit.subunit != '—' %} · Sub. {{ d.unit.subunit }}{% endif %}
+                            </td>
+                            <td class="text-end">{{ d.file_count|default(0) }}</td>
+                            <td><span class="badge text-bg-light border">{{ d.source|default('Cloud', true) }}</span></td>
+                            <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="/dossiers/{{ d.id }}" aria-label="Apri dossier {{ d.id }}"><i class="fas fa-folder-open me-1" aria-hidden="true"></i>Apri</a></td>
+                        </tr>
+                {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+        </div>
+    </section>
+
     {% if not groups %}
     <div class="alert alert-info">
         <i class="fas fa-circle-info me-2"></i>Nessun dossier trovato nella cartella configurata

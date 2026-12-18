@@ -1,0 +1,155 @@
+{% extends "_base.html" %}
+{% block page_title %}Modello 3D dell’immobile{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+  <nav class="mb-3" aria-label="breadcrumb">
+    <ol class="breadcrumb mb-0">
+      <li class="breadcrumb-item"><a href="/">Home</a></li>
+      <li class="breadcrumb-item active" aria-current="page">Modello 3D dell’immobile</li>
+    </ol>
+  </nav>
+
+  <header class="mb-4">
+    <h1 class="h2"><i class="fas fa-cube text-primary me-2" aria-hidden="true"></i>Modello 3D dell’immobile</h1>
+    <p class="text-muted mb-0">Crea una ricostruzione indicativa a partire da una planimetria o dalla geometria catastale, specificando le ipotesi necessarie.</p>
+  </header>
+
+  {% if error_message %}
+  <div class="alert alert-danger" role="alert">{{ error_message }}</div>
+  {% endif %}
+
+  <div class="row g-4 align-items-start">
+    <div class="col-12 col-xl-5">
+      <section class="card border-0 shadow-sm" aria-labelledby="property-3d-input-title">
+        <div class="card-header bg-body">
+          <h2 class="h5 mb-0" id="property-3d-input-title">Sorgente e ipotesi</h2>
+        </div>
+        <div class="card-body">
+          <form method="post" action="{{ property_3d_url|default(request.url.path) }}" enctype="multipart/form-data" class="row g-3">
+            {{ csrf_input() }}
+
+            <fieldset class="col-12">
+              <legend class="form-label">Tipo di sorgente</legend>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="source_type" id="source-floor-plan" value="floor_plan"
+                       {% if source_type|default('floor_plan') == 'floor_plan' %}checked{% endif %}>
+                <label class="form-check-label" for="source-floor-plan">Planimetria dell’immobile</label>
+              </div>
+              <div class="form-check">
+                <input class="form-check-input" type="radio" name="source_type" id="source-cadastral-map" value="cadastral_map"
+                       {% if source_type|default('floor_plan') == 'cadastral_map' %}checked{% endif %}>
+                <label class="form-check-label" for="source-cadastral-map">Geometria o estratto di mappa catastale</label>
+              </div>
+            </fieldset>
+
+            <div class="col-12">
+              <label for="floor-plan-file" class="form-label">File della planimetria</label>
+              <input class="form-control" type="file" id="floor-plan-file" name="floor_plan_file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg">
+              <div class="form-text">Usalo come sorgente per ricostruire la disposizione interna. La scala deve essere leggibile o calibrabile.</div>
+            </div>
+
+            <div class="col-12">
+              <label for="cadastral-map-file" class="form-label">File della mappa catastale</label>
+              <input class="form-control" type="file" id="cadastral-map-file" name="cadastral_map_file" accept=".geojson,.json,.kml,.kmz,.dxf,application/geo+json,application/json">
+              <div class="form-text">Usalo se hai un contorno catastale digitale. Un contorno da solo non descrive piani, interni o altezze.</div>
+            </div>
+
+            <div class="col-12">
+              <label for="property-address" class="form-label">Indirizzo o identificativo (facoltativo)</label>
+              <input class="form-control" type="text" id="property-address" name="address" maxlength="250" value="{{ address|default('') }}"
+                     placeholder="Indirizzo, comune e riferimenti catastali">
+              <div class="form-text">Aiuta a identificare il modello e a collocare il contesto, quando disponibile.</div>
+            </div>
+
+            <div class="col-12"><hr class="my-1"></div>
+
+            <div class="col-12 col-sm-6">
+              <label for="floor-count" class="form-label">Numero di piani</label>
+              <input class="form-control" type="number" id="floor-count" name="floor_count" min="1" max="100" step="1" value="{{ floor_count|default(1) }}">
+            </div>
+            <div class="col-12 col-sm-6">
+              <label for="floor-height" class="form-label">Altezza indicativa di piano (m)</label>
+              <input class="form-control" type="number" id="floor-height" name="floor_height_m" min="1" max="20" step="0.1" value="{{ floor_height_m|default(3) }}">
+            </div>
+            <div class="col-12">
+              <label for="roof-type" class="form-label">Copertura</label>
+              <select class="form-select" id="roof-type" name="roof_type">
+                <option value="flat" {% if roof_type|default('flat') == 'flat' %}selected{% endif %}>Piana (ipotesi)</option>
+                <option value="pitched" {% if roof_type|default('flat') == 'pitched' %}selected{% endif %}>A falde (ipotesi)</option>
+                <option value="unknown" {% if roof_type|default('flat') == 'unknown' %}selected{% endif %}>Non specificata</option>
+              </select>
+            </div>
+
+            <div class="col-12 d-flex flex-wrap gap-2 align-items-center pt-2">
+              <button class="btn btn-primary" type="submit">
+                <i class="fas fa-cubes me-1" aria-hidden="true"></i>Genera modello 3D
+              </button>
+              <span class="small text-muted">Il risultato dipende dalla qualità della sorgente e dalle ipotesi inserite.</span>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <div class="alert alert-warning mt-3 mb-0" role="note">
+        <strong>Ricostruzione indicativa.</strong> La mappa catastale può fornire un perimetro, ma non basta a ricavare forma interna, numero di piani o altezze. Verifica e completa i dati prima di usare il modello.
+      </div>
+    </div>
+
+    <div class="col-12 col-xl-7">
+      {% if model %}
+      <section class="card border-0 shadow-sm" aria-labelledby="property-3d-model-title">
+        <div class="card-header bg-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <h2 class="h5 mb-0" id="property-3d-model-title">Anteprima del modello</h2>
+          {% if model.download_url %}
+          <a class="btn btn-sm btn-outline-primary" href="{{ model.download_url }}" download>
+            <i class="fas fa-download me-1" aria-hidden="true"></i>Scarica modello
+          </a>
+          {% endif %}
+        </div>
+        {% if model.viewer_url %}
+        <div class="ratio ratio-4x3 bg-dark">
+          <iframe src="{{ model.viewer_url }}" title="Anteprima 3D dell’immobile" loading="lazy" allow="fullscreen" referrerpolicy="same-origin"></iframe>
+        </div>
+        {% elif model.preview_image_url %}
+        <div class="card-body text-center bg-body-tertiary">
+          <img class="img-fluid rounded" src="{{ model.preview_image_url }}" alt="Anteprima del modello 3D dell’immobile">
+          <p class="small text-muted mt-2 mb-0">Anteprima statica; il modello interattivo non è disponibile.</p>
+        </div>
+        {% else %}
+        <div class="card-body">
+          <div class="border rounded bg-body-tertiary text-center p-5" role="status">
+            <i class="fas fa-cube fa-2x text-secondary mb-3" aria-hidden="true"></i>
+            <p class="mb-0">Modello generato, ma l’anteprima interattiva non è disponibile.</p>
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="card-body border-top">
+          {% if model.assumptions %}
+          <h3 class="h6">Ipotesi usate</h3>
+          <ul class="small">{% for assumption in model.assumptions %}<li>{{ assumption }}</li>{% endfor %}</ul>
+          {% endif %}
+          {% if model.warnings %}
+          <div class="alert alert-warning mb-0" role="note">
+            <strong>Da verificare</strong>
+            <ul class="mb-0">{% for warning in model.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+          </div>
+          {% endif %}
+        </div>
+      </section>
+      {% else %}
+      <section class="card border-0 bg-body-tertiary" aria-labelledby="property-3d-about-title">
+        <div class="card-body p-4">
+          <h2 class="h5" id="property-3d-about-title"><i class="fas fa-circle-info text-primary me-2" aria-hidden="true"></i>Quale sorgente scegliere</h2>
+          <ul class="mb-0">
+            <li class="mb-2"><strong>Planimetria:</strong> può descrivere la disposizione dei locali e il perimetro del piano; una misura reale serve per calibrare la scala.</li>
+            <li><strong>Mappa catastale:</strong> può contribuire alla sagoma e alla posizione della particella. Per modellare l’edificio servono anche dati su piani e altezze.</li>
+          </ul>
+        </div>
+      </section>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

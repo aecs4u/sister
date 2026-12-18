@@ -1,0 +1,136 @@
+{% extends "_base.html" %}
+{% block page_title %}Verifica superficie da planimetria{% endblock %}
+
+{% block content %}
+<div class="container-fluid py-4">
+  <header class="mb-4">
+    <h1 class="h2"><i class="fas fa-ruler-combined text-primary me-2" aria-hidden="true"></i>Verifica superficie da planimetria</h1>
+    <p class="text-muted mb-0">Stima la superficie degli ambienti da una planimetria calibrata e confrontala con quella riportata in visura.</p>
+  </header>
+
+  {% if error_message %}
+  <div class="alert alert-danger" role="alert">
+    <i class="fas fa-circle-exclamation me-1" aria-hidden="true"></i>{{ error_message }}
+  </div>
+  {% endif %}
+
+  <div class="row g-4 align-items-start">
+    <div class="col-12 col-xl-7">
+      <section class="card border-0 shadow-sm" aria-labelledby="floor-plan-input-title">
+        <div class="card-header bg-body d-flex align-items-center gap-2">
+          <i class="fas fa-file-arrow-up text-primary" aria-hidden="true"></i>
+          <h2 class="h5 mb-0" id="floor-plan-input-title">Dati di input</h2>
+        </div>
+        <div class="card-body">
+          <p class="small text-muted">Carica la planimetria e i dati di calibrazione e degli ambienti nel formato richiesto dal workflow Ocular.</p>
+
+          <form method="post" action="{{ floor_plan_url|default(request.url.path) }}" enctype="multipart/form-data" class="row g-3">
+            {{ csrf_input() }}
+
+            <div class="col-12">
+              <label for="floor-plan-file" class="form-label">Planimetria <span class="text-danger" aria-hidden="true">*</span></label>
+              <input class="form-control" type="file" id="floor-plan-file" name="floor_plan_file" accept="application/pdf,.pdf" required aria-describedby="floor-plan-help">
+              <div class="form-text" id="floor-plan-help">Carica il PDF della planimetria da analizzare.</div>
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label for="calibration-file" class="form-label">Calibrazione <span class="text-danger" aria-hidden="true">*</span></label>
+              <input class="form-control" type="file" id="calibration-file" name="calibration_file" accept="application/json,.json" required>
+              <div class="form-text">File JSON con una scala o una misura di riferimento confermata.</div>
+            </div>
+
+            <div class="col-12 col-md-6">
+              <label for="rooms-file" class="form-label">Ambienti e perimetri <span class="text-danger" aria-hidden="true">*</span></label>
+              <input class="form-control" type="file" id="rooms-file" name="rooms_file" accept="application/json,.json" required>
+              <div class="form-text">File JSON con dimensioni confermate o poligoni tracciati.</div>
+            </div>
+
+            <div class="col-12">
+              <label for="visura-file" class="form-label">Visura catastale in JSON <span class="text-muted">(facoltativa)</span></label>
+              <input class="form-control" type="file" id="visura-file" name="visura_file" accept="application/json,.json">
+              <div class="form-text">Se caricata, SISTER confronta la superficie stimata con quella estratta dalla visura.</div>
+            </div>
+
+            <div class="col-12"><hr class="my-1"></div>
+
+            <div class="col-12 col-sm-4">
+              <label for="property-index" class="form-label">Indice immobile in visura</label>
+              <input class="form-control" type="number" id="property-index" name="property_index" min="0" step="1" value="{{ property_index|default(0) }}">
+              <div class="form-text">Usato quando la visura contiene più immobili.</div>
+            </div>
+            <div class="col-12 col-sm-4">
+              <label for="tolerance-m2" class="form-label">Tolleranza minima (m²)</label>
+              <input class="form-control" type="number" id="tolerance-m2" name="tolerance_m2" min="0" step="0.1" value="{{ tolerance_m2|default(1) }}">
+            </div>
+            <div class="col-12 col-sm-4">
+              <label for="tolerance-percent" class="form-label">Tolleranza percentuale</label>
+              <div class="input-group">
+                <input class="form-control" type="number" id="tolerance-percent" name="tolerance_percent" min="0" max="100" step="0.1" value="{{ (tolerance_percent|default(0.05) * 100)|round(1) }}">
+                <span class="input-group-text">%</span>
+              </div>
+              <div class="form-text">Valore iniziale: 5%.</div>
+            </div>
+
+            <div class="col-12 d-flex flex-wrap gap-2 align-items-center pt-2">
+              <button class="btn btn-primary" type="submit">
+                <i class="fas fa-calculator me-1" aria-hidden="true"></i>Calcola e confronta
+              </button>
+              <span class="small text-muted">La calibrazione e i perimetri devono essere verificati prima di interpretare il risultato.</span>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <div class="alert alert-info mt-3 mb-0" role="note">
+        <strong>Nota:</strong> questa funzione lavora su una planimetria edilizia. Non misura la superficie di una particella disegnandone il contorno sulla mappa catastale.
+      </div>
+    </div>
+
+    <div class="col-12 col-xl-5">
+      {% if result %}
+      {% set comparison = result.comparison|default({}) %}
+      {% set status = comparison.status|default('unavailable') %}
+      {% set status_labels = {'match': 'Compatibile entro la tolleranza', 'mismatch': 'Scostamento oltre la tolleranza', 'unavailable': 'Confronto non disponibile'} %}
+      {% set status_classes = {'match': 'success', 'mismatch': 'warning', 'unavailable': 'secondary'} %}
+      <section class="card border-0 shadow-sm" aria-labelledby="floor-plan-result-title" aria-live="polite">
+        <div class="card-header bg-body d-flex align-items-center justify-content-between gap-2 flex-wrap">
+          <h2 class="h5 mb-0" id="floor-plan-result-title">Risultato</h2>
+          <span class="badge text-bg-{{ status_classes.get(status, 'secondary') }}">{{ status_labels.get(status, status) }}</span>
+        </div>
+        <div class="card-body">
+          <dl class="row mb-0">
+            <dt class="col-7">Superficie stimata dalla planimetria</dt>
+            <dd class="col-5 text-end fw-semibold">{% if comparison.estimated_area_m2 is not none %}{{ comparison.estimated_area_m2 }} m²{% else %}—{% endif %}</dd>
+            <dt class="col-7">Superficie in visura</dt>
+            <dd class="col-5 text-end">{% if comparison.visura_area_m2 is not none %}{{ comparison.visura_area_m2 }} m²{% else %}—{% endif %}</dd>
+            <dt class="col-7">Differenza (stima − visura)</dt>
+            <dd class="col-5 text-end">{% if comparison.difference_m2 is not none %}{{ comparison.difference_m2 }} m²{% else %}—{% endif %}</dd>
+            <dt class="col-7">Scostamento percentuale</dt>
+            <dd class="col-5 text-end">{% if comparison.difference_percent is not none %}{{ (comparison.difference_percent * 100)|round(2) }}%{% else %}—{% endif %}</dd>
+            <dt class="col-7">Tolleranza applicata</dt>
+            <dd class="col-5 text-end">{% if comparison.allowed_difference_m2 is not none %}± {{ comparison.allowed_difference_m2 }} m²{% else %}—{% endif %}</dd>
+          </dl>
+        </div>
+        {% if result.floor_plan %}
+        <details class="border-top">
+          <summary class="px-3 py-2 small fw-semibold">Dettagli restituiti dal workflow</summary>
+          <pre class="small bg-body-tertiary p-3 m-0 overflow-auto" style="max-height: 24rem">{{ result.floor_plan|tojson(indent=2) }}</pre>
+        </details>
+        {% endif %}
+      </section>
+      {% else %}
+      <section class="card border-0 bg-body-tertiary" aria-labelledby="floor-plan-about-title">
+        <div class="card-body">
+          <h2 class="h5" id="floor-plan-about-title"><i class="fas fa-circle-info text-primary me-2" aria-hidden="true"></i>Come funziona</h2>
+          <ol class="mb-0 ps-3">
+            <li class="mb-2">Calibra la planimetria usando una misura reale di riferimento.</li>
+            <li class="mb-2">Conferma le dimensioni o i perimetri degli ambienti nel file JSON.</li>
+            <li>Confronta la stima con la superficie catastale, se fornisci una visura.</li>
+          </ol>
+        </div>
+      </section>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

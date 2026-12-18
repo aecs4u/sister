@@ -2727,6 +2727,294 @@ async def get_document_by_id(doc_id: int) -> dict | None:
     return record
 
 
+_UNIT_DOSSIER_ID_RE = re.compile(r"([A-Z0-9]{2,4})_(FG|TF)(\d+)_PT(\d+)(?:_SUB(\d+))?")
+_CADASTRAL_COMUNE_CODE_RE = re.compile(r"[A-Z]\d{3}")
+
+# Document groups shown on the dossier page, in display order.
+UNIT_DOSSIER_DOCUMENT_GROUPS: dict[str, str] = {
+    "visura": "Visure catastali",
+    "planimetria": "Planimetrie",
+    "ispezione": "Ispezioni ipotecarie",
+    "soggetto": "Visure per soggetto",
+    "document": "Altri documenti",
+}
+
+
+def _unit_dossier_document_group(document: Document) -> str:
+    name = (document.file_name or "").casefold()
+    document_type = (document.document_type or "").casefold()
+    if name.startswith("plan_") or "planimetri" in document_type:
+        return "planimetria"
+    if document_type in {"ispezione_ipotecaria", "visura_ipotecaria", "titolo_telematico"} or name.startswith("isp_"):
+        return "ispezione"
+    if document_type == "visura_soggetto" or name.startswith("vs_"):
+        return "soggetto"
+    if document_type.startswith("visura") or name.startswith("vi_"):
+        return "visura"
+    return "document"
+
+
+def _unit_dossier_document_name(document: Document, group: str) -> str:
+    if document.title:
+        return document.title
+    name = (document.file_name or "").casefold()
+    if group == "visura":
+        return "Visura storica fabbricato" if name.startswith("vi_sto") else "Visura fabbricato"
+    if group == "planimetria":
+        return "Planimetria catastale"
+    if group == "ispezione":
+        return "Ispezione ipotecaria"
+    if group == "soggetto":
+        return "Visura per soggetto"
+    return document.file_name or "Documento"
+
+
+async def get_unit_dossier_database_data(dossier_id: str) -> dict | None:
+    """Build dossier metadata from the canonical cadastral and document tables.
+
+    The dossier ID prefix is either the comune's cadastral code (``H199_FG…``) or, as in the
+    stored file names (``utils._unique_document_stem``), the province (``RA_FG…``); the sezione is
+    not in the ID and comes from the matched unit.
+    Documents are those of the matched unit plus every archived file whose name embeds
+    the dossier ID: repeated imports left the same unit split over several
+    ``cadastral_unit`` rows, some without comune or section.
+    """
+    match = _UNIT_DOSSIER_ID_RE.fullmatch(dossier_id or "")
+    if not match:
+        return None
+
+    qualifier, registry, sheet, parcel, subunit = match.groups()
+    cadastre_type = "F" if registry == "FG" else "T"
+    unit_query = (
+        select(CadastralUnit, IstatMunicipality)
+        .join(IstatMunicipality, CadastralUnit.comune_id == IstatMunicipality.numeric_code)
+        .where(
+            CadastralUnit.cadastre_type == cadastre_type,
+            CadastralUnit.sheet == sheet,
+            CadastralUnit.parcel == parcel,
+            CadastralUnit.subunit == subunit if subunit else CadastralUnit.subunit.is_(None),
+        )
+        .order_by(CadastralUnit.id)
+    )
+    if _CADASTRAL_COMUNE_CODE_RE.fullmatch(qualifier):
+        unit_query = unit_query.where(IstatMunicipality.cadastral_code == qualifier)
+    else:
+        unit_query = unit_query.where(IstatMunicipality.province_abbreviation == qualifier)
+
+    # The ID must be a whole token of the file name: SUB8 is not SUB80, a parcel is not one of its subalterni.
+    name_pattern = rf"(^|_){dossier_id}(_{'' if subunit else '(?!SUB)'}|\.)"
+
+    async with _get_session_factory()() as session:
+        candidate_rows = (await session.execute(unit_query)).all()
+        if not candidate_rows:
+            return None
+
+        candidate_ids = [unit.id for unit, _municipality in candidate_rows]
+        property_rows = (
+            await session.execute(
+                select(Property)
+                .where(Property.cadastral_unit_id.in_(candidate_ids))
+                .order_by(Property.id.desc())
+            )
+        ).scalars().all()
+        document_rows = (
+            await session.execute(
+                select(Document)
+                .where(
+                    or_(
+                        Document.cadastral_unit_id.in_(candidate_ids),
+                        Document.file_name.regexp_match(name_pattern),
+                    )
+                )
+                .order_by(Document.reference_date.desc().nullslast(), Document.id.desc())
+            )
+        ).scalars().all()
+        # Superficie catastale (DPR 138/98) of the visura XML: "Totale" and "Totale escluse aree scoperte".
+        from .visura_xml_models import BuildingUnit
+
+        surface_rows = (
+            await session.execute(
+                select(BuildingUnit.cadastral_unit_id, BuildingUnit.total_area_sqm, BuildingUnit.excluded_area_sqm)
+                .where(
+                    BuildingUnit.cadastral_unit_id.in_(candidate_ids),
+                    BuildingUnit.is_current.is_(True),
+                    BuildingUnit.total_area_sqm.is_not(None),
+                )
+                .order_by(BuildingUnit.document_id.desc())
+            )
+        ).all()
+
+    properties_by_unit: dict[int, list[Property]] = {}
+    documents_by_unit: dict[int, list[Document]] = {}
+    for prop in property_rows:
+        properties_by_unit.setdefault(prop.cadastral_unit_id, []).append(prop)
+    for document in document_rows:
+        documents_by_unit.setdefault(document.cadastral_unit_id, []).append(document)
+
+    def activity_score(row: tuple[CadastralUnit, IstatMunicipality]) -> int:
+        unit_id = row[0].id
+        return len(properties_by_unit.get(unit_id, ())) + len(documents_by_unit.get(unit_id, ()))
+
+    ranked = sorted(candidate_rows, key=lambda row: (activity_score(row), row[0].section is not None), reverse=True)
+    if len(ranked) > 1 and activity_score(ranked[0]) == activity_score(ranked[1]):
+        # Same sheet/parcel in two comuni or sezioni with equal evidence: do not choose silently.
+        return None
+
+    unit, municipality = ranked[0]
+
+    def _number(value: Any) -> float | None:
+        return float(value) if value is not None else None
+
+    # One row is stored per search: show each distinct cadastral record once.
+    properties: list[dict[str, Any]] = []
+    seen_properties: set[tuple] = set()
+    for prop in properties_by_unit.get(unit.id, []):
+        record = {
+            "address": prop.address,
+            "category": prop.category,
+            "cadastral_class": prop.cadastral_class,
+            "census_zone": prop.census_zone,
+            "partita": prop.partita,
+            "consistency_value": _number(prop.consistency_value),
+            "consistency_unit": prop.consistency_unit,
+            "consistency_sqm": _number(prop.consistency_sqm),
+            "consistency_rooms": _number(prop.consistency_rooms),
+            "area_sqm": _number(prop.area_sqm),
+            "income_eur": _number(prop.income_eur),
+        }
+        key = tuple(record.values())
+        if key in seen_properties:
+            continue
+        seen_properties.add(key)
+        properties.append(record)
+
+    files = []
+    seen_documents: set[int] = set()
+    for document in document_rows:
+        if document.id in seen_documents:
+            continue
+        if document.cadastral_unit_id != unit.id and not re.search(name_pattern, document.file_name or ""):
+            continue  # a document of an equally numbered unit in another comune or section
+        seen_documents.add(document.id)
+        file_path = document_file_path(document.file_name)
+        original_available = bool(file_path and Path(file_path).is_file())
+        group = _unit_dossier_document_group(document)
+        files.append(
+            {
+                "id": f"database-document-{document.id}",
+                "name": _unit_dossier_document_name(document, group),
+                "filename": document.file_name,
+                "description": document.file_format or "Documento registrato in SISTER",
+                "category": "document",
+                "group": group,
+                "view_url": f"/documents/{document.id}",
+                "download_url": f"/documents/{document.id}/download" if original_available else None,
+                "reference_date": document.reference_date.isoformat() if document.reference_date else None,
+                "original_available": original_available,
+                "size_bytes": document.file_size,
+            }
+        )
+
+    return {
+        "unit": {
+            "identifier": dossier_id,
+            "municipality": municipality.italian_name or municipality.name,
+            "municipality_code": municipality.cadastral_code or qualifier,
+            "province": municipality.province_abbreviation or "Non disponibile",
+            "section": unit.section or "Non specificata",
+            "sheet": unit.sheet,
+            "parcel": unit.parcel,
+            "subunit": unit.subunit or "—",
+            "type": "unità immobiliare urbana" if unit.subunit else "particella catastale",
+            "registry": "Fabbricati" if cadastre_type == "F" else "Terreni",
+        },
+        "properties": properties,
+        "files": files,
+        "visura_surface": next(
+            (
+                {"total_m2": _number(total), "excluded_m2": _number(excluded)}
+                for unit_id, total, excluded in surface_rows
+                if unit_id == unit.id
+            ),
+            None,
+        ),
+    }
+
+
+async def list_unit_dossier_database_summaries() -> list[dict[str, Any]]:
+    """List cadastral identities represented by archived documents or property rows."""
+    property_counts = (
+        select(Property.cadastral_unit_id.label("unit_id"), func.count(Property.id).label("property_count"))
+        .where(Property.cadastral_unit_id.is_not(None))
+        .group_by(Property.cadastral_unit_id)
+        .subquery()
+    )
+    document_counts = (
+        select(Document.cadastral_unit_id.label("unit_id"), func.count(Document.id).label("file_count"))
+        .where(Document.cadastral_unit_id.is_not(None))
+        .group_by(Document.cadastral_unit_id)
+        .subquery()
+    )
+    rows_by_id: dict[str, dict[str, Any]] = {}
+    async with _get_session_factory()() as session:
+        rows = (
+            await session.execute(
+                select(
+                    CadastralUnit,
+                    IstatMunicipality,
+                    func.coalesce(property_counts.c.property_count, 0),
+                    func.coalesce(document_counts.c.file_count, 0),
+                )
+                .join(IstatMunicipality, CadastralUnit.comune_id == IstatMunicipality.numeric_code)
+                .outerjoin(property_counts, property_counts.c.unit_id == CadastralUnit.id)
+                .outerjoin(document_counts, document_counts.c.unit_id == CadastralUnit.id)
+                .where(CadastralUnit.cadastre_type.in_(("F", "T")))
+            )
+        ).all()
+
+    for unit, municipality, property_count, file_count in rows:
+        if not (property_count or file_count):
+            continue
+        registry = "FG" if unit.cadastre_type == "F" else "TF"
+        qualifier = municipality.cadastral_code or unit.section or ""
+        qualifier = str(qualifier).strip().upper()
+        sheet = str(unit.sheet or "").strip().upper()
+        parcel = str(unit.parcel or "").strip().upper()
+        subunit = str(unit.subunit).strip().upper() if unit.subunit is not None else ""
+        dossier_id = f"{qualifier}_{registry}{sheet}_PT{parcel}"
+        if subunit:
+            dossier_id += f"_SUB{subunit}"
+        if not _UNIT_DOSSIER_ID_RE.fullmatch(dossier_id):
+            continue
+
+        municipality_name = municipality.italian_name or municipality.name or "Comune non indicato"
+        summary = {
+            "id": dossier_id,
+            "title": f"{municipality_name} · Foglio {sheet} · Particella {parcel}"
+            + (f" · Sub. {subunit}" if subunit else ""),
+            "created_at": "",
+            "unit": {
+                "identifier": dossier_id,
+                "municipality": municipality_name,
+                "province": municipality.province_abbreviation or "",
+                "section": unit.section or "",
+                "sheet": sheet,
+                "parcel": parcel,
+                "subunit": subunit or "—",
+            },
+            "file_count": int(file_count or 0),
+            "property_count": int(property_count or 0),
+            "source": "SISTER",
+        }
+        current = rows_by_id.get(dossier_id)
+        if current is None or summary["file_count"] + summary["property_count"] > (
+            current["file_count"] + current["property_count"]
+        ):
+            rows_by_id[dossier_id] = summary
+
+    return sorted(rows_by_id.values(), key=lambda row: row["id"])
+
+
 async def get_identical_document_sources(doc_id: int, *, limit: int = 25) -> list[dict[str, Any]]:
     """Find same-parcel archive records that store the exact same XML content as one document."""
     target_content = (

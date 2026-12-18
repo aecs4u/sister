@@ -856,6 +856,10 @@ try:
 
     app.include_router(web_router)
 
+    from .google_drive_oauth import router as google_drive_oauth_router
+
+    app.include_router(google_drive_oauth_router)
+
     try:
         from .purchases_billing import mount_billing
 
