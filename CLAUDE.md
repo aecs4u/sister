@@ -183,6 +183,17 @@ uv run sister build dossier-graph --seed <CF|PIVA>
   dossiers of documents they purchased (only those documents + their own Drive files; shared cloud/local files stay admin-only) and
   query-response dossiers about a granted subject or a parcel of their documents. Detail/file routes answer 404 outside the scope;
   the 3D viewer routes stay admin-only.
+- **Prices live only in the database** (table `price`, model `db_models.Price`, module `sister/prices.py`, migration
+  `20261219_price_list`). One row per product: `document`, `subject:person|company`, `query:<api path>` (paid queries: OpenAPI
+  equivalent in `base_eur` + `uplift_pct`, 22 = VAT, credits at 100 per euro), `ade:<kind>` (AdE fees; `measured_on` older than
+  30 days makes a mortgage quote refuse, `ade_tariff.measured_rate`). Nothing else may carry a price: no `SISTER_*_PRICE_*` /
+  `*_CREDITS` environment variable, no euro amount in a template (`tests/test_price_list.py` guards both), no OpenData lookup
+  (OpenData's `/api/pricing` prices OpenData's own API). Rows load at startup and every 60 s into an in-process snapshot so the
+  synchronous readers (`purchases_billing`, templates) never wait on the database; before the first load there is no price and
+  the paid action stays unavailable. Edit with `sister db prices` / `sister db price-set` (live within a minute); the page
+  `/prices` renders the list (supplier cost and margin for admins only). Stripe's own price object must match the `amount_eur`
+  of its row: the row's `stripe_price_id` is what is charged, `amount_eur` only what is shown. Tests set a list with
+  `tests/price_fixtures.use_prices`.
 - The interactive API docs (`/docs`, `/redoc`, `/openapi.json`) require sign-in like the web UI (`main._docs_auth`); `/health` stays public.
 - Saved results are kept in the database indefinitely. `RESPONSE_TTL_SECONDS` (6 h) only governs the in-memory cache; deleting
   database rows is opt-in via `DB_RETENTION_SECONDS` (default 0 = never). (It used to reuse the cache TTL, which silently purged

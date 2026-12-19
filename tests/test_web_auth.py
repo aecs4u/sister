@@ -222,26 +222,13 @@ async def test_query_access_requires_configured_price_wallet_and_result_secret(m
 
 @pytest.mark.asyncio
 async def test_query_price_lookup_uses_command_price_then_shared_fallback(monkeypatch):
-    monkeypatch.setattr(web, "_query_price_cache", None)
-    monkeypatch.setattr(web, "_query_price_cache_until", 0)
-    monkeypatch.setattr(web, "_query_price_failure_until", 0)
+    from tests.price_fixtures import rec, use_prices
 
-    class _Response:
-        status_code = 200
-
-        def json(self):
-            return {
-                "pricing": [
-                    {"endpoint": "POST /visura/soggetto", "customer_credits": 27},
-                    {"endpoint": "POST /visura/query", "customer_credits": 8},
-                ]
-            }
-
-    async def _opendata_get(path):
-        assert path == "/api/pricing"
-        return _Response()
-
-    monkeypatch.setattr(web, "_opendata_get", _opendata_get)
+    use_prices(
+        monkeypatch,
+        rec("query:/visura/soggetto", category="query", amount="0.27", credits=27),
+        rec("query:/visura/query", category="query", amount="0.08", credits=8),
+    )
     assert await web._query_product_cost("/visura/soggetto") == Decimal("27")
     assert await web._query_product_cost("/visura/nota", allow_shared_fallback=True) == Decimal("8")
     assert await web._query_product_price("/visura/nota", allow_shared_fallback=True) == (
@@ -251,30 +238,25 @@ async def test_query_price_lookup_uses_command_price_then_shared_fallback(monkey
 
 
 @pytest.mark.asyncio
-async def test_query_price_lookup_caches_upstream_failure_briefly(monkeypatch):
-    from types import SimpleNamespace
+async def test_query_prices_come_from_the_price_list_only(monkeypatch):
+    """No OpenData call, no environment: an unloaded list has no prices (a paid query fails closed)."""
+    from sister import prices
+    from tests.price_fixtures import rec, use_prices
 
-    monkeypatch.setattr(web, "_query_price_cache", None)
-    monkeypatch.setattr(web, "_query_price_cache_until", 0)
-    monkeypatch.setattr(web, "_query_price_failure_until", 0)
-    clock = [100.0]
-    monkeypatch.setattr(web, "time", SimpleNamespace(monotonic=lambda: clock[0]))
-    calls = 0
+    async def _must_not_be_called(path):  # pragma: no cover - the assertion is that it never runs
+        raise AssertionError("query prices must not be fetched from OpenData")
 
-    async def _opendata_get(path):
-        nonlocal calls
-        assert path == "/api/pricing"
-        calls += 1
-        return SimpleNamespace(status_code=500)
+    monkeypatch.setattr(web, "_opendata_get", _must_not_be_called)
+    monkeypatch.setenv("SISTER_QUERY_SHARED_PRICE_PATH", "/visura/other")
 
-    monkeypatch.setattr(web, "_opendata_get", _opendata_get)
-    assert await web._query_product_prices() is None
-    assert await web._query_product_prices() is None
-    assert calls == 1
+    async def _no_load():
+        return None
 
-    clock[0] += web._QUERY_PRICE_FAILURE_CACHE_SECONDS + 1
-    assert await web._query_product_prices() is None
-    assert calls == 2
+    monkeypatch.setattr(prices, "refresh", _no_load)
+    monkeypatch.setattr(prices, "_snapshot", None)
+    assert await web._query_product_prices() is None  # never loaded: nothing to charge against
+    use_prices(monkeypatch, rec("document", amount="12"), rec("query:/Visura/Soggetto/", category="query", credits=232))
+    assert await web._query_product_prices() == {"/visura/soggetto": Decimal("232")}
 
 
 @pytest.mark.asyncio

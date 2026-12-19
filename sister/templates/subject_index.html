@@ -37,7 +37,7 @@
     {"label": "Con formalità attive", "value": "{:,}".format(stats.with_live_burdens|int).replace(",", "."), "icon": "fa-file-signature", "color": "secondary" if not stats.with_live_burdens else "warning", "url": route ~ "/?f_live_burdens=%3E0"},
     {"label": "Fabbricati", "value": "{:,}".format(stats.buildings|int).replace(",", "."), "icon": "fa-building", "color": "success", "url": route ~ "/?f_buildings=%3E0&sort=buildings&dir=desc"},
     {"label": "Terreni", "value": "{:,}".format(stats.land|int).replace(",", "."), "icon": "fa-seedling", "color": "success", "url": route ~ "/?f_land=%3E0&sort=land&dir=desc"},
-    {"label": "Valore catastale pro quota", "value": it_money(stats.value_share, decimals=0), "icon": "fa-euro-sign", "color": "primary", "url": route ~ "/?sort=cadastral_value_share&dir=desc"}
+    {"label": "Valore catastale pro quota", "value": stats.value_share|it_money(decimals=0), "icon": "fa-euro-sign", "color": "primary", "url": route ~ "/?sort=cadastral_value_share&dir=desc"}
 ] %}
 <div class="row row-cols-2 row-cols-lg-3 row-cols-xl-6 g-3 mb-3">
     {% for card in summary_cards %}

@@ -32,6 +32,8 @@ class MeasuredRate:
         }
 
 
+# The seed of the ``ade:*`` rows of the price list (migration ``20261219_price_list``). Quotes read the database
+# through ``measured_rate``; this table is only what a quote falls back on before the price list has ever loaded.
 RATES = {
     "inspection_office": MeasuredRate(
         "inspection", Decimal("6.40"), date(2026, 11, 11), "accepted office cost pages T 91777 and T 79390; 11/11 receipt"
@@ -44,6 +46,17 @@ RATES = {
     ),
     "title": MeasuredRate("title", Decimal("8.00"), date(2026, 11, 11), "11/11 receipt and fee notice"),
 }
+
+
+def measured_rate(key: str) -> MeasuredRate:
+    """The AdE fee for ``key`` from the price list (``ade:<key>``); the seed table only before the list has loaded."""
+    from . import prices
+
+    record = prices.get(f"ade:{key}")
+    if record is None or record.amount_eur is None:
+        return RATES[key]
+    seed = RATES[key]
+    return MeasuredRate(seed.kind, record.amount_eur, record.measured_on or seed.measured_on, record.source or seed.source)
 
 
 @dataclass(frozen=True)
@@ -116,7 +129,7 @@ async def _quote_search(search_id: int, ordinals: list[int], *, kind: str, fmt: 
 
     today = as_of or date.today()
     selected = tuple(dict.fromkeys(int(value) for value in ordinals))
-    rate = RATES[kind]
+    rate = measured_rate(kind)
     async with _get_session_factory()() as session:
         search = await session.get(MortgageSearch, int(search_id))
         if search is None:
@@ -343,7 +356,7 @@ async def quote_richieste_save(search_id: int, portal_request_id: str, portal_ro
                 portal_amount = Decimal(raw).quantize(Decimal("0.01"))
             except Exception:
                 portal_amount = None
-        rate = RATES[request.kind]
+        rate = measured_rate(request.kind)
         if portal_amount == 0:
             raise ValueError("zero_cost_non_receipt_requires_review")
         if portal_amount is not None and portal_amount > 0:
@@ -406,9 +419,9 @@ async def quote_inspection(search_id: int, *, portal_amount: Decimal | None = No
     async with _get_session_factory()() as session:
         search = await session.get(MortgageSearch, int(search_id))
     if search is None:
-        rate = RATES["inspection_office"]
+        rate = measured_rate("inspection_office")
         return PaidQuote(int(search_id), "inspection", (), (), ({"reason": "search_not_found"},), (), None, rate, True, datetime.now(timezone.utc))
-    rate = RATES["inspection_national" if search.scope == "national" else "inspection_office"]
+    rate = measured_rate("inspection_national" if search.scope == "national" else "inspection_office")
     if portal_amount is not None:
         amount = Decimal(portal_amount)
         line = QuoteLine("inspection", (), 1, amount, amount)

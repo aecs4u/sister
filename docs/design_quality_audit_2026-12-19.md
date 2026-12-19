@@ -52,6 +52,13 @@ action buttons); a careful dark theme; clear empty states with a next step on Fa
   the problem in plain words ("Le query non sono ancora disponibili per il tuo account — contatta l'assistenza") and offers a way out.
   (c) Hide or disable the nav item, with a tooltip, while `_query_access_error` is set. (d) Add a startup check that logs or
   alerts when the price list is empty in production.
+- **Resolution (2026-12-19, not yet deployed):** prices now live only in SISTER's own database (table `price`, migration
+  `20261219_price_list`, `sister db prices|price-set`, page `/prices`). The six Sister queries are seeded at the OpenAPI
+  equivalent + 22 %: `/visura/soggetto`, `/soggetto-immobili`, `/persona-giuridica`, `/soggetto-documento` € 2,318 (232 credits),
+  `/visura` and `/visura/intestati` € 1,2078 (121 credits). Sister no longer asks OpenData for prices, so the OpenData outage
+  below cannot make Query unavailable. Unpriced queries (`visura-storica`, `elenco-immobili`, maps, ispezioni, ipotecarie)
+  stay unavailable to non-admins until a row is added. AdE fees measured on 2026-11-11 are now 38 days old and make mortgage
+  quotes refuse (`mortgage_request_tariff_stale`) until re-measured: `sister db price-set ade:note --amount ... --measured-on ...`.
 - **Production check (2026-12-19, read-only):** two faults, both outside the code above.
   1. The live `sister-service` has no `OPENDATA_API_URL`, so Sister asks `http://localhost:8024/api/pricing` and gets no
      answer. `.cloudrun.yml` now sets `https://opendata.aecs4u.com` (local change, not deployed).
@@ -62,8 +69,21 @@ action buttons); a careful dark theme; clear empty states with a next step on Fa
      handler's query fails with `column "is_active" does not exist` (reproduced by hand). A schema `opendata` at
      `20261023_company_endpoints` has those columns, but it is a one-off copy from 2026-11-18 that the service does not
      write to (its `users`, `refresh_tokens` and `companies` are behind `public`), so pointing the handler at it is not a fix.
-  - **Fix:** apply OpenData's migrations to `public` on production, after a dry run on a Neon branch (27 revisions, some
-    may assume the copy). Then set the customer prices of the `/visura*` endpoints and deploy Sister with `OPENDATA_API_URL`.
+  - **Dry run (2026-12-19, Neon branch `dryrun-migrations-2026-12-19`):** `alembic upgrade head` fails at the first revision
+    (`relation "company_full" does not exist`): `public` already has `companies`, so the schema was changed outside Alembic
+    and its recorded revision (`20260607_refresh`) is stale. The 27 migrations cannot simply be run; production `public`
+    was evidently built from the models, not from Alembic.
+  - **Drift against the models (checked column by column on the branch):** only 8 tables are missing
+    (`ref_cadastral_categories`, `ref_cadastral_groups`, `ref_mortgage_right_types`, `ref_property_natures`,
+    `risk_company_top_negative_records`, `risk_patrimoniale_procedures`, `risk_patrimoniale_procedure_parties`,
+    `risk_patrimoniale_procedure_party_roles`) plus 9 columns (`id` of 7 `ref_*` lookups, `ref_condition_states.is_active`,
+    and the four pricing columns, now added). No migration creates them. OpenData logged no missing-relation errors in the
+    last 7 days, so nothing visible depends on them yet. (An earlier version of this note listed billing columns; those
+    came from the stale `opendata` schema copy, which the service does not use, and are not needed by the models.)
+  - **Fix:** (a) DONE 2026-12-19: the four pricing columns were added to `public.openapi_pricing_tiers` on production
+    (additive); `/api/pricing` now answers 200 with 401 rows; (b) no catalogue row is a Sister path (`/visura` or `/visura/...`; the
+    existing ones are `/visura_catastale`) and no row has a customer price, so add at least `POST /visura/query` (Sister's
+    shared fallback) with the price the business sets; (c) decide how to reconcile the rest (create the 8 tables and 9 columns, then stamp `alembic_version` at head).
 
 ### 1.2 P0 — Mock content in Settings looks real
 - **Seen (`/settings#security`):** "Sessione corrente – Chrome on macOS – Rome, Italy" (the audit ran on Linux), "App mobile – iPhone
@@ -138,7 +158,7 @@ per path, which makes it harder to reason about.
 | `static/vendor/leaflet/images/layers-2x.png` (every map) | **404** → the layer-switch control is an empty white square |
 | Settings → Fatturazione (4 buttons) → `/dashboard/billing` | 404 |
 | Settings → API → `/dashboard/api-keys` | 404 |
-| About → "Sito AECS4U" → `https://aecs4u.com/` | **TLS handshake fails** (apex domain; `www.` works) |
+| About → "Sito AECS4U" → `https://aecs4u.com/` | **TLS handshake fails** on the apex domain. *Fixed:* the link now points to `https://www.aecs4u.com` (valid certificate, HTTP 200) |
 | `/sitemap.xml`, `/config` | 404 (JSON) |
 
 ### 1.9 P2 — `/documents/purchased` is reachable directly
@@ -292,6 +312,11 @@ auth/settings footer has a different structure (Legale / Supporto).
   map already does, and cache the per-subject computation (ETag on the saved search timestamp).
 - The 249 KB page for 8 properties against 85 KB for 35 suggests the stored historical visura is inlined. Check that
   `doc.view` / timelines are not duplicated per group.
+- **Deploy of 2026-12-19 (revision 00024):** `/persons/` and `/companies/` answered 500 after 53 s. The template called
+  `it_money()` as a function (only the filter exists); the 53 s were the logger formatting every local variable of every
+  frame (`tracebacks_show_locals=True`, 5000+ log lines, with personal and property data). Fixed: filter syntax, locals
+  opt-in via `SISTER_TRACEBACK_LOCALS`, `tests/test_production_regressions.py`. `/health` was a permanent 503 on the
+  web-only deployment; it now reports the database (200 `ok` / 503 `unavailable`).
 - **Production stability (Cloud Run, 7 days to 2026-12-19):** no out-of-memory kill. Hourly p99 memory peaked at 45 % of
   the 512 MiB limit; at most 2 instances. The only failure was revision `sister-service-00018-sq9` (2026-12-18 19:49 UTC),
   which never started: `init_db` refused a database at `20261218_user_google_drive_oauth` when the image expected
@@ -365,7 +390,7 @@ ricerca" grid lists **"CLI"** as a search type; "Inizia" and "Accedi alla dashbo
 **Later (P3)**
 13. One page-width system and footer; button style tokens; styled file inputs; radio spacing.
 14. Cut the jargon and the long explanatory paragraphs; separate developer content (/about, landing "CLI").
-15. Cache-bust SISTER's own static files as `immutable`; fix `aecs4u.com` apex TLS; restrict `/health` detail.
+15. Cache-bust SISTER's own static files as `immutable`; link to `www.aecs4u.com` (done); restrict `/health` detail.
 
 ---
 

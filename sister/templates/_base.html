@@ -42,6 +42,7 @@
     <a class="btn btn-sm btn-link{% if request.url.path == '/favorites' %} active{% endif %}" href="/favorites"{% if request.url.path == '/favorites' %} aria-current="page"{% endif %}><i class="fas fa-heart me-1" aria-hidden="true"></i>Preferiti</a>
     <a class="btn btn-sm btn-link{% if request.url.path.startswith('/valuation/cases') %} active{% endif %}" href="/valuation/cases"{% if request.url.path.startswith('/valuation/cases') %} aria-current="page"{% endif %}><i class="fas fa-folder-open me-1" aria-hidden="true"></i>Fascicoli</a>
     <a class="btn btn-sm btn-link{% if request.url.path == '/valuation' %} active{% endif %}" href="/valuation"{% if request.url.path == '/valuation' %} aria-current="page"{% endif %}><i class="fas fa-scale-balanced me-1" aria-hidden="true"></i>Metodo di valutazione</a>
+    <a class="btn btn-sm btn-link{% if request.url.path == '/prices' %} active{% endif %}" href="/prices"{% if request.url.path == '/prices' %} aria-current="page"{% endif %}><i class="fas fa-tags me-1" aria-hidden="true"></i>Listino</a>
     <a class="btn btn-sm btn-link{% if request.url.path == '/guide' %} active{% endif %}" href="/guide"{% if request.url.path == '/guide' %} aria-current="page"{% endif %}><i class="fas fa-book-open me-1" aria-hidden="true"></i>Guida</a>
     <div class="dropdown">
         <button class="btn btn-sm btn-link dropdown-toggle{% if request.url.path in ['/omi/valuation', '/3d', '/floor-plan', '/property-3d'] %} active{% endif %}"

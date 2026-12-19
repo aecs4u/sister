@@ -7,7 +7,7 @@ from ._runtime import console, project_root, run_db
 
 db_app = typer.Typer(
     name="db",
-    help="Gestione del database (migrate, status, backfill)",
+    help="Gestione del database (migrate, status, backfill, prices, price-set)",
     no_args_is_help=True,
 )
 
@@ -101,14 +101,23 @@ def db_backfill(
     limit: int = typer.Option(0, "--limit", help="Massimo di righe da elaborare (0 = tutte)"),
     dry_run: bool = typer.Option(False, "--dry-run", help="Conta i candidati senza scriverli"),
     contains: str = typer.Option(
-        "", "--contains", help="projections: solo le risposte il cui JSON contiene questo testo (es. immobili_intestatari)"
+        "",
+        "--contains",
+        help="projections: solo le risposte il cui JSON contiene questo testo (es. immobili_intestatari)",
     ),
 ):
     """Riempie le tabelle strutturate dai dati gia' salvati (JSON delle risposte e XML dei documenti)."""
     from .. import database, xml_ingest
 
     if what not in {
-        "all", "projections", "xml", "holdings", "names", "history", "mortgage-searches", "mortgage-notes",
+        "all",
+        "projections",
+        "xml",
+        "holdings",
+        "names",
+        "history",
+        "mortgage-searches",
+        "mortgage-notes",
         "mortgage-inspection-summaries",
     }:
         raise typer.BadParameter(
@@ -126,7 +135,9 @@ def db_backfill(
         result: dict = {}
         try:
             if what in {"all", "projections"}:
-                result["projections"] = await database.backfill_projections(limit=limit or None, contains=contains or None)
+                result["projections"] = await database.backfill_projections(
+                    limit=limit or None, contains=contains or None
+                )
                 console.print(f"Risposte: {result['projections']}")
             if what in {"all", "mortgage-searches"}:
                 result["mortgage_searches"] = await database.backfill_mortgage_searches(limit=limit or None)
@@ -184,3 +195,117 @@ def db_backfill(
     result = run_db(_run)
     if _runtime.json_output_enabled():
         _runtime.emit_data(result)
+
+
+@db_app.command("prices")
+def db_prices():
+    """Elenca il listino (tabella ``price``): l'unica fonte dei prezzi."""
+    from .. import prices
+
+    async def _load():
+        await prices.refresh()
+        return [
+            {
+                "code": r.code,
+                "category": r.category,
+                "label": r.label,
+                "amount_eur": None if r.amount_eur is None else str(r.amount_eur),
+                "credits": None if r.credit_price is None else str(r.credit_price),
+                "base_eur": None if r.base_eur is None else str(r.base_eur),
+                "uplift_pct": None if r.uplift_pct is None else str(r.uplift_pct),
+                "measured_on": r.measured_on.isoformat() if r.measured_on else None,
+            }
+            for r in sorted(prices.snapshot().values(), key=lambda r: (r.category, r.code))
+        ]
+
+    rows = run_db(_load)
+    for row in rows:
+        console.print(
+            f"{row['code']:<36} {row['amount_eur'] or '-':>10} EUR  {row['credits'] or '-':>7} crediti  {row['label']}"
+        )
+    _runtime.emit_data(rows)
+
+
+@db_app.command("price-set")
+def db_price_set(
+    code: str = typer.Argument(
+        ..., help="Codice: document, subject:person, subject:company, query:/visura/..., ade:note"
+    ),
+    amount: str = typer.Option(None, "--amount", help="Prezzo al cliente in euro"),
+    credits: str = typer.Option(None, "--credits", help="Prezzo in crediti (100 per euro)"),
+    base: str = typer.Option(None, "--base", help="Costo base (equivalente OpenAPI) in euro"),
+    uplift: str = typer.Option(None, "--uplift", help="Ricarico in percentuale sul costo base (22 = IVA)"),
+    stripe_price: str = typer.Option(None, "--stripe-price", help="ID del prezzo Stripe"),
+    label: str = typer.Option(None, "--label", help="Nome mostrato (obbligatorio per un nuovo codice)"),
+    measured_on: str = typer.Option(None, "--measured-on", help="Data di rilevazione AAAA-MM-GG (tariffe AdE)"),
+    inactive: bool = typer.Option(False, "--inactive", help="Disattiva il prezzo"),
+):
+    """Crea o aggiorna un prezzo; con --base e --uplift senza --amount il prezzo è calcolato."""
+    from datetime import date
+    from decimal import Decimal, InvalidOperation
+
+    from .. import prices
+    from ..db_models import Price
+
+    category = {"document": "document", "subject": "subject", "query": "query", "ade": "ade_fee"}.get(
+        code.split(":", 1)[0]
+    )
+    if category is None:
+        console.print("[red]Codice non valido: usa document, subject:..., query:... o ade:...[/red]")
+        raise typer.Exit(2)
+
+    def _decimal(value, name):
+        if value is None:
+            return None
+        try:
+            number = Decimal(value)
+        except InvalidOperation:
+            console.print(f"[red]{name} non è un numero: {value}[/red]")
+            raise typer.Exit(2) from None
+        if not number.is_finite() or number < 0:
+            console.print(f"[red]{name} deve essere zero o positivo[/red]")
+            raise typer.Exit(2)
+        return number
+
+    async def _apply():
+        from sqlalchemy import select
+
+        from ..database import _get_session_factory
+
+        async with _get_session_factory()() as session:
+            row = (await session.execute(select(Price).where(Price.code == code))).scalars().first()
+        if row is None and not label:
+            console.print("[red]Un nuovo codice richiede --label[/red]")
+            raise typer.Exit(2)
+        amount_eur = _decimal(amount, "--amount")
+        base_eur = _decimal(base, "--base") if base is not None else (row.base_eur if row else None)
+        uplift_pct = _decimal(uplift, "--uplift") if uplift is not None else (row.uplift_pct if row else None)
+        if amount_eur is None and (base is not None or uplift is not None):
+            amount_eur = None  # recomputed by upsert from base and uplift
+        elif amount_eur is None and row is not None:
+            amount_eur = row.amount_eur
+        await prices.upsert(
+            code,
+            category=category,
+            label=label or row.label,
+            amount_eur=amount_eur,
+            credits=_decimal(credits, "--credits") if credits is not None else (row.credits if row else None),
+            base_eur=base_eur,
+            uplift_pct=uplift_pct,
+            stripe_price_id=stripe_price if stripe_price is not None else (row.stripe_price_id if row else None),
+            description=row.description if row else None,
+            source=row.source if row else "sister db price-set",
+            measured_on=date.fromisoformat(measured_on) if measured_on else (row.measured_on if row else None),
+            is_active=not inactive,
+            updated_by="cli",
+        )
+        return prices.get(code)
+
+    record = run_db(_apply)
+    if record is None:
+        console.print(f"[yellow]{code} salvato ma non attivo.[/yellow]")
+    else:
+        console.print(
+            f"[green]{record.code}: {record.amount_label or '-'} / {record.credit_price or '-'} crediti[/green]"
+        )
+    _runtime.emit_data({"code": code, "saved": True})

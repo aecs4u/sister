@@ -4,20 +4,19 @@ The entitlement stays the ``document_purchase`` table (``database.create_documen
 *fulfils* it from a paid Checkout session and starts such a session:
 
 * ``POST /documents/<id>/purchase`` (signed-in user) builds the Checkout session **on the server**: the price is the
-  configured ``SISTER_DOCUMENT_PRICE_ID`` (never a client value), the buyer's account key and the document id go into the
+  Stripe price of the ``document`` row of the price list (never a client value), the buyer's account key and the document id go into the
   session metadata. The shared ``create_checkout`` of ``aecs4u_billing`` adds the tenant (``site_id``) and checks
   ``ALLOWED_STRIPE_PRICE_IDS``.
 * the signed ``/webhooks/stripe`` route of ``aecs4u_billing`` (signature check, replay de-duplication, ``strict`` dispatch so
   a failed handler makes Stripe retry) calls ``fulfil_checkout_session`` for ``checkout.session.completed``. A
   ``payment_ref`` that was already used never grants twice.
 
-Stripe requires ``STRIPE_API_KEY``, ``STRIPE_WEBHOOK_SECRET``, and a product price ID. Documents use
-``SISTER_DOCUMENT_PRICE_ID``; persons and companies use their own ``SISTER_PERSON_PRICE_ID`` and
-``SISTER_COMPANY_PRICE_ID``. Add every configured price to ``ALLOWED_STRIPE_PRICE_IDS``. ``*_PRICE_CENTS`` settings label
-the price shown to the buyer.
+Stripe requires ``STRIPE_API_KEY``, ``STRIPE_WEBHOOK_SECRET`` and a Stripe price on the price list (table ``price``, module
+``prices``): ``document``, ``subject:person`` and ``subject:company``. Add every such price to ``ALLOWED_STRIPE_PRICE_IDS``.
+The amount shown to the buyer and the credit cost are the same rows: the database is the single source of truth.
 
-Prepaid credits (``aecs4u_billing.wallet``) are the second way to pay: ``SISTER_DOCUMENT_CREDITS`` is the cost of one
-document in credits, an admin loads credits on an account (``grant_credits``) and the buyer pays with ``pay_with_credits``
+Prepaid credits (``aecs4u_billing.wallet``) are the second way to pay: the ``credits`` of the ``document`` price is the cost of one
+document, an admin loads credits on an account (``grant_credits``) and the buyer pays with ``pay_with_credits``
 (debit → entitlement; the debit is refunded when the entitlement cannot be written). The wallet is durable
 (by default the package's SQL storage in SISTER's own PostgreSQL schema, tables ``billing_wallets`` / ``billing_transactions``;
 ``REDIS_URL`` selects Redis, ``SISTER_WALLET_STORAGE=memory`` an in-memory wallet for development and tests).
@@ -35,8 +34,10 @@ import os
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from decimal import ROUND_DOWN, Decimal, InvalidOperation
+from decimal import Decimal
 from typing import Any
+
+from . import prices
 
 logger = logging.getLogger(__name__)
 
@@ -44,25 +45,29 @@ ITEM_TYPE = "document"
 KEY_FIELD = "sister_user_key"
 
 
+def _stripe_keys_configured() -> bool:
+    return all(os.getenv(name, "").strip() for name in ("STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"))
+
+
+def document_price_id() -> str | None:
+    """The Stripe price of a document, from the price list (never an environment variable or a client value)."""
+    return prices.stripe_price_id("document")
+
+
 def billing_configured() -> bool:
-    """Whether Stripe payments for documents are switched on (every setting present)."""
-    return all(
-        os.getenv(name, "").strip() for name in ("STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET", "SISTER_DOCUMENT_PRICE_ID")
-    )
+    """Whether Stripe payments for documents are switched on (Stripe keys plus a Stripe price on the price list)."""
+    return _stripe_keys_configured() and document_price_id() is not None
 
 
 def subject_price_id(subject_type: str) -> str | None:
     """The server-configured Stripe price for one kind of entity."""
     if subject_type not in {"person", "company"}:
         return None
-    value = os.getenv(f"SISTER_{subject_type.upper()}_PRICE_ID", "").strip()
-    return value or None
+    return prices.stripe_price_id(f"subject:{subject_type}")
 
 
 def subject_billing_configured(subject_type: str) -> bool:
-    return bool(subject_price_id(subject_type)) and all(
-        os.getenv(name, "").strip() for name in ("STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET")
-    )
+    return bool(subject_price_id(subject_type)) and _stripe_keys_configured()
 
 
 def any_billing_configured() -> bool:
@@ -71,28 +76,19 @@ def any_billing_configured() -> bool:
 
 
 def subject_price_label(subject_type: str) -> str | None:
-    cents = os.getenv(f"SISTER_{subject_type.upper()}_PRICE_CENTS", "").strip()
-    if not cents.isdigit():
-        return None
-    return f"€ {int(cents) / 100:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    record = prices.get(f"subject:{subject_type}") if subject_type in {"person", "company"} else None
+    return record.amount_label if record else None
 
 
 def document_price_label() -> str | None:
-    cents = os.getenv("SISTER_DOCUMENT_PRICE_CENTS", "").strip()
-    if not cents.isdigit():
-        return None
-    return f"€ {int(cents) / 100:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    record = prices.get("document")
+    return record.amount_label if record else None
 
 
 def subject_credit_cost(subject_type: str) -> Decimal | None:
     if subject_type not in {"person", "company"}:
         return None
-    raw = os.getenv(f"SISTER_{subject_type.upper()}_CREDITS", "").strip()
-    try:
-        cost = Decimal(raw)
-    except Exception:  # noqa: BLE001 - missing or malformed setting means disabled
-        return None
-    return cost if cost.is_finite() and cost > 0 else None
+    return prices.credit_price(f"subject:{subject_type}")
 
 
 def subject_credits_enabled(subject_type: str) -> bool:
@@ -198,7 +194,7 @@ async def start_document_checkout(request: Any, user_key: str, email: str | None
     result = await create_checkout(
         request,
         CreateCheckoutRequest(
-            price_id=os.environ["SISTER_DOCUMENT_PRICE_ID"].strip(),
+            price_id=document_price_id() or "",
             success_url="/documents/purchased?session_id={CHECKOUT_SESSION_ID}",
             cancel_url="/documents",
             mode="payment",
@@ -432,12 +428,7 @@ def request_id_from_query_token(token: str, user_key: str) -> str | None:
 
 
 def credit_cost() -> Decimal | None:
-    raw = os.getenv("SISTER_DOCUMENT_CREDITS", "").strip()
-    try:
-        cost = Decimal(raw)
-    except Exception:  # noqa: BLE001 - empty or malformed setting means "off"
-        return None
-    return cost if cost > 0 else None
+    return prices.credit_price("document")
 
 
 def wallet_backend() -> str:
@@ -467,59 +458,6 @@ def normalize_query_price_path(value: Any) -> str:
     if " " in endpoint:
         endpoint = endpoint.rsplit(" ", 1)[-1]
     return "/" + endpoint.strip("/").lower() if endpoint.strip("/") else "/"
-
-
-def parse_query_price_catalog(payload: Any) -> dict[str, Decimal]:
-    """Read active SISTER query prices from OpenData's ``/api/pricing`` response.
-
-    ``customer_credits`` is preferred when supplied. The current OpenData pricing API exposes ``amount`` in EUR, so
-    that value is converted with the same integer truncation and 100 credits per euro used by OpenData's customer price editor.
-    Ambiguous duplicate endpoints are omitted so a price is never chosen arbitrarily.
-    """
-    if not isinstance(payload, dict) or not isinstance(payload.get("pricing"), list):
-        return {}
-
-    prices: dict[str, Decimal] = {}
-    ambiguous: set[str] = set()
-    for item in payload["pricing"]:
-        if not isinstance(item, dict):
-            continue
-        active = item.get("is_active", item.get("active", True))
-        if isinstance(active, bool):
-            is_active = active
-        elif isinstance(active, (int, Decimal)):
-            is_active = active == 1
-        else:
-            is_active = str(active).strip().lower() in {"1", "true", "yes", "on", "active"}
-        if not is_active:
-            continue
-        raw_endpoint = str(item.get("endpoint") or "").strip()
-        if " " in raw_endpoint and raw_endpoint.split(None, 1)[0].upper() != "POST":
-            continue
-        path = normalize_query_price_path(raw_endpoint)
-        if path == "/":
-            continue
-        raw_credits = item.get("customer_credits")
-        try:
-            if raw_credits is not None:
-                cost = Decimal(str(raw_credits))
-            else:
-                currency = str(item.get("currency") or payload.get("currency") or "EUR").upper()
-                if currency != "EUR":
-                    continue
-                raw_eur = item.get("amount", item.get("customer_cost_eur"))
-                cost = (Decimal(str(raw_eur)) * 100).to_integral_value(rounding=ROUND_DOWN)
-        except (InvalidOperation, TypeError, ValueError):
-            continue
-        if not cost.is_finite() or cost <= 0:
-            continue
-        if path in prices and prices[path] != cost:
-            ambiguous.add(path)
-        else:
-            prices[path] = cost
-    for path in ambiguous:
-        prices.pop(path, None)
-    return prices
 
 
 def query_credits_enabled(price_available: bool = True) -> bool:

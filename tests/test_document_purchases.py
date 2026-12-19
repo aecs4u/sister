@@ -298,12 +298,26 @@ async def test_sessions_that_are_not_a_paid_document_purchase_are_ignored(doc_id
 
 def test_billing_stays_off_without_stripe_settings(monkeypatch):
     from sister import purchases_billing as pb
+    from tests.price_fixtures import rec, use_prices
 
-    for name in ("STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET", "SISTER_DOCUMENT_PRICE_ID"):
+    for name in ("STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"):
         monkeypatch.delenv(name, raising=False)
+    use_prices(monkeypatch)
     assert pb.billing_configured() is False and pb.mount_billing(object()) is False
-    monkeypatch.setenv("SISTER_DOCUMENT_PRICE_CENTS", "129000")
+    assert pb.document_price_label() is None and pb.credit_cost() is None  # no row, no price
+    use_prices(monkeypatch, rec("document", amount="1290", price_id="price_doc"))
     assert pb.document_price_label() == "€ 1.290,00"
+    assert pb.billing_configured() is False  # a Stripe price alone is not enough without the Stripe keys
+    monkeypatch.setenv("STRIPE_API_KEY", "sk_test")
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_test")
+    assert pb.billing_configured() is True
+    # The environment is no longer a source of prices.
+    monkeypatch.setenv("SISTER_DOCUMENT_PRICE_CENTS", "100")
+    monkeypatch.setenv("SISTER_DOCUMENT_PRICE_ID", "price_env")
+    monkeypatch.setenv("SISTER_DOCUMENT_CREDITS", "5")
+    assert (
+        pb.document_price_label() == "€ 1.290,00" and pb.document_price_id() == "price_doc" and pb.credit_cost() is None
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -335,12 +349,13 @@ def test_subject_purchase_links_and_prices_are_type_specific(monkeypatch):
     assert pb.subject_from_purchase_token(token[:-2] + "xx") is None
     monkeypatch.setenv("STRIPE_API_KEY", "sk_test")
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_test")
-    monkeypatch.setenv("SISTER_PERSON_PRICE_ID", "price_person")
-    monkeypatch.setenv("SISTER_COMPANY_PRICE_ID", "price_company")
-    monkeypatch.setenv("SISTER_PERSON_PRICE_CENTS", "990")
-    monkeypatch.setenv("SISTER_COMPANY_PRICE_CENTS", "1490")
-    monkeypatch.setenv("SISTER_PERSON_CREDITS", "8")
-    monkeypatch.setenv("SISTER_COMPANY_CREDITS", "12")
+    from tests.price_fixtures import rec, use_prices
+
+    use_prices(
+        monkeypatch,
+        rec("subject:person", amount="9.90", credits=8, price_id="price_person"),
+        rec("subject:company", amount="14.90", credits=12, price_id="price_company"),
+    )
     assert pb.subject_billing_configured("person") and pb.subject_billing_configured("company")
     assert pb.subject_price_label("person") == "€ 9,90"
     assert pb.subject_price_label("company") == "€ 14,90"
@@ -363,43 +378,6 @@ def test_query_result_tokens_are_signed_and_bound_to_the_user(monkeypatch):
     assert pb.request_id_from_query_token(token, "id:someone-else") is None
     assert pb.request_id_from_query_token(token[:-2] + "xx", "id:buyer@example.it") is None
     assert pb.request_id_from_query_token("not-a-token", "id:buyer@example.it") is None
-
-
-def test_query_price_catalog_prefers_credit_products_and_converts_euro_prices():
-    from sister import purchases_billing as pb
-
-    prices = pb.parse_query_price_catalog(
-        {
-            "pricing": [
-                {"endpoint": "POST /visura/soggetto", "customer_credits": 37, "amount": 0.25},
-                {"endpoint": "/visura/query", "amount": 0.42},
-                {"endpoint": "/visura/inactive", "amount": 9, "is_active": False},
-                {"endpoint": "/visura/inactive-string", "amount": 9, "is_active": "0"},
-                {"endpoint": "/visura/inactive-label", "amount": 9, "active": "inactive"},
-                {"endpoint": "/visura/active-string", "customer_credits": 12, "is_active": "1"},
-                {"endpoint": "/visura/wrong-currency", "amount": 9, "currency": "USD"},
-            ]
-        }
-    )
-    assert prices == {
-        "/visura/soggetto": Decimal("37"),
-        "/visura/query": Decimal("42"),
-        "/visura/active-string": Decimal("12"),
-    }
-
-
-def test_query_price_catalog_omits_conflicting_duplicate_products():
-    from sister import purchases_billing as pb
-
-    prices = pb.parse_query_price_catalog(
-        {
-            "pricing": [
-                {"endpoint": "POST /visura/soggetto", "customer_credits": 30},
-                {"endpoint": "/visura/soggetto", "customer_credits": 35},
-            ]
-        }
-    )
-    assert prices == {}
 
 
 async def test_query_credit_debit_and_failure_refund(monkeypatch, wallet):
@@ -434,12 +412,14 @@ def wallet(monkeypatch):
 
 async def test_credits_are_off_without_a_cost_or_a_durable_wallet(monkeypatch):
     from sister import purchases_billing as pb
+    from tests.price_fixtures import rec, use_prices
 
-    for name in ("SISTER_DOCUMENT_CREDITS", "REDIS_URL", "SISTER_WALLET_ALLOW_VOLATILE", "SISTER_WALLET_STORAGE"):
+    for name in ("REDIS_URL", "SISTER_WALLET_ALLOW_VOLATILE", "SISTER_WALLET_STORAGE"):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setattr(database, "DATABASE_DSN", "postgresql://test@localhost/sister_test")
+    use_prices(monkeypatch)
     assert pb.credits_enabled() is False and await pb.pay_with_credits("id:a", 1) == "disabled"  # no cost set
-    monkeypatch.setenv("SISTER_DOCUMENT_CREDITS", "10")
+    use_prices(monkeypatch, rec("document", credits=10))
     assert (
         pb.wallet_backend() == "sql" and pb.credits_enabled() is True
     )  # SISTER's own PostgreSQL is the default wallet

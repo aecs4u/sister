@@ -90,10 +90,14 @@ from .territory import (
 
 log_level = os.getenv("LOG_LEVEL", "INFO").upper()
 
+# Tracebacks with local variables are opt-in (SISTER_TRACEBACK_LOCALS=true): they copy personal and property data into the
+# logs, and on Cloud Run formatting them for one template error took 53 s and 5000 log lines before the 500 was sent.
+_traceback_locals = os.getenv("SISTER_TRACEBACK_LOCALS", "").strip().lower() in {"1", "true", "yes"}
+
 log_handlers: list[logging.Handler] = [
     RichHandler(
         rich_tracebacks=True,
-        tracebacks_show_locals=True,
+        tracebacks_show_locals=_traceback_locals,
         show_time=True,
         show_path=False,
         markup=True,
@@ -244,6 +248,10 @@ async def _ensure_chrome_cdp() -> None:
 async def lifespan(app: FastAPI):
     global visura_service
     await init_db()
+    from . import prices as price_list
+
+    await price_list.refresh()
+    price_list.start()
     is_production = os.getenv("ENVIRONMENT", "development").strip().lower() == "production"
     app.state.query_catalog_usable = False if is_production else None
     if is_production:
@@ -301,6 +309,7 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        await price_list.stop()
         logger.info("Shutdown in corso, eseguendo logout...")
         if visura_service:
             try:
@@ -1644,12 +1653,19 @@ async def _health_check(request: Request, x_api_key: Optional[str] = Header(defa
                 if key.lower() not in {"content-length", "content-type"}
             },
         )
+    # Web-only deployment (Cloud Run): no SISTER browser service by design. Ready means the web app can reach its
+    # database; a permanent 503 here made every uptime check report the service as down.
+    try:
+        db_stats = await count_responses()
+    except Exception as exc:  # noqa: BLE001 - readiness must answer, not raise
+        logger.warning("Health check: database unavailable: %s", type(exc).__name__)
+        db_stats = None
+    status_code = 200 if db_stats is not None else 503
     if not privileged:
-        return JSONResponse({"status": "unavailable"}, status_code=503)
-    db_stats = await count_responses()
+        return JSONResponse({"status": "ok" if db_stats is not None else "unavailable"}, status_code=status_code)
     return JSONResponse(
         {
-            "status": "degraded",
+            "status": "web_only" if db_stats is not None else "unavailable",
             "auth": {"state": "unavailable", "message": "Browser service not initialized"},
             "auth_ready": False,
             "authenticated": False,
@@ -1658,7 +1674,7 @@ async def _health_check(request: Request, x_api_key: Optional[str] = Header(defa
             "database": db_stats,
             "resource_usage": _process_resource_usage(),
         },
-        status_code=503,
+        status_code=status_code,
     )
 
 

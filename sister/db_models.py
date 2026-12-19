@@ -2264,3 +2264,44 @@ OWNER_RIGHT_FIELD_MAP = {
 }
 
 OWNER_FIELD_MAP = {**OWNER_SUBJECT_FIELD_MAP, **OWNER_RIGHT_FIELD_MAP}
+
+
+class Price(SQLModel, table=True):
+    """The price list: the single source of truth for every amount SISTER shows or charges.
+
+    ``code`` names the product: ``document``, ``subject:person``, ``subject:company``, ``query:<api path>`` (a paid
+    query, e.g. ``query:/visura/soggetto``) and ``ade:<kind>`` (the AdE fee a paid mortgage step passes through).
+    ``amount_eur`` is what the customer pays, ``credits`` the same price in wallet credits (100 per euro), ``base_eur``
+    the supplier or equivalent OpenAPI cost it derives from and ``uplift_pct`` the margin applied to it (22 = VAT).
+    Nothing else carries a price: no environment variable, no template literal, no OpenData lookup.
+    """
+
+    __tablename__ = "price"
+    __table_args__ = (
+        sa.CheckConstraint(
+            "category IN ('document', 'subject', 'query', 'ade_fee')",
+            name="ck_price_category",
+        ),
+        sa.CheckConstraint("amount_eur IS NULL OR amount_eur >= 0", name="ck_price_amount"),
+        sa.CheckConstraint("credits IS NULL OR credits >= 0", name="ck_price_credits"),
+        sa.Index("ix_price_category", "category"),
+    )
+
+    code: str = Field(sa_column=Column(sa.String(160), primary_key=True))
+    category: str = Field(sa_column=Column(sa.String(16), nullable=False))
+    label: str = Field(sa_column=Column(sa.String(200), nullable=False))
+    description: Optional[str] = Field(default=None, sa_column=Column(sa.Text(), nullable=True))
+    base_eur: Optional[Decimal] = Field(default=None, sa_column=Column(sa.Numeric(12, 4), nullable=True))
+    uplift_pct: Optional[Decimal] = Field(default=None, sa_column=Column(sa.Numeric(6, 2), nullable=True))
+    amount_eur: Optional[Decimal] = Field(default=None, sa_column=Column(sa.Numeric(12, 4), nullable=True))
+    credits: Optional[Decimal] = Field(default=None, sa_column=Column(sa.Numeric(12, 2), nullable=True))
+    stripe_price_id: Optional[str] = Field(default=None, sa_column=Column(sa.String(120), nullable=True))
+    currency: str = Field(default="EUR", sa_column=Column(sa.String(3), nullable=False, server_default="EUR"))
+    measured_on: Optional[date] = Field(default=None, sa_column=Column(sa.Date(), nullable=True))
+    source: Optional[str] = Field(default=None, sa_column=Column(sa.Text(), nullable=True))
+    is_active: bool = Field(default=True, sa_column=Column(sa.Boolean(), nullable=False, server_default=sa.true()))
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+    )
+    updated_by: Optional[str] = Field(default=None, sa_column=Column(sa.String(), nullable=True))

@@ -1,0 +1,86 @@
+{% extends "_base.html" %}
+{% block page_title %}Listino prezzi{% endblock %}
+
+{% macro credits_cell(record) %}{% if record.credit_price is not none %}{{ record.credit_price|int }}{% else %}—{% endif %}{% endmacro %}
+
+{% block content %}
+<div class="container py-4">
+    <h1 class="mb-1"><i class="fas fa-tags text-primary me-2" aria-hidden="true"></i>Listino prezzi</h1>
+    <p class="text-muted">Importi in euro, IVA inclusa dove indicato. I crediti prepagati valgono un centesimo ciascuno (100 crediti = 1 euro).</p>
+
+    {% if not loaded %}
+    <div class="alert alert-warning" role="status">Il listino non è disponibile al momento. Riprova tra qualche istante.</div>
+    {% else %}
+
+    <section class="mb-4" aria-labelledby="prices-queries">
+        <h2 class="h4" id="prices-queries">Query catastali</h2>
+        {% if queries %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th scope="col">Query</th><th scope="col">Percorso</th><th scope="col" class="text-end">Prezzo</th><th scope="col" class="text-end">Crediti</th>
+                    {% if show_costs %}<th scope="col" class="text-end">Costo base</th><th scope="col" class="text-end">Ricarico</th>{% endif %}</tr></thead>
+                <tbody>
+                {% for r in queries %}
+                    <tr>
+                        <td>{{ r.label }}{% if r.description %}<div class="small text-muted">{{ r.description }}</div>{% endif %}</td>
+                        <td><code>{{ r.code[6:] }}</code></td>
+                        <td class="text-end">{{ r.amount_label or '—' }}</td>
+                        <td class="text-end">{{ credits_cell(r) }}</td>
+                        {% if show_costs %}
+                        <td class="text-end">{% if r.base_eur is not none %}€ {{ '%.2f'|format(r.base_eur) }}{% else %}—{% endif %}</td>
+                        <td class="text-end">{% if r.uplift_pct is not none %}+{{ '%g'|format(r.uplift_pct) }}%{% else %}—{% endif %}</td>
+                        {% endif %}
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="small text-muted">Le altre query non hanno ancora un prezzo e non sono disponibili per il tuo account.</p>
+        {% else %}
+        <p class="text-muted">Nessuna query a pagamento è presente nel listino.</p>
+        {% endif %}
+    </section>
+
+    <section class="mb-4" aria-labelledby="prices-products">
+        <h2 class="h4" id="prices-products">Documenti e profili</h2>
+        {% if products %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th scope="col">Prodotto</th><th scope="col" class="text-end">Carta</th><th scope="col" class="text-end">Crediti</th></tr></thead>
+                <tbody>
+                {% for r in products %}
+                    <tr><td>{{ r.label }}</td><td class="text-end">{{ r.amount_label or '—' }}</td><td class="text-end">{{ credits_cell(r) }}</td></tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="text-muted">L’acquisto di documenti e profili non ha ancora un prezzo nel listino.</p>
+        {% endif %}
+    </section>
+
+    <section class="mb-4" aria-labelledby="prices-ade">
+        <h2 class="h4" id="prices-ade">Tariffe dell’Agenzia delle Entrate (ispezioni ipotecarie)</h2>
+        {% if ade_fees %}
+        <div class="table-responsive">
+            <table class="table table-sm align-middle">
+                <thead><tr><th scope="col">Voce</th><th scope="col" class="text-end">Importo</th><th scope="col">Rilevata il</th></tr></thead>
+                <tbody>
+                {% for r in ade_fees %}
+                    <tr>
+                        <td>{{ r.label }}</td>
+                        <td class="text-end">{{ r.amount_label or '—' }}</td>
+                        <td>{% if r.measured_on %}{{ r.measured_on.strftime('%d/%m/%Y') }}{% if (today - r.measured_on).days > stale_after_days %} <span class="badge text-bg-warning">da verificare</span>{% endif %}{% else %}—{% endif %}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <p class="small text-muted">Sono costi che il portale applica a ogni richiesta; l’importo definitivo è quello mostrato dal portale prima della conferma.</p>
+        {% else %}
+        <p class="text-muted">Nessuna tariffa è presente nel listino.</p>
+        {% endif %}
+    </section>
+    {% endif %}
+</div>
+{% endblock %}

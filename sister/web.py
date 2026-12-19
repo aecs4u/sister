@@ -19,7 +19,7 @@ import shutil
 import sys
 import tempfile
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from threading import Lock
@@ -96,7 +96,7 @@ from .visura_view import build_visura_view
 # Opendata API URL — workflow runs/steps are owned by opendata, not sister.
 # Sister's web UI proxies workflow list/detail requests to opendata.
 _OPENDATA_API_URL = os.getenv("OPENDATA_API_URL", "http://localhost:8024")
-_QUERY_SHARED_PRICE_PATH = os.getenv("SISTER_QUERY_SHARED_PRICE_PATH", "/visura/query")
+_QUERY_SHARED_PRICE_PATH = "/visura/query"  # the price-list row ``query:/visura/query``, when one exists
 _COMPLETE_DATA_CACHE: dict[str, dict[str, Any]] = {}
 _COMPLETE_DATA_CACHE_LOCK = Lock()
 _COMPLETE_DATA_CACHE_TTL = 3600
@@ -488,11 +488,6 @@ def _cache_subject_page_data(
         return key
 
 
-_QUERY_PRICE_CACHE_SECONDS = 60.0
-_QUERY_PRICE_FAILURE_CACHE_SECONDS = 30.0
-_query_price_cache_until = 0.0
-_query_price_cache: dict[str, Decimal] | None = None
-_query_price_failure_until = 0.0
 _DOCUMENTS_PAGE_SIZE = 100
 _QUERY_FORM_TAG = re.compile(r'<form id="(form-[^"]+)" class="sister-form"')
 
@@ -3381,7 +3376,7 @@ PURCHASE_MESSAGES = {
     "duplicate_payment": "Questo pagamento è già stato registrato.",
     "not_found": "Acquisto non trovato.",
     "bad_amount": "Importo non valido: indica un numero maggiore di zero (massimo 100000).",
-    "credits_off": "I crediti prepagati non sono attivi (imposta SISTER_DOCUMENT_CREDITS e un wallet durevole).",
+    "credits_off": "I crediti prepagati non sono attivi (imposta i crediti del documento nel listino e un wallet durevole).",
     "failed": "Operazione non riuscita. Riprova o controlla il registro accessi.",
 }
 
@@ -4891,37 +4886,15 @@ async def _opendata_get(path: str, params: Optional[dict] = None, *, client_fact
 
 
 async def _query_product_prices() -> dict[str, Decimal] | None:
-    """Load the active SISTER query product prices from OpenData, with a brief in-process cache.
+    """Paid-query prices in credits per API path, from the price list (table ``price``).
 
-    OpenData remains the price source of truth. A missing or unreachable catalogue is represented by ``None`` and
-    causes paid queries to fail closed. Failed lookups are briefly cached to avoid retrying a broken endpoint on every
-    form refresh; a successful but empty catalogue is returned as an empty mapping.
+    ``None`` while the list has never loaded (a paid query then fails closed); a loaded list without query rows is an
+    empty mapping. There is no other source: OpenData's catalogue prices its own API, not SISTER's queries.
     """
-    global _query_price_cache, _query_price_cache_until, _query_price_failure_until
-    now = time.monotonic()
-    if _query_price_cache is not None and now < _query_price_cache_until:
-        return dict(_query_price_cache)
-    if now < _query_price_failure_until:
-        return None
+    from . import prices as price_list
 
-    response = await _opendata_get("/api/pricing")
-    if response is None or response.status_code != 200:
-        _query_price_failure_until = now + _QUERY_PRICE_FAILURE_CACHE_SECONDS
-        if response is not None:
-            logger.warning("OpenData query price catalogue returned HTTP %s", response.status_code)
-        return None
-    try:
-        from . import purchases_billing
-
-        prices = purchases_billing.parse_query_price_catalog(response.json())
-    except Exception as exc:  # noqa: BLE001 - invalid price data must never turn into a free query
-        logger.warning("OpenData query price catalogue invalid: %s", type(exc).__name__)
-        _query_price_failure_until = now + _QUERY_PRICE_FAILURE_CACHE_SECONDS
-        return None
-    _query_price_cache = prices
-    _query_price_cache_until = now + _QUERY_PRICE_CACHE_SECONDS
-    _query_price_failure_until = 0.0
-    return dict(prices)
+    await price_list.ensure_loaded()
+    return price_list.query_prices()
 
 
 async def _query_product_price(path: str, *, allow_shared_fallback: bool = False) -> tuple[Decimal | None, str | None]:
@@ -7172,6 +7145,28 @@ async def web_cheatsheet(request: Request):
     theme = _get_theme(request)
     user = await _optional_user(request)
     return theme.render("cheatsheet.html", request, user=user)
+
+
+@router.get("/prices", response_class=HTMLResponse)
+async def web_prices(request: Request, user=Depends(_require_auth)):
+    """The price list, rendered from the ``price`` table (the single source of truth for every price)."""
+    from . import prices as price_list
+
+    await price_list.ensure_loaded()
+    loaded = price_list._snapshot is not None
+    return _get_theme(request).render(
+        "prices.html",
+        request,
+        user=user,
+        page_title="Listino prezzi",
+        loaded=loaded,
+        queries=price_list.category("query"),
+        products=price_list.category("document") + price_list.category("subject"),
+        ade_fees=price_list.category("ade_fee"),
+        show_costs=_is_admin(user),
+        today=date.today(),
+        stale_after_days=30,
+    )
 
 
 @router.get("/glossary", response_class=HTMLResponse)
