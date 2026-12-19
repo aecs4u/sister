@@ -6,6 +6,7 @@ better than a geocoder guess. Data: local ``anncsu`` database, export schema ``a
 ``v_address``, the only supported interface); connection ``ANNCSU_POSTGRES_DSN``, otherwise the database part of the cadastral DSN (like ``omi_quotes``).
 A missing database, a timeout or no match simply return ``None``: the caller falls back to the geocoder.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -57,8 +58,12 @@ def _plain(text: str) -> str:
 def parse_street_address(address: str) -> tuple[str, list[str]] | None:
     """``VIA PAZIENZA n. 27-29 Piano T - 1 - 2`` → (``VIA PAZIENZA``, [``27``, ``29``]); ``None`` without a civic number."""
     text = _plain(address)
-    text = re.sub(r"\b(?:PIANO|P\.|INTERNO|INT\.|SCALA|SC\.|EDIFICIO|PALAZZINA|LOTTO|BLOCCO)\b.*$", "", text).strip(" ,-")
-    match = re.match(r"^(?P<street>.*?)[\s,]+(?:N(?:UMERO)?\.?\s*)?(?P<a>\d+)(?:\s*(?:[-/]|E)\s*(?P<b>\d+))?\s*[A-Z]?\b", text)
+    text = re.sub(r"\b(?:PIANO|P\.|INTERNO|INT\.|SCALA|SC\.|EDIFICIO|PALAZZINA|LOTTO|BLOCCO)\b.*$", "", text).strip(
+        " ,-"
+    )
+    match = re.match(
+        r"^(?P<street>.*?)[\s,]+(?:N(?:UMERO)?\.?\s*)?(?P<a>\d+)(?:\s*(?:[-/]|E)\s*(?P<b>\d+))?\s*[A-Z]?\b", text
+    )
     if not match:
         return None
     street = match.group("street").strip(" ,.")
@@ -88,9 +93,16 @@ async def anncsu_position(municipality_code: str, address: str, *, timeout: floa
         import asyncpg
 
         connection = await asyncio.wait_for(
-            asyncpg.connect(dsn, timeout=timeout, command_timeout=timeout, server_settings={
-                "jit": "off", "statement_timeout": str(int(timeout * 1000)), "application_name": "sister-anncsu",
-            }),
+            asyncpg.connect(
+                dsn,
+                timeout=timeout,
+                command_timeout=timeout,
+                server_settings={
+                    "jit": "off",
+                    "statement_timeout": str(int(timeout * 1000)),
+                    "application_name": "sister-anncsu",
+                },
+            ),
             timeout=timeout + 1,
         )
         try:

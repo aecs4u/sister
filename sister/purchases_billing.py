@@ -46,7 +46,9 @@ KEY_FIELD = "sister_user_key"
 
 def billing_configured() -> bool:
     """Whether Stripe payments for documents are switched on (every setting present)."""
-    return all(os.getenv(name, "").strip() for name in ("STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET", "SISTER_DOCUMENT_PRICE_ID"))
+    return all(
+        os.getenv(name, "").strip() for name in ("STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET", "SISTER_DOCUMENT_PRICE_ID")
+    )
 
 
 def subject_price_id(subject_type: str) -> str | None:
@@ -603,9 +605,12 @@ async def grant_credits(user_key: str, amount: Decimal, reason: str, actor: str)
     service = _wallet_service()
     wallet = await service.get_or_create_wallet(wallet_user_id(user_key))
     await service.credit(
-        wallet.id, amount, wallet.default_currency,
+        wallet.id,
+        amount,
+        wallet.default_currency,
         description=f"Ricarica crediti ({reason or 'nessun motivo'}) da {actor}",
-        reference_id=f"grant_{actor}", type=TransactionType.CREDIT,  # (ADJUSTMENT is not a credit-class type in the package: it would subtract)
+        reference_id=f"grant_{actor}",
+        type=TransactionType.CREDIT,  # (ADJUSTMENT is not a credit-class type in the package: it would subtract)
     )
     return await credit_balance(user_key)
 
@@ -759,10 +764,9 @@ async def wallet_admin_snapshot(
     page_size: int = 50,
 ) -> dict[str, Any] | None:
     """Read one existing wallet and a page of its ledger without creating a wallet on page load."""
-    from sqlalchemy import func, select
-
     from aecs4u_billing.wallet.models import TransactionStatus, TransactionType
     from aecs4u_billing.wallet.sqlmodel_storage import TransactionDB
+    from sqlalchemy import func, select
 
     service = _wallet_service()
     wallet = await service.storage.get_wallet_by_user(wallet_user_id(user_key), service.config.site_id)
@@ -775,12 +779,16 @@ async def wallet_admin_snapshot(
         TransactionDB.type == TransactionType.USAGE.value,
         TransactionDB.status == TransactionStatus.COMPLETED.value,
     )
-    spending = _sql_session().execute(
-        select(
-            func.coalesce(func.sum(TransactionDB.amount), 0),
-            func.count(TransactionDB.id),
-        ).where(*spending_filter)
-    ).one()
+    spending = (
+        _sql_session()
+        .execute(
+            select(
+                func.coalesce(func.sum(TransactionDB.amount), 0),
+                func.count(TransactionDB.id),
+            ).where(*spending_filter)
+        )
+        .one()
+    )
     page_size = max(1, min(int(page_size), 100))
     transaction_page = max(1, int(transaction_page))
     transactions = await service.get_transactions(
@@ -825,10 +833,9 @@ def wallet_admin_accounts(
     page_size: int = 50,
 ) -> dict[str, Any]:
     """List every SISTER wallet with its balance, activity count and completed usage spend."""
-    from sqlalchemy import func, select
-
     from aecs4u_billing.wallet.models import TransactionStatus, TransactionType
     from aecs4u_billing.wallet.sqlmodel_storage import TransactionDB, WalletDB
+    from sqlalchemy import func, select
 
     service = _wallet_service()
     session = _sql_session()
@@ -842,9 +849,7 @@ def wallet_admin_accounts(
     if query:
         filters.append(WalletDB.user_id.ilike(f"%{query}%"))
 
-    total = int(
-        session.exec(select(func.count()).select_from(WalletDB).where(*filters)).one()[0]
-    )
+    total = int(session.exec(select(func.count()).select_from(WalletDB).where(*filters)).one()[0])
     total_pages = max(1, (total + page_size - 1) // page_size)
     page = min(max(1, int(page)), total_pages)
     grouped_columns = (
@@ -909,9 +914,8 @@ def wallet_admin_transactions(
     page_size: int = 50,
 ) -> dict[str, Any]:
     """Search and paginate billing transactions across every wallet in this SISTER tenant."""
-    from sqlalchemy import func, or_, select
-
     from aecs4u_billing.wallet.sqlmodel_storage import TransactionDB, WalletDB
+    from sqlalchemy import func, or_, select
 
     service = _wallet_service()
     session = _sql_session()
@@ -932,10 +936,7 @@ def wallet_admin_transactions(
     join = TransactionDB.wallet_id == WalletDB.id
     total = int(
         session.exec(
-            select(func.count(TransactionDB.id))
-            .select_from(TransactionDB)
-            .join(WalletDB, join)
-            .where(*filters)
+            select(func.count(TransactionDB.id)).select_from(TransactionDB).join(WalletDB, join).where(*filters)
         ).one()[0]
     )
     total_pages = max(1, (total + page_size - 1) // page_size)
@@ -980,17 +981,14 @@ def billing_admin_invoices(
     page_size: int = 50,
 ) -> dict[str, Any]:
     """List invoices stored by aecs4u-billing for this SISTER tenant."""
-    from sqlalchemy import String, func, or_, select
-
     from aecs4u_billing.invoicing.sqlmodel_storage import InvoiceDB
+    from sqlalchemy import String, func, or_, select
 
     service = _wallet_service()
     session = _sql_session()
     page_size = max(1, min(int(page_size), 100))
     query = str(query or "").strip()[:320]
-    filters = [
-        InvoiceDB.invoice_metadata["site_id"].as_string() == service.config.site_id
-    ]
+    filters = [InvoiceDB.invoice_metadata["site_id"].as_string() == service.config.site_id]
     if query:
         pattern = f"%{query}%"
         filters.append(
@@ -1003,11 +1001,7 @@ def billing_admin_invoices(
             )
         )
 
-    total = int(
-        session.exec(
-            select(func.count()).select_from(InvoiceDB).where(*filters)
-        ).one()[0]
-    )
+    total = int(session.exec(select(func.count()).select_from(InvoiceDB).where(*filters)).one()[0])
     total_pages = max(1, (total + page_size - 1) // page_size)
     page = min(max(1, int(page)), total_pages)
     invoices = session.exec(
@@ -1020,9 +1014,7 @@ def billing_admin_invoices(
     rows = []
     for invoice in invoices:
         metadata = invoice.invoice_metadata or {}
-        user_key = str(
-            metadata.get("sister_user_key") or metadata.get("user_id") or ""
-        ).strip()
+        user_key = str(metadata.get("sister_user_key") or metadata.get("user_id") or "").strip()
         rows.append(
             {
                 "id": invoice.id,
@@ -1078,20 +1070,20 @@ def pagopa_admin_history(
             )
         )
 
-    total = int(
-        session.exec(
-            select(func.count(PagoPAPaymentHistory.id)).where(*filters)
-        ).one()[0]
-    )
+    total = int(session.exec(select(func.count(PagoPAPaymentHistory.id)).where(*filters)).one()[0])
     total_pages = max(1, (total + page_size - 1) // page_size)
     page = min(max(1, int(page)), total_pages)
-    payments = session.execute(
-        select(PagoPAPaymentHistory)
-        .where(*filters)
-        .order_by(PagoPAPaymentHistory.payment_date.desc(), PagoPAPaymentHistory.id.desc())
-        .offset((page - 1) * page_size)
-        .limit(page_size)
-    ).scalars().all()
+    payments = (
+        session.execute(
+            select(PagoPAPaymentHistory)
+            .where(*filters)
+            .order_by(PagoPAPaymentHistory.payment_date.desc(), PagoPAPaymentHistory.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        .scalars()
+        .all()
+    )
     return {
         "rows": [
             {
@@ -1213,7 +1205,9 @@ async def pay_with_credits(user_key: str, document_id: int) -> str:
         return "insufficient"
     try:
         tx = await service.debit(
-            wallet.id, cost, wallet.default_currency,
+            wallet.id,
+            cost,
+            wallet.default_currency,
             description=f"Documento {document_id}",
             reference_id=f"{ITEM_TYPE}_{document_id}",
             idempotency_key=f"doc-{document_id}-{wallet.id}",  # a double click is one charge
@@ -1223,8 +1217,14 @@ async def pay_with_credits(user_key: str, document_id: int) -> str:
         return "insufficient"
     try:
         await create_document_purchase(
-            user_key, int(document_id), datetime.now(timezone.utc), "wallet", f"{cost} crediti",
-            source="wallet", wallet_tx_id=str(tx.id), payment_ref=f"wallet:{tx.id}",
+            user_key,
+            int(document_id),
+            datetime.now(timezone.utc),
+            "wallet",
+            f"{cost} crediti",
+            source="wallet",
+            wallet_tx_id=str(tx.id),
+            payment_ref=f"wallet:{tx.id}",
         )
     except PurchaseError as exc:
         if exc.code in {"duplicate", "duplicate_payment"}:
@@ -1291,7 +1291,12 @@ async def pay_subject_with_credits(
             actor="wallet",
             source="wallet",
             target=f"{subject_type}:{code}",
-            params={"user_id": user_key, "subject_type": subject_type, "subject_code": code, "payment_ref": f"wallet:{tx.id}"},
+            params={
+                "user_id": user_key,
+                "subject_type": subject_type,
+                "subject_code": code,
+                "payment_ref": f"wallet:{tx.id}",
+            },
             result={"amount": str(cost), "currency": "CREDITS"},
         )
         return "created"
@@ -1307,7 +1312,12 @@ async def pay_subject_with_credits(
             source="wallet",
             status="success" if refunded else "review",
             target=f"{subject_type}:{code}",
-            params={"user_id": user_key, "subject_type": subject_type, "subject_code": code, "payment_ref": f"wallet:{tx.id}"},
+            params={
+                "user_id": user_key,
+                "subject_type": subject_type,
+                "subject_code": code,
+                "payment_ref": f"wallet:{tx.id}",
+            },
             result={"refunded": refunded, "amount": str(cost), "currency": "CREDITS"},
         )
         return "already_owned"
@@ -1319,8 +1329,13 @@ async def _refund(service, wallet, tx, cost: Decimal) -> bool:
 
     try:
         await service.credit(
-            wallet.id, cost, wallet.default_currency, description=f"Rimborso {tx.id}",
-            reference_id=f"refund_{tx.id}", idempotency_key=f"refund-{tx.id}", type=TransactionType.REFUND,
+            wallet.id,
+            cost,
+            wallet.default_currency,
+            description=f"Rimborso {tx.id}",
+            reference_id=f"refund_{tx.id}",
+            idempotency_key=f"refund-{tx.id}",
+            type=TransactionType.REFUND,
         )
         return True
     except Exception as exc:  # noqa: BLE001 - leave a trace for a manual refund rather than hide the original error

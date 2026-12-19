@@ -63,10 +63,9 @@ class LocalUserDirectory:
         return user
 
     async def _find(self, identifier: str, *, local_only: bool = False):
+        from aecs4u_auth.users.models import User
         from sqlalchemy import func, or_
         from sqlmodel import select
-
-        from aecs4u_auth.users.models import User
 
         from . import database
 
@@ -124,9 +123,8 @@ class LocalUserDirectory:
         return user
 
     async def usernames(self) -> set[str]:
-        from sqlmodel import select
-
         from aecs4u_auth.users.models import User
+        from sqlmodel import select
 
         from . import database
 
@@ -162,9 +160,7 @@ class LocalUserDirectory:
             await asyncio.to_thread(verify_local_password, str(password), self._dummy_hash)
             return None
 
-        valid = await asyncio.to_thread(
-            self._verify_stored_password, str(password), str(user.hashed_password)
-        )
+        valid = await asyncio.to_thread(self._verify_stored_password, str(password), str(user.hashed_password))
         if not valid:
             return None
 
@@ -176,7 +172,6 @@ class LocalUserDirectory:
     async def _touch_last_login(user_id: str) -> None:
         try:
             import sqlalchemy as sa
-
             from aecs4u_auth.users.models import User
 
             from . import database
@@ -184,9 +179,7 @@ class LocalUserDirectory:
             now = datetime.now(timezone.utc)
             async with database._get_session_factory()() as session:
                 await session.execute(
-                    sa.update(User)
-                    .where(User.id == user_id)
-                    .values(last_sign_in_at=now, updated_at=now)
+                    sa.update(User).where(User.id == user_id).values(last_sign_in_at=now, updated_at=now)
                 )
                 await session.commit()
         except Exception as exc:

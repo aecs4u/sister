@@ -156,7 +156,12 @@ def subject_for_theme(tree: Any) -> Any:
     out = {}
     for key, value in tree.items():
         if key == "SoggettoPNF" and isinstance(value, dict) and value.get("Denominazione") and not value.get("Cognome"):
-            value = {**value, "Cognome": value["Denominazione"], "ComuneNascita": value.get("Sede", ""), "Provincia": ""}
+            value = {
+                **value,
+                "Cognome": value["Denominazione"],
+                "ComuneNascita": value.get("Sede", ""),
+                "Provincia": "",
+            }
         out[key] = subject_for_theme(value)
     return out
 
@@ -178,7 +183,9 @@ def owner_details(nominativo: Any, codice_fiscale: Any = "", as_of: date | None 
     parsed = parse_xml_nominativo(nominativo)
     date_text = correct_century(parsed.get("birth_date") or "", codice_fiscale, as_of)
     if not date_text:
-        date_text = birth_date_from_codice_fiscale(codice_fiscale, as_of, partial=parsed.get("birth_date_partial", "")) or ""
+        date_text = (
+            birth_date_from_codice_fiscale(codice_fiscale, as_of, partial=parsed.get("birth_date_partial", "")) or ""
+        )
     return {
         "name": parsed.get("name") or "",
         "sex": gender_from_codice_fiscale(codice_fiscale) or parsed.get("sex", ""),

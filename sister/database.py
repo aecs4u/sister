@@ -28,8 +28,8 @@ from sqlalchemy import (
     Numeric,
     String,
     and_,
-    cast,
     case,
+    cast,
     delete,
     distinct,
     func,
@@ -110,7 +110,6 @@ from .db_models import (  # noqa: E402
     SubjectNote,
     SubjectProfile,
     SubjectPurchase,
-    SubjectTag,
     ValuationCase,
     ValuationCaseAsset,
     ValuationCaseAssetRight,
@@ -376,7 +375,8 @@ async def init_db() -> None:
                 "document_content",
                 "calculation_snapshot_payload",
                 "valuation_case_scenario_payload",
-            } - archive_tables
+            }
+            - archive_tables
         )
         if missing_archive:
             raise RuntimeError(
@@ -430,8 +430,7 @@ async def create_request_job(request_id: str, request_type: str, payload: dict[s
     now = datetime.now(timezone.utc)
     async with _get_session_factory()() as session:
         await session.execute(
-            text(
-                """INSERT INTO sister_request_jobs
+            text("""INSERT INTO sister_request_jobs
                 (request_id, request_type, payload_json, status, error_kind, attempts,
                  side_effect_started, lease_until, created_at, updated_at)
                 VALUES (:id, :type, :payload, 'queued', NULL, 0, FALSE, NULL, :now, :now)
@@ -440,8 +439,7 @@ async def create_request_job(request_id: str, request_type: str, payload: dict[s
                     payload_json = EXCLUDED.payload_json,
                     status = 'queued', error_kind = NULL, attempts = 0,
                     side_effect_started = FALSE, lease_until = NULL,
-                    updated_at = EXCLUDED.updated_at"""
-            ),
+                    updated_at = EXCLUDED.updated_at"""),
             {
                 "id": request_id,
                 "type": request_type,
@@ -459,11 +457,9 @@ async def get_request_job(request_id: str) -> dict[str, Any] | None:
     async with _get_session_factory()() as session:
         row = (
             await session.execute(
-                text(
-                    """SELECT request_id, request_type, payload_json, status, error_kind,
+                text("""SELECT request_id, request_type, payload_json, status, error_kind,
                              attempts, side_effect_started, lease_until, created_at, updated_at
-                      FROM sister_request_jobs WHERE request_id = :id"""
-                ),
+                      FROM sister_request_jobs WHERE request_id = :id"""),
                 {"id": request_id},
             )
         ).first()
@@ -482,8 +478,7 @@ async def update_request_job(
     now = datetime.now(timezone.utc)
     async with _get_session_factory()() as session:
         result = await session.execute(
-            text(
-                """UPDATE sister_request_jobs
+            text("""UPDATE sister_request_jobs
                    SET status = CAST(:status AS VARCHAR),
                        error_kind = CASE
                            WHEN CAST(:error_kind AS VARCHAR) IS NOT NULL THEN CAST(:error_kind AS VARCHAR)
@@ -497,8 +492,7 @@ async def update_request_job(
                            ELSE NULL
                        END,
                        updated_at = :now
-                   WHERE request_id = :id"""
-            ),
+                   WHERE request_id = :id"""),
             {
                 "id": request_id,
                 "status": status,
@@ -517,15 +511,13 @@ async def claim_request_job(request_id: str, lease_seconds: int = 180) -> bool:
     now = datetime.now(timezone.utc)
     async with _get_session_factory()() as session:
         result = await session.execute(
-            text(
-                """UPDATE sister_request_jobs
+            text("""UPDATE sister_request_jobs
                    SET status = 'running', attempts = attempts + 1,
                        side_effect_started = FALSE,
                        lease_until = :now + (:lease_seconds * INTERVAL '1 second'),
                        updated_at = :now
                    WHERE request_id = :id AND status = 'queued'
-                   RETURNING request_id"""
-            ),
+                   RETURNING request_id"""),
             {"id": request_id, "lease_seconds": lease_seconds, "now": now},
         )
         await session.commit()
@@ -536,12 +528,10 @@ async def heartbeat_request_job(request_id: str, lease_seconds: int = 180) -> bo
     now = datetime.now(timezone.utc)
     async with _get_session_factory()() as session:
         result = await session.execute(
-            text(
-                """UPDATE sister_request_jobs
+            text("""UPDATE sister_request_jobs
                    SET lease_until = :now + (:lease_seconds * INTERVAL '1 second'), updated_at = :now
                    WHERE request_id = :id AND status = 'running' AND lease_until > :now
-                   RETURNING request_id"""
-            ),
+                   RETURNING request_id"""),
             {"id": request_id, "lease_seconds": lease_seconds, "now": now},
         )
         await session.commit()
@@ -550,16 +540,10 @@ async def heartbeat_request_job(request_id: str, lease_seconds: int = 180) -> bo
 
 async def list_request_jobs_for_recovery() -> list[dict[str, Any]]:
     async with _get_session_factory()() as session:
-        rows = (
-            await session.execute(
-                text(
-                    """SELECT request_id, request_type, payload_json, status, error_kind,
+        rows = (await session.execute(text("""SELECT request_id, request_type, payload_json, status, error_kind,
                              attempts, side_effect_started, lease_until, created_at, updated_at
                       FROM sister_request_jobs WHERE status IN ('queued', 'running')
-                      ORDER BY created_at, request_id"""
-                )
-            )
-        ).fetchall()
+                      ORDER BY created_at, request_id"""))).fetchall()
     return [_decode_request_job(row) for row in rows]
 
 
@@ -2811,24 +2795,30 @@ async def get_unit_dossier_database_data(dossier_id: str) -> dict | None:
 
         candidate_ids = [unit.id for unit, _municipality in candidate_rows]
         property_rows = (
-            await session.execute(
-                select(Property)
-                .where(Property.cadastral_unit_id.in_(candidate_ids))
-                .order_by(Property.id.desc())
-            )
-        ).scalars().all()
-        document_rows = (
-            await session.execute(
-                select(Document)
-                .where(
-                    or_(
-                        Document.cadastral_unit_id.in_(candidate_ids),
-                        Document.file_name.regexp_match(name_pattern),
-                    )
+            (
+                await session.execute(
+                    select(Property).where(Property.cadastral_unit_id.in_(candidate_ids)).order_by(Property.id.desc())
                 )
-                .order_by(Document.reference_date.desc().nullslast(), Document.id.desc())
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
+        document_rows = (
+            (
+                await session.execute(
+                    select(Document)
+                    .where(
+                        or_(
+                            Document.cadastral_unit_id.in_(candidate_ids),
+                            Document.file_name.regexp_match(name_pattern),
+                        )
+                    )
+                    .order_by(Document.reference_date.desc().nullslast(), Document.id.desc())
+                )
+            )
+            .scalars()
+            .all()
+        )
         # Superficie catastale (DPR 138/98) of the visura XML: "Totale" and "Totale escluse aree scoperte".
         from .visura_xml_models import BuildingUnit
 
@@ -3029,11 +3019,7 @@ async def list_unit_dossier_database_summaries(document_ids: "Iterable[int] | No
 
 async def get_identical_document_sources(doc_id: int, *, limit: int = 25) -> list[dict[str, Any]]:
     """Find same-parcel archive records that store the exact same XML content as one document."""
-    target_content = (
-        select(DocumentContent.content)
-        .where(DocumentContent.document_id == int(doc_id))
-        .scalar_subquery()
-    )
+    target_content = select(DocumentContent.content).where(DocumentContent.document_id == int(doc_id)).scalar_subquery()
     target_unit_id = select(Document.cadastral_unit_id).where(Document.id == int(doc_id)).scalar_subquery()
     statement = (
         select(
@@ -3100,8 +3086,7 @@ async def get_document_owner_fiscal_codes(
     if not ids and not codes:
         return {}
 
-    stmt = text(
-        """
+    stmt = text("""
         WITH selected_owners AS (
             SELECT om.document_id, mo.subject_id
             FROM ownership_mutation om
@@ -3121,8 +3106,7 @@ async def get_document_owner_fiscal_codes(
         JOIN subject s ON s.id = selected_owners.subject_id
         WHERE nullif(btrim(s.fiscal_code), '') IS NOT NULL
         ORDER BY selected_owners.document_id, s.fiscal_code
-        """
-    )
+        """)
     async with _get_session_factory()() as session:
         rows = (await session.execute(stmt, {"ids": ids, "codes": codes})).all()
 
@@ -4266,8 +4250,7 @@ async def find_subject_document_associations(fiscal_code: str) -> dict[int, dict
     normalized relationship tables.
     """
     code = fiscal_code_key(fiscal_code)
-    stmt = text(
-        """
+    stmt = text("""
         WITH owned_documents AS (
             SELECT ds.document_id
             FROM document_subject ds
@@ -4415,8 +4398,7 @@ async def find_subject_document_associations(fiscal_code: str) -> dict[int, dict
         SELECT DISTINCT document_id, relation, province_code, municipality, section, sheet, parcel, subunit
         FROM associations
         ORDER BY document_id, relation, province_code, municipality, section, sheet, parcel, subunit
-        """
-    )
+        """)
     async with _get_session_factory()() as session:
         rows = (await session.execute(stmt, {"code": code})).mappings().all()
 
@@ -5118,14 +5100,12 @@ async def get_subject_document_ids_for_fiscal_codes(fiscal_codes: Iterable[str])
     codes = sorted({normalized for code in fiscal_codes if (normalized := fiscal_code_key(code))})
     if not codes:
         return set()
-    stmt = text(
-        """
+    stmt = text("""
         SELECT DISTINCT ds.document_id
         FROM document_subject ds
         JOIN subject s ON s.id = ds.subject_id
         WHERE s.fiscal_code = ANY(CAST(:codes AS text[]))
-        """
-    )
+        """)
     async with _get_session_factory()() as session:
         rows = (await session.execute(stmt, {"codes": codes})).scalars().all()
     return {int(document_id) for document_id in rows if document_id is not None}
@@ -5227,7 +5207,11 @@ async def get_mappale_overview(
     async with _get_session_factory()() as session:
         statement = (
             select(
-                Document.id, Document.document_type, Document.created_at, CadastralUnit.subunit, CadastralUnit.id,
+                Document.id,
+                Document.document_type,
+                Document.created_at,
+                CadastralUnit.subunit,
+                CadastralUnit.id,
                 Document.file_name,
             )
             .join(CadastralUnit, Document.cadastral_unit_id == CadastralUnit.id)
@@ -5276,7 +5260,12 @@ async def get_mappale_overview(
                 subunit = named.group(1) if named else subunit
                 unit_id = None if named else unit_id  # the unit row is the mappale's: no classamento of its own
             label = str(subunit or "").strip().lstrip("0") or str(subunit or "").strip()
-            item = {"id": doc_id, "document_type": doc_type or "", "created_at": _iso(created_at), "file_name": file_name or ""}
+            item = {
+                "id": doc_id,
+                "document_type": doc_type or "",
+                "created_at": _iso(created_at),
+                "file_name": file_name or "",
+            }
             if not label:
                 parcel_documents.append(item)
                 continue
@@ -5292,8 +5281,12 @@ async def get_mappale_overview(
             current = (
                 await session.execute(
                     select(
-                        BuildingUnit.cadastral_unit_id, BuildingUnit.category, BuildingUnit.cadastral_class,
-                        BuildingUnit.cadastral_income_eur, BuildingUnit.address_text, BuildingUnit.consistency_value,
+                        BuildingUnit.cadastral_unit_id,
+                        BuildingUnit.category,
+                        BuildingUnit.cadastral_class,
+                        BuildingUnit.cadastral_income_eur,
+                        BuildingUnit.address_text,
+                        BuildingUnit.consistency_value,
                         BuildingUnit.consistency_unit,
                     )
                     .where(BuildingUnit.cadastral_unit_id.in_(list(unit_ids)), BuildingUnit.is_current.is_(True))
@@ -5311,7 +5304,8 @@ async def get_mappale_overview(
                     address=address or "",
                     consistency=(
                         f"{format(Decimal(consistency).normalize(), 'f').replace('.', ',')} {consistency_unit or ''}".strip()
-                        if consistency is not None else ""
+                        if consistency is not None
+                        else ""
                     ),
                 )
     ordered = sorted(subunits.values(), key=lambda entry: _natural_subunit_key(entry["subunit"]))
@@ -6673,8 +6667,12 @@ async def get_subject_tags(kind: str, code: str, user: Optional[str] = None) -> 
                 "AND owner_user_id = ANY(CAST(:owners AS text[])) "
                 "ORDER BY tag_key, (owner_user_id = :user) DESC, created_at"
             ),
-            {"kind": _subject_tag_kind(kind), "code": code, "owners": owners,
-             "user": str(user or SUBJECT_TAG_SYSTEM_OWNER)},
+            {
+                "kind": _subject_tag_kind(kind),
+                "code": code,
+                "owners": owners,
+                "user": str(user or SUBJECT_TAG_SYSTEM_OWNER),
+            },
         )
         return [str(tag) for tag in result.scalars()]
 
@@ -6708,8 +6706,15 @@ async def set_subject_tags(kind: str, code: str, tags: Iterable[Any], user: Opti
                     "INSERT INTO subject_tag (subject_type, subject_code, owner_user_id, tag_key, tag, created_by, created_at) "
                     "VALUES (:kind, :code, :owner, :key, :tag, :user, :now) ON CONFLICT DO NOTHING"
                 ),
-                {"kind": kind, "code": code, "owner": owner, "key": key, "tag": label,
-                 "user": user, "now": datetime.now(timezone.utc)},
+                {
+                    "kind": kind,
+                    "code": code,
+                    "owner": owner,
+                    "key": key,
+                    "tag": label,
+                    "user": user,
+                    "now": datetime.now(timezone.utc),
+                },
             )
         await session.commit()
     return await get_subject_tags(kind, code, user)
@@ -6732,8 +6737,15 @@ async def tag_subjects(kind: str, codes: Iterable[str], tag: str, user: Optional
                 "SELECT :kind, c, :owner, :key, :tag, :user, :now FROM unnest(CAST(:codes AS text[])) AS c "
                 "ON CONFLICT DO NOTHING"
             ),
-            {"kind": kind, "owner": owner, "key": key, "tag": label, "user": user,
-             "now": datetime.now(timezone.utc), "codes": codes},
+            {
+                "kind": kind,
+                "owner": owner,
+                "key": key,
+                "tag": label,
+                "user": user,
+                "now": datetime.now(timezone.utc),
+                "codes": codes,
+            },
         )
         await session.commit()
         return int(result.rowcount or 0)
@@ -8225,23 +8237,27 @@ async def _append_valuation_case_scenario(
         .all()
     )
     asset_keys = [asset.asset_key for asset in assets]
-    rights = list(
-        (
-            await session.execute(
-                select(ValuationCaseAssetRight)
-                .where(
-                    ValuationCaseAssetRight.case_id == case.case_id,
-                    ValuationCaseAssetRight.asset_key.in_(asset_keys),
-                )
-                .order_by(
-                    ValuationCaseAssetRight.asset_key,
-                    ValuationCaseAssetRight.right_index,
+    rights = (
+        list(
+            (
+                await session.execute(
+                    select(ValuationCaseAssetRight)
+                    .where(
+                        ValuationCaseAssetRight.case_id == case.case_id,
+                        ValuationCaseAssetRight.asset_key.in_(asset_keys),
+                    )
+                    .order_by(
+                        ValuationCaseAssetRight.asset_key,
+                        ValuationCaseAssetRight.right_index,
+                    )
                 )
             )
+            .scalars()
+            .all()
         )
-        .scalars()
-        .all()
-    ) if asset_keys else []
+        if asset_keys
+        else []
+    )
     rights_by_asset: dict[str, list[ValuationCaseAssetRight]] = {}
     for right in rights:
         rights_by_asset.setdefault(right.asset_key, []).append(right)
@@ -8251,10 +8267,7 @@ async def _append_valuation_case_scenario(
         "source_document_id": case.source_document_id,
         "source_label": "Visura catastale acquisita tramite SISTER",
         "captured_at": now.isoformat(),
-        "assets": [
-            _valuation_case_asset_json(asset, rights_by_asset.get(asset.asset_key, []))
-            for asset in assets
-        ],
+        "assets": [_valuation_case_asset_json(asset, rights_by_asset.get(asset.asset_key, [])) for asset in assets],
         "market_evidence": {
             "included": False,
             "status": "pending_source_rights_review",
@@ -8276,9 +8289,7 @@ async def _append_valuation_case_scenario(
     )
     session.add(scenario)
     await session.flush()
-    session.add(
-        ValuationCaseScenarioPayload(case_id=case.case_id, scenario_no=scenario_no, snapshot=snapshot)
-    )
+    session.add(ValuationCaseScenarioPayload(case_id=case.case_id, scenario_no=scenario_no, snapshot=snapshot))
     return scenario_no
 
 
@@ -8357,9 +8368,7 @@ async def create_user_valuation_case(
                         denominator = int(denominator) if denominator is not None else None
                     except (TypeError, ValueError):
                         numerator = denominator = None
-                    if numerator is not None and denominator is not None and not (
-                        0 < numerator <= denominator
-                    ):
+                    if numerator is not None and denominator is not None and not (0 < numerator <= denominator):
                         numerator = denominator = None
                     session.add(
                         ValuationCaseAssetRight(
@@ -8481,9 +8490,7 @@ async def get_user_valuation_case(case_id: str, user_id: str) -> dict[str, Any] 
             row.scenario_no: row.snapshot
             for row in (
                 await session.execute(
-                    select(ValuationCaseScenarioPayload).where(
-                        ValuationCaseScenarioPayload.case_id == case_id
-                    )
+                    select(ValuationCaseScenarioPayload).where(ValuationCaseScenarioPayload.case_id == case_id)
                 )
             ).scalars()
         }
@@ -8500,9 +8507,7 @@ async def get_user_valuation_case(case_id: str, user_id: str) -> dict[str, Any] 
             "created_at": case.created_at,
             "updated_at": case.updated_at,
         },
-        "assets": [
-            _valuation_case_asset_json(asset, rights_by_asset.get(asset.asset_key, [])) for asset in assets
-        ],
+        "assets": [_valuation_case_asset_json(asset, rights_by_asset.get(asset.asset_key, [])) for asset in assets],
         "scenarios": [
             {
                 "scenario_no": scenario.scenario_no,

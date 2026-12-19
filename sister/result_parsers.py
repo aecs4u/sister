@@ -44,8 +44,10 @@ def land_area_m2(row: dict) -> int | None:
     if not any(key in row for key in ("ha", "are", "ca")):
         return None
     try:
-        return int(squeeze(row.get("ha")) or 0) * 10000 + int(squeeze(row.get("are")) or 0) * 100 + int(
-            squeeze(row.get("ca")) or 0
+        return (
+            int(squeeze(row.get("ha")) or 0) * 10000
+            + int(squeeze(row.get("are")) or 0) * 100
+            + int(squeeze(row.get("ca")) or 0)
         )
     except ValueError:
         return None
@@ -148,8 +150,11 @@ def correct_century(date_text: str, codice_fiscale: str | None, as_of: date | No
     if printed is None or derived is None:
         return date_text
     reference = as_of or date.today()
-    if (printed.day, printed.month) == (derived.day, derived.month) and printed.year == derived.year - 100 \
-            and reference.year - printed.year > _MAX_AGE:
+    if (
+        (printed.day, printed.month) == (derived.day, derived.month)
+        and printed.year == derived.year - 100
+        and reference.year - printed.year > _MAX_AGE
+    ):
         return derived.strftime("%d/%m/%Y")
     return date_text
 
@@ -169,7 +174,10 @@ def parse_titolarita(value: Any) -> dict[str, str]:
     share = _SHARE.search(match.group("rest"))
     if not share:
         return {"right_type": text}
-    out = {"right_type": clean_right_description(match.group("type")), "ownership_share": share.group(1).replace(" ", "")}
+    out = {
+        "right_type": clean_right_description(match.group("type")),
+        "ownership_share": share.group(1).replace(" ", ""),
+    }
     note = squeeze(match.group("rest").replace(share.group(0), "", 1)).strip(" ,;-")
     if note:
         out["note"] = note
@@ -247,7 +255,9 @@ def parse_nominativo(value: Any) -> dict[str, str]:
             out["birth_province"] = person.group("prov").upper()
         return out
     company = re.match(
-        r"^(?P<name>.+?)\s+con\s+sede\s+in\s+(?P<place>.+?)\s*(?:\((?P<prov>[A-Za-z]{2})\))?$", text, flags=re.IGNORECASE
+        r"^(?P<name>.+?)\s+con\s+sede\s+in\s+(?P<place>.+?)\s*(?:\((?P<prov>[A-Za-z]{2})\))?$",
+        text,
+        flags=re.IGNORECASE,
     )
     if company:
         sede = company.group("place").strip()
@@ -362,7 +372,8 @@ _SELECTED_PERSON = re.compile(
     re.I,
 )
 _SELECTED_COMPANY = re.compile(
-    r"Denominazione:\s*(?P<den>.+?)\s+Sede:\s*(?P<sede>.+?)\s+(?:Codice Fiscale|Partita IVA|P\.? ?IVA)\s*:?\s*(?P<cf>\d{11})", re.I
+    r"Denominazione:\s*(?P<den>.+?)\s+Sede:\s*(?P<sede>.+?)\s+(?:Codice Fiscale|Partita IVA|P\.? ?IVA)\s*:?\s*(?P<cf>\d{11})",
+    re.I,
 )
 
 
@@ -434,7 +445,9 @@ def omonimo_details(row: dict, index: int, selected: bool = False) -> dict[str, 
         out["luogo_nascita"] = place.group(1)
         out.setdefault("provincia_nascita", place.group(2).upper())
     code = out.get("codice_fiscale", "")
-    out["tipo"] = "azienda" if _COMPANY_ID.match(code) or (out.get("denominazione") and not out.get("cognome")) else "persona"
+    out["tipo"] = (
+        "azienda" if _COMPANY_ID.match(code) or (out.get("denominazione") and not out.get("cognome")) else "persona"
+    )
     out["indice"] = index
     out["selezionato"] = selected
     out["riga"] = {k: v for k, v in row.items() if k != "omonimoSelezionato"}
@@ -475,7 +488,12 @@ def normalize_owner(raw: dict, as_of: str = "") -> tuple[dict[str, Any], dict[st
     parsed = parse_nominativo(nominativo)
     if ";" in nominativo or "DirittiReali" in raw:  # the XML spells name, birth data and place differently
         xml_parsed = parse_xml_nominativo(nominativo)
-        if xml_parsed.get("birth_date") or xml_parsed.get("birth_date_partial") or xml_parsed.get("registered_office") or xml_parsed.get("note"):
+        if (
+            xml_parsed.get("birth_date")
+            or xml_parsed.get("birth_date_partial")
+            or xml_parsed.get("registered_office")
+            or xml_parsed.get("note")
+        ):
             parsed = {key: value for key, value in xml_parsed.items() if key != "birth_place"}
             place, province = parse_place(xml_parsed.get("birth_place", ""))
             if place:
@@ -497,9 +515,10 @@ def normalize_owner(raw: dict, as_of: str = "") -> tuple[dict[str, Any], dict[st
         birth_date = correct_century(birth_date, identifier, _parse_date(as_of))
     if not birth_date and kind == "person":
         # a degraded or absent date: the codice fiscale carries the whole thing (None when ambiguous or inconsistent)
-        birth_date = birth_date_from_codice_fiscale(
-            identifier, _parse_date(as_of), partial=parsed.get("birth_date_partial", "")
-        ) or ""
+        birth_date = (
+            birth_date_from_codice_fiscale(identifier, _parse_date(as_of), partial=parsed.get("birth_date_partial", ""))
+            or ""
+        )
     if birth_date:
         subject["date_of_birth"] = birth_date
     if birth_place:
@@ -562,7 +581,9 @@ def workflow_columns(row: dict) -> dict:
         out["Foglio_portale"] = row["Foglio"]
         out["Foglio"] = sheet
     out.setdefault("Provincia", squeeze(row.get("provincia_nome")) or squeeze(row.get("provincia")))
-    out.setdefault("Comune", parse_ubicazione(row.get("Ubicazione")).get("municipality") or radio.get("municipality", ""))
+    out.setdefault(
+        "Comune", parse_ubicazione(row.get("Ubicazione")).get("municipality") or radio.get("municipality", "")
+    )
     if not out.get("Tipo"):
         out["Tipo"] = squeeze(row.get("Catasto")) or radio.get("catasto", "")
     # no "Sezione": the executors pass it to the sezione dropdown, but the RA of RA/103 is a sezione *urbana*
@@ -651,8 +672,14 @@ def parse_right_period(value: Any, as_of: str = "") -> dict[str, Any]:
     if start and end and _to_date(start) and _to_date(end) and _to_date(start) > _to_date(end):
         inverted = True
         start = ""
-    return {"start": start, "end": "" if ongoing else end, "from_origin": from_origin, "ongoing": ongoing,
-            "inverted": inverted, "raw": text}
+    return {
+        "start": start,
+        "end": "" if ongoing else end,
+        "from_origin": from_origin,
+        "ongoing": ongoing,
+        "inverted": inverted,
+        "raw": text,
+    }
 
 
 def _to_date(value: str):
@@ -672,8 +699,7 @@ def clean_quota(value: Any) -> str:
 def clean_right_description(value: Any) -> str:
     """Normalize portal rights, including its apostrophe spelling for accented final vowels."""
     text = re.sub(r"\s+per$", "", squeeze(value), flags=re.IGNORECASE)
-    accents = {"a": "à", "e": "è", "i": "ì", "o": "ò", "u": "ù",
-               "A": "À", "E": "È", "I": "Ì", "O": "Ò", "U": "Ù"}
+    accents = {"a": "à", "e": "è", "i": "ì", "o": "ò", "u": "ù", "A": "À", "E": "È", "I": "Ì", "O": "Ò", "U": "Ù"}
     return re.sub(r"(?<=\w)([aeiouAEIOU])'(?=$|[\s),.;:])", lambda match: accents[match.group(1)], text)
 
 
@@ -825,9 +851,7 @@ _FORMALITY_OFFICIAL = re.compile(r"^Pubblico ufficiale (.+?) Repertorio (\S+) de
 _FORMALITY_RELATED = re.compile(r"^\d+ - (\w+) n\. (\d+) del (\d{2}/\d{2}/\d{4}) \((.+)\)$")
 _FORMALITY_END = ("Documenti in formato elaborabile", "Formato documento")
 _CANCELLATION = re.compile(r"\b(cancellazione|cancellata|cancellato|cancellate|cancellati)\b", re.IGNORECASE)
-_INSPECTION_NUMBER_DATE = re.compile(
-    r"\bn\.?\s*(T1?\s*\d+)\s+del\s+(\d{2}/\d{2}/\d{4})\b", re.IGNORECASE
-)
+_INSPECTION_NUMBER_DATE = re.compile(r"\bn\.?\s*(T1?\s*\d+)\s+del\s+(\d{2}/\d{2}/\d{4})\b", re.IGNORECASE)
 
 
 def _iso_date(value: str) -> str:
@@ -871,7 +895,9 @@ def parse_formalita_list(text: Any, selection_values: Any = ()) -> list[dict[str
         official = _FORMALITY_OFFICIAL.match(line)
         related = _FORMALITY_RELATED.match(line)
         if official:
-            current.update(pubblico_ufficiale=official[1], repertorio=official[2], data_repertorio=_iso_date(official[3]))
+            current.update(
+                pubblico_ufficiale=official[1], repertorio=official[2], data_repertorio=_iso_date(official[3])
+            )
         elif line.startswith("Immobili siti in "):
             current["immobili"] = line.removeprefix("Immobili siti in ")
         elif line.startswith("Nota disponibile"):

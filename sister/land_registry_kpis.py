@@ -11,12 +11,11 @@ Two different figures are produced, and the page must not blur them:
 from __future__ import annotations
 
 import asyncio
-import json
 import logging
 import re
 import unicodedata
 from datetime import date, datetime
-from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from fractions import Fraction
 from typing import Any
 
@@ -45,8 +44,24 @@ _SUBJECT_KEYS = (
 # Coefficients for life usufruct under the 2.5% reference-rate table in force for 2026. The bare-ownership share is
 # the complement of the usufruct share. Keep the source and method visible in the rendered assessment.
 _USUFRUCT_COEFFICIENTS = (
-    (20, 38), (30, 36), (40, 34), (45, 32), (50, 30), (53, 28), (56, 26), (60, 24), (63, 22),
-    (66, 20), (69, 18), (72, 16), (75, 14), (78, 12), (82, 10), (86, 8), (92, 6), (99, 4),
+    (20, 38),
+    (30, 36),
+    (40, 34),
+    (45, 32),
+    (50, 30),
+    (53, 28),
+    (56, 26),
+    (60, 24),
+    (63, 22),
+    (66, 20),
+    (69, 18),
+    (72, 16),
+    (75, 14),
+    (78, 12),
+    (82, 10),
+    (86, 8),
+    (92, 6),
+    (99, 4),
 )
 _USUFRUCT_SOURCE = (
     "https://www.gazzettaufficiale.it/atto/serie_generale/caricaArticoloDefault/originario?"
@@ -142,7 +157,9 @@ def _right_kind(description: Any, code: Any) -> str:
     if "enfiteus" in text or "enfiteut" in text or (not text and str(code or "").strip().zfill(2) == "05"):
         return "enfiteusi"
     # "proprieta per l'area" (01T) is the landowner of a surface right: the building belongs to the superficiario
-    if "proprieta" in text and not any(term in text for term in ("superficiar", "separata", "concedente", "per l area")):
+    if "proprieta" in text and not any(
+        term in text for term in ("superficiar", "separata", "concedente", "per l area")
+    ):
         return "full"
     if not text and str(code or "").strip().zfill(2) == "01":
         return "full"
@@ -177,9 +194,10 @@ def _owner_right(owner: dict[str, Any], as_of: date | None, as_of_text: str) -> 
     owner_cf = str(owner.get("CF") or owner.get("CodiceFiscale") or "").strip().upper()
     birth_date_text = correct_century(parsed_nominative.get("birth_date", ""), owner_cf, as_of)
     if not birth_date_text:
-        birth_date_text = birth_date_from_codice_fiscale(
-            owner_cf, as_of, partial=parsed_nominative.get("birth_date_partial", "")
-        ) or ""
+        birth_date_text = (
+            birth_date_from_codice_fiscale(owner_cf, as_of, partial=parsed_nominative.get("birth_date_partial", ""))
+            or ""
+        )
     return {
         "kind": _right_kind(description, code),
         "label": description or "Diritto non specificato",
@@ -187,9 +205,7 @@ def _owner_right(owner: dict[str, Any], as_of: date | None, as_of_text: str) -> 
         "share": _share_fraction(quota),
         "fixed_term": fixed_term,
         # Optional contract/authority input; the SISTER visura does not ordinarily carry this amount.
-        "affrancation_value": _assessment_amount(
-            right.get("ImportoAffrancazione", right.get("affrancation_value"))
-        ),
+        "affrancation_value": _assessment_amount(right.get("ImportoAffrancazione", right.get("affrancation_value"))),
         # usufrutto con diritto di accrescimento (08A): the usufruct lasts until the last of the holders dies
         "accrual": code.endswith("A") or "accrescimento" in description.casefold(),
         "name": parsed_nominative.get("name") or " ".join(nominative.split(";")[0].split()),
@@ -340,16 +356,18 @@ def _asset_identity(
     subunit: Any = "",
 ) -> dict[str, str] | None:
     """Build a stable cadastral identity for one property row and its user-entered valuations."""
-    return canonical_property_identity({
-        "cadastre_type": cadastre_type,
-        "municipality_code": municipality_code,
-        "municipality": municipality,
-        "province": province,
-        "section": section,
-        "sheet": sheet,
-        "parcel": parcel,
-        "subunit": subunit,
-    })
+    return canonical_property_identity(
+        {
+            "cadastre_type": cadastre_type,
+            "municipality_code": municipality_code,
+            "municipality": municipality,
+            "province": province,
+            "section": section,
+            "sheet": sheet,
+            "parcel": parcel,
+            "subunit": subunit,
+        }
+    )
 
 
 def _preferred_valuation_estimates(
@@ -421,17 +439,20 @@ def apply_user_manual_valuations(
                         and override_max is not None
                         and override_max >= override_min
                     )
-                    estimate["omi_override"] = ({
-                        "value_min": format(override_min, ".2f"),
-                        "value_max": (
-                            format(override_max, ".2f") if override.get("value_max") is not None else ""
-                        ),
-                        "range": (
-                            _format_value_range(override_min, override_max)
-                            if override_min != override_max else _format_currency_it(override_min)
-                        ),
-                        "is_override": True,
-                    } if has_override else None)
+                    estimate["omi_override"] = (
+                        {
+                            "value_min": format(override_min, ".2f"),
+                            "value_max": (format(override_max, ".2f") if override.get("value_max") is not None else ""),
+                            "range": (
+                                _format_value_range(override_min, override_max)
+                                if override_min != override_max
+                                else _format_currency_it(override_min)
+                            ),
+                            "is_override": True,
+                        }
+                        if has_override
+                        else None
+                    )
                     adjusted_value_min += override_min if has_override else base_min
                     adjusted_value_max += override_max if has_override else base_max
                     adjusted_units += 1
@@ -450,21 +471,23 @@ def apply_user_manual_valuations(
                         continue
                     high = high if high is not None else low
                     label = _MANUAL_PROVIDER_LABELS[provider]
-                    manual_valuations.append({
-                        "provider": provider,
-                        "provider_label": label,
-                        "value_min": str(low),
-                        "value_max": str(high),
-                        "range": _format_value_range(low, high) if low != high else _format_currency_it(low),
-                        "source_date": str(row.get("source_date") or ""),
-                        "source_url": str(row.get("source_url") or ""),
-                        "notes": str(row.get("notes") or ""),
-                        "note": (
-                            f"Valore inserito manualmente da {label}"
-                            + (f" il {row['source_date']}" if row.get("source_date") else "")
-                            + ". Non verificato da SISTER."
-                        ),
-                    })
+                    manual_valuations.append(
+                        {
+                            "provider": provider,
+                            "provider_label": label,
+                            "value_min": str(low),
+                            "value_max": str(high),
+                            "range": _format_value_range(low, high) if low != high else _format_currency_it(low),
+                            "source_date": str(row.get("source_date") or ""),
+                            "source_url": str(row.get("source_url") or ""),
+                            "notes": str(row.get("notes") or ""),
+                            "note": (
+                                f"Valore inserito manualmente da {label}"
+                                + (f" il {row['source_date']}" if row.get("source_date") else "")
+                                + ". Non verificato da SISTER."
+                            ),
+                        }
+                    )
                 estimate["manual_valuations"] = manual_valuations
                 omi_available = (
                     kind == "buildings"
@@ -503,7 +526,8 @@ def apply_user_manual_valuations(
     if overridden_units:
         kpis["asset_value_adjusted"] = (
             _format_value_range(adjusted_value_min, adjusted_value_max)
-            if adjusted_value_min != adjusted_value_max else _format_currency_it(adjusted_value_min)
+            if adjusted_value_min != adjusted_value_max
+            else _format_currency_it(adjusted_value_min)
         )
         kpis["asset_value_adjusted_note"] = (
             f"Totale indicativo su {adjusted_units} righe di fabbricato stimabili: intervallo personalizzato applicato "
@@ -597,7 +621,8 @@ def _manual_affrancation_amounts(
         annual_income = details["annual_income"]
         inferred = (
             (annual_income * Decimal(15)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-            if annual_income > 0 else None
+            if annual_income > 0
+            else None
         )
         automatic = details["supplied_amount"] if details["supplied_amount"] is not None else inferred
         saved = _assessment_amount(saved_values.get(asset_key, {}).get("affrancation_amount"))
@@ -616,9 +641,14 @@ def _manual_affrancation_amounts(
                 f"Nessun {income_name} disponibile per la stima automatica; inserisci un importo ricavato dal titolo "
                 "o da una fonte attendibile."
             )
-        source_note = "Importo personalizzato salvato nel tuo account." if saved is not None else (
-            "Importo presente nei dati acquisiti." if details["supplied_amount"] is not None else
-            "Stima automatica indicativa." if inferred is not None else "Importo non disponibile."
+        source_note = (
+            "Importo personalizzato salvato nel tuo account."
+            if saved is not None
+            else (
+                "Importo presente nei dati acquisiti."
+                if details["supplied_amount"] is not None
+                else "Stima automatica indicativa." if inferred is not None else "Importo non disponibile."
+            )
         )
         result[asset_key] = {
             "amount": format(amount, ".2f") if amount is not None else "",
@@ -654,7 +684,8 @@ def _manual_valuation_assets(
                         "omi_range": estimate.get("range") or "",
                         "omi_central": (
                             _format_currency_it(estimate["value_estimate"])
-                            if kind == "buildings" and estimate.get("value_estimate") is not None else ""
+                            if kind == "buildings" and estimate.get("value_estimate") is not None
+                            else ""
                         ),
                         "omi_zone": estimate.get("omi_zona") or "",
                         "omi_base_min": str(estimate.get("value_min") or "") if kind == "buildings" else "",
@@ -689,9 +720,8 @@ def _manual_valuation_assets(
                         item["preferred_source"] = estimate["preferred_source"]
                     if not item["preferred_range"] and (estimate.get("preferred_valuation") or {}).get("range"):
                         item["preferred_range"] = estimate["preferred_valuation"]["range"]
-                    if (
-                        not item["preferred_label"]
-                        and (estimate.get("preferred_valuation") or {}).get("provider_label")
+                    if not item["preferred_label"] and (estimate.get("preferred_valuation") or {}).get(
+                        "provider_label"
                     ):
                         item["preferred_label"] = estimate["preferred_valuation"]["provider_label"]
                 item["table_rows"].append({"group_index": group_index, "kind": kind, "row_index": row_index})
@@ -742,7 +772,12 @@ def _manual_valuation_assets(
                 right_item["share_denominator"],
             )
             existing = {
-                (item["right_type"], item["right_description"].casefold(), item["share_numerator"], item["share_denominator"])
+                (
+                    item["right_type"],
+                    item["right_description"].casefold(),
+                    item["share_numerator"],
+                    item["share_denominator"],
+                )
                 for item in facts["rights"]
             }
             if right_key not in existing:
@@ -825,8 +860,11 @@ async def _market_valuation(buildings: list[dict[str, Any]], mapped_buildings: l
         except (KeyError, TypeError, ValueError):
             continue
     units = [
-        b for b in buildings
-        if not b.get("duplicate") and b.get("omi_area") and normalize_category(b.get("category")) in _RESIDENTIAL_CATEGORIES
+        b
+        for b in buildings
+        if not b.get("duplicate")
+        and b.get("omi_area")
+        and normalize_category(b.get("category")) in _RESIDENTIAL_CATEGORIES
     ]
     if not units:
         return []
@@ -850,10 +888,21 @@ async def _market_valuation(buildings: list[dict[str, Any]], mapped_buildings: l
         for quote in quotes:
             if not quote:
                 continue
-            entry = totals.setdefault(quote["source"], {
-                "source": quote["source"], "label": quote["label"], "units": 0, "low": 0.0, "mid": 0.0, "high": 0.0,
-                "scopes": set(), "as_of": quote["as_of"], "sqm_low": None, "sqm_high": None,
-            })
+            entry = totals.setdefault(
+                quote["source"],
+                {
+                    "source": quote["source"],
+                    "label": quote["label"],
+                    "units": 0,
+                    "low": 0.0,
+                    "mid": 0.0,
+                    "high": 0.0,
+                    "scopes": set(),
+                    "as_of": quote["as_of"],
+                    "sqm_low": None,
+                    "sqm_high": None,
+                },
+            )
             entry["units"] += 1
             entry["low"] += area * quote["low"]
             entry["mid"] += area * quote["mid"]
@@ -864,17 +913,23 @@ async def _market_valuation(buildings: list[dict[str, Any]], mapped_buildings: l
             entry["sqm_high"] = quote["high"] if entry["sqm_high"] is None else max(entry["sqm_high"], quote["high"])
     out = []
     for entry in totals.values():
-        out.append({
-            "source": entry["source"], "label": entry["label"], "units": entry["units"], "of_units": len(units),
-            "range": _format_value_range(Decimal(round(entry["low"])), Decimal(round(entry["high"]))),
-            "central": _format_currency_it(round(entry["mid"])),
-            "per_sqm": f"€ {_format_number_it(entry['sqm_low'])}–{_format_number_it(entry['sqm_high'])}/m²",
-            "scope": "; ".join(sorted(entry["scopes"])), "as_of": entry["as_of"],
-            "note": (
-                f"{entry['label']}: prezzi richiesti (non di compravendita) × superficie stimata, su {entry['units']} di "
-                f"{len(units)} abitazioni; {'; '.join(sorted(entry['scopes']))}; dati al {entry['as_of']}."
-            ),
-        })
+        out.append(
+            {
+                "source": entry["source"],
+                "label": entry["label"],
+                "units": entry["units"],
+                "of_units": len(units),
+                "range": _format_value_range(Decimal(round(entry["low"])), Decimal(round(entry["high"]))),
+                "central": _format_currency_it(round(entry["mid"])),
+                "per_sqm": f"€ {_format_number_it(entry['sqm_low'])}–{_format_number_it(entry['sqm_high'])}/m²",
+                "scope": "; ".join(sorted(entry["scopes"])),
+                "as_of": entry["as_of"],
+                "note": (
+                    f"{entry['label']}: prezzi richiesti (non di compravendita) × superficie stimata, su {entry['units']} di "
+                    f"{len(units)} abitazioni; {'; '.join(sorted(entry['scopes']))}; dati al {entry['as_of']}."
+                ),
+            }
+        )
     return sorted(out, key=lambda item: item["label"])
 
 
@@ -892,7 +947,9 @@ def _label_missing_estimates(table_estimates: list[dict[str, Any]]) -> None:
                 if estimate.get("cadastral_value"):
                     estimate.pop("cadastral_missing", None)
                 else:
-                    estimate["cadastral_missing"] = str(estimate.get("cadastral_note") or "").rstrip(".") or NOT_AVAILABLE
+                    estimate["cadastral_missing"] = (
+                        str(estimate.get("cadastral_note") or "").rstrip(".") or NOT_AVAILABLE
+                    )
 
 
 def _reason_summary(reasons: dict[Any, str]) -> str:
@@ -911,9 +968,7 @@ def is_missing_value(text: Any) -> bool:
     return bool(_MISSING_VALUE.match(str(text or "")))
 
 
-def _assessment_tiles(
-    assessment: dict[str, Any], *, absent_rights: bool = False
-) -> list[dict[str, Any]]:
+def _assessment_tiles(assessment: dict[str, Any], *, absent_rights: bool = False) -> list[dict[str, Any]]:
     """Build assessment tiles; rights not held by the subject can be shown in a collapsed secondary group."""
     by_kind = {right["kind"]: right for right in assessment["rights"] if right["kind"] != "other"}
     quota_note = (
@@ -921,23 +976,46 @@ def _assessment_tiles(
         "economico del diritto."
     )
     rights = [
-        ("full", "Piena proprietà · quota", "Nessuna intestata al soggetto",
-         "Il soggetto non ha piena proprietà su alcun bene della visura.",
-         "Stima OMI della piena proprietà del soggetto."),
-        ("usufruct", "Usufrutto · quota", "Nessuno intestato al soggetto",
-         "Il soggetto non è usufruttuario di alcun bene della visura (l'usufrutto può essere di altre persone).",
-         "Stima OMI dell'usufrutto del soggetto, sull'età di chi lo detiene."),
-        ("bare", "Nuda proprietà · quota", "Nessuna intestata al soggetto",
-         "Il soggetto non è nudo proprietario di alcun bene della visura.",
-         "Valore pieno meno il valore dell'usufrutto, calcolato sull'età degli usufruttuari."),
-        ("enfiteusi", "Enfiteusi · quota", "Nessuna intestata al soggetto",
-         "Il soggetto non risulta enfiteuta di alcun bene della visura.",
-         "Stima attribuibile: valore pieno del bene meno importo di affrancazione indicato o stimato per l'intero bene, poi × quota."),
+        (
+            "full",
+            "Piena proprietà · quota",
+            "Nessuna intestata al soggetto",
+            "Il soggetto non ha piena proprietà su alcun bene della visura.",
+            "Stima OMI della piena proprietà del soggetto.",
+        ),
+        (
+            "usufruct",
+            "Usufrutto · quota",
+            "Nessuno intestato al soggetto",
+            "Il soggetto non è usufruttuario di alcun bene della visura (l'usufrutto può essere di altre persone).",
+            "Stima OMI dell'usufrutto del soggetto, sull'età di chi lo detiene.",
+        ),
+        (
+            "bare",
+            "Nuda proprietà · quota",
+            "Nessuna intestata al soggetto",
+            "Il soggetto non è nudo proprietario di alcun bene della visura.",
+            "Valore pieno meno il valore dell'usufrutto, calcolato sull'età degli usufruttuari.",
+        ),
+        (
+            "enfiteusi",
+            "Enfiteusi · quota",
+            "Nessuna intestata al soggetto",
+            "Il soggetto non risulta enfiteuta di alcun bene della visura.",
+            "Stima attribuibile: valore pieno del bene meno importo di affrancazione indicato o stimato per l'intero bene, poi × quota.",
+        ),
     ]
-    tiles = [] if absent_rights else [
-        ("Totale diritti stimati OMI", assessment["omi_total"],
-         "Somma delle stime OMI attribuibili calcolate; gli elementi non stimabili restano indicati nella tabella."),
-    ]
+    tiles = (
+        []
+        if absent_rights
+        else [
+            (
+                "Totale diritti stimati OMI",
+                assessment["omi_total"],
+                "Somma delle stime OMI attribuibili calcolate; gli elementi non stimabili restano indicati nella tabella.",
+            ),
+        ]
+    )
     for kind, label, absent_value, absent_hint, present_hint in rights:
         present = kind in by_kind
         if present == absent_rights:
@@ -945,13 +1023,35 @@ def _assessment_tiles(
         right = by_kind.get(kind) or {}
         tiles.append((label, right.get("value") or absent_value, present_hint if present else absent_hint))
     if not absent_rights:
-        tiles.extend([
-            ("Valore catastale · quota", assessment["cadastral_share"], "Base imponibile IMU × quota dichiarata. " + quota_note),
-            ("Superficie catastale · quota", assessment["area_share"], "Superficie catastale × quota dichiarata. " + quota_note),
-            ("Rendita fabbricati · quota", assessment["building_income_share"], "Rendita catastale dei fabbricati × quota. " + quota_note),
-            ("Reddito dominicale · quota", assessment["dominical_income_share"], "Reddito dominicale dei terreni × quota. " + quota_note),
-            ("Reddito agrario · quota", assessment["agricultural_income_share"], "Reddito agrario dei terreni × quota. " + quota_note),
-        ])
+        tiles.extend(
+            [
+                (
+                    "Valore catastale · quota",
+                    assessment["cadastral_share"],
+                    "Base imponibile IMU × quota dichiarata. " + quota_note,
+                ),
+                (
+                    "Superficie catastale · quota",
+                    assessment["area_share"],
+                    "Superficie catastale × quota dichiarata. " + quota_note,
+                ),
+                (
+                    "Rendita fabbricati · quota",
+                    assessment["building_income_share"],
+                    "Rendita catastale dei fabbricati × quota. " + quota_note,
+                ),
+                (
+                    "Reddito dominicale · quota",
+                    assessment["dominical_income_share"],
+                    "Reddito dominicale dei terreni × quota. " + quota_note,
+                ),
+                (
+                    "Reddito agrario · quota",
+                    assessment["agricultural_income_share"],
+                    "Reddito agrario dei terreni × quota. " + quota_note,
+                ),
+            ]
+        )
     affrancation_links = {
         "Totale diritti stimati OMI": assessment.get("omi_missing_affrancation_asset_keys", []),
         "Enfiteusi · quota": (by_kind.get("enfiteusi") or {}).get("missing_affrancation_asset_keys", []),
@@ -998,7 +1098,11 @@ def _owner_assessment(
     omi_missing_affrancation_asset_keys: set[str] = set()
     omi_breakdown_accumulators: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     # the same figures per sheet (comune + sezione + foglio) and per parcel (+ particella); every asset adds to one of each
-    location_accumulators: dict[str, dict[tuple[str, ...], dict[str, Any]]] = {"municipality": {}, "sheet": {}, "parcel": {}}
+    location_accumulators: dict[str, dict[tuple[str, ...], dict[str, Any]]] = {
+        "municipality": {},
+        "sheet": {},
+        "parcel": {},
+    }
 
     def location_buckets(identity: dict[str, Any]) -> list[dict[str, Any]]:
         municipality = str(identity.get("municipality") or identity.get("municipality_code") or "").strip()
@@ -1009,15 +1113,39 @@ def _owner_assessment(
         buckets = []
         for view_key, key, label in (
             ("municipality", (municipality,), municipality or "Comune non indicato"),
-            ("sheet", (municipality, section, sheet), " · ".join(p for p in (place, f"Fg {sheet}" if sheet else "Foglio non indicato") if p)),
-            ("parcel", (municipality, section, sheet, parcel), " · ".join(
-                p for p in (place, f"Fg {sheet}" if sheet else "", f"P.lla {parcel}" if parcel else "Particella non indicata") if p
-            )),
+            (
+                "sheet",
+                (municipality, section, sheet),
+                " · ".join(p for p in (place, f"Fg {sheet}" if sheet else "Foglio non indicato") if p),
+            ),
+            (
+                "parcel",
+                (municipality, section, sheet, parcel),
+                " · ".join(
+                    p
+                    for p in (
+                        place,
+                        f"Fg {sheet}" if sheet else "",
+                        f"P.lla {parcel}" if parcel else "Particella non indicata",
+                    )
+                    if p
+                ),
+            ),
         ):
-            buckets.append(location_accumulators[view_key].setdefault(key, {
-                "label": label, "sort": key, "valued_assets": set(), "missing_assets": set(),
-                "missing_reasons": {}, "value_low": Decimal(0), "value_high": Decimal(0),
-            }))
+            buckets.append(
+                location_accumulators[view_key].setdefault(
+                    key,
+                    {
+                        "label": label,
+                        "sort": key,
+                        "valued_assets": set(),
+                        "missing_assets": set(),
+                        "missing_reasons": {},
+                        "value_low": Decimal(0),
+                        "value_high": Decimal(0),
+                    },
+                )
+            )
         return buckets
 
     for asset in assets:
@@ -1054,30 +1182,36 @@ def _owner_assessment(
                 quote_label,
                 ownership_percentage,
             )
-            breakdown_bucket = omi_breakdown_accumulators.setdefault(breakdown_key, {
-                "province": breakdown_key[0],
-                "right_type": right_label,
-                "quote": quote_label,
-                "ownership_percentage": ownership_percentage,
-                "valued_assets": set(),
-                "missing_assets": set(),
-                "missing_reasons": {},
-                "value_low": Decimal(0),
-                "value_high": Decimal(0),
-            })
+            breakdown_bucket = omi_breakdown_accumulators.setdefault(
+                breakdown_key,
+                {
+                    "province": breakdown_key[0],
+                    "right_type": right_label,
+                    "quote": quote_label,
+                    "ownership_percentage": ownership_percentage,
+                    "valued_assets": set(),
+                    "missing_assets": set(),
+                    "missing_reasons": {},
+                    "value_low": Decimal(0),
+                    "value_high": Decimal(0),
+                },
+            )
             location_targets = location_buckets(asset_identity)
-            bucket = accumulators.setdefault(bucket_key, {
-                "kind": kind,
-                "label": right_label,
-                "assets": set(),
-                "shares": set(),
-                "value_low": Decimal(0),
-                "value_high": Decimal(0),
-                "valued_assets": set(),
-                "missing_value_assets": set(),
-                "missing_reasons": {},
-                "missing_affrancation_asset_keys": set(),
-            })
+            bucket = accumulators.setdefault(
+                bucket_key,
+                {
+                    "kind": kind,
+                    "label": right_label,
+                    "assets": set(),
+                    "shares": set(),
+                    "value_low": Decimal(0),
+                    "value_high": Decimal(0),
+                    "valued_assets": set(),
+                    "missing_value_assets": set(),
+                    "missing_reasons": {},
+                    "missing_affrancation_asset_keys": set(),
+                },
+            )
             bucket["assets"].add(asset_key)
             bucket["shares"].add(_quota_label(right))
             if share is None:
@@ -1120,15 +1254,21 @@ def _owner_assessment(
                 else:
                     factor = usufruct_factor
                 if factor is None and not factor_reason:
-                    factor_reason = "Età del titolare non disponibile" if age is None else "Età fuori dal prospetto fiscale 2026"
+                    factor_reason = (
+                        "Età del titolare non disponibile" if age is None else "Età fuori dal prospetto fiscale 2026"
+                    )
             elif kind == "bare":
                 fraction, factor_reason = (
-                    (None, "Durata determinata") if right.get("fixed_term")
+                    (None, "Durata determinata")
+                    if right.get("fixed_term")
                     else _usufruct_fraction(right.get("usufructuaries") or [])
                 )
                 factor = None if fraction is None else Decimal(1) - fraction
                 for holder in right.get("usufructuaries") or []:
-                    holders[holder.get("name") or "Usufruttuario"] = (holder.get("age"), _usufruct_factor(holder.get("age")))
+                    holders[holder.get("name") or "Usufruttuario"] = (
+                        holder.get("age"),
+                        _usufruct_factor(holder.get("age")),
+                    )
                     accrual_used = accrual_used or bool(holder.get("accrual"))
             elif kind == "enfiteusi":
                 factor = Decimal(1)
@@ -1187,53 +1327,74 @@ def _owner_assessment(
 
     omi_breakdown = []
     for breakdown_bucket in omi_breakdown_accumulators.values():
-        omi_breakdown.append({
-            "province": breakdown_bucket["province"],
-            "right_type": breakdown_bucket["right_type"],
-            "quote": breakdown_bucket["quote"],
-            "ownership_percentage": breakdown_bucket["ownership_percentage"],
-            "value": (
-                _format_value_range(breakdown_bucket["value_low"], breakdown_bucket["value_high"])
-                if breakdown_bucket["valued_assets"] else "Non stimabile"
-            ),
-            "valued_assets": len(breakdown_bucket["valued_assets"]),
-            "unvalued_assets": len(breakdown_bucket["missing_assets"]),
-            "unvalued_reasons": _reason_summary(breakdown_bucket["missing_reasons"]),
-        })
-    omi_breakdown.sort(key=lambda item: (
-        item["province"].casefold(), item["right_type"].casefold(), item["quote"].casefold(),
-        item["ownership_percentage"].casefold(),
-    ))
+        omi_breakdown.append(
+            {
+                "province": breakdown_bucket["province"],
+                "right_type": breakdown_bucket["right_type"],
+                "quote": breakdown_bucket["quote"],
+                "ownership_percentage": breakdown_bucket["ownership_percentage"],
+                "value": (
+                    _format_value_range(breakdown_bucket["value_low"], breakdown_bucket["value_high"])
+                    if breakdown_bucket["valued_assets"]
+                    else "Non stimabile"
+                ),
+                "valued_assets": len(breakdown_bucket["valued_assets"]),
+                "unvalued_assets": len(breakdown_bucket["missing_assets"]),
+                "unvalued_reasons": _reason_summary(breakdown_bucket["missing_reasons"]),
+            }
+        )
+    omi_breakdown.sort(
+        key=lambda item: (
+            item["province"].casefold(),
+            item["right_type"].casefold(),
+            item["quote"].casefold(),
+            item["ownership_percentage"].casefold(),
+        )
+    )
 
     # The same figures grouped by one dimension at a time (province, right type, quota, ownership percentage).
     omi_breakdown_views = []
     for view_key, view_label in (
-        ("province", "Provincia"), ("right_type", "Tipo di diritto"), ("quote", "Quota"),
+        ("province", "Provincia"),
+        ("right_type", "Tipo di diritto"),
+        ("quote", "Quota"),
         ("ownership_percentage", "Percentuale di proprietà"),
     ):
         grouped: dict[str, dict[str, Any]] = {}
         for bucket in omi_breakdown_accumulators.values():
-            group = grouped.setdefault(bucket[view_key], {
-                "valued": set(), "missing": set(), "reasons": {}, "low": Decimal(0), "high": Decimal(0),
-            })
+            group = grouped.setdefault(
+                bucket[view_key],
+                {
+                    "valued": set(),
+                    "missing": set(),
+                    "reasons": {},
+                    "low": Decimal(0),
+                    "high": Decimal(0),
+                },
+            )
             group["valued"] |= bucket["valued_assets"]
             group["missing"] |= bucket["missing_assets"]
             group["reasons"].update(bucket["missing_reasons"])
             group["low"] += bucket["value_low"]
             group["high"] += bucket["value_high"]
-        view_rows = [{
-            "label": label,
-            "value": _format_value_range(group["low"], group["high"]) if group["valued"] else "Non stimabile",
-            "valued_assets": len(group["valued"]),
-            "unvalued_assets": len(group["missing"]),
-            "unvalued_reasons": _reason_summary(group["reasons"]),
-            "_low": group["low"],
-        } for label, group in grouped.items()]
+        view_rows = [
+            {
+                "label": label,
+                "value": _format_value_range(group["low"], group["high"]) if group["valued"] else "Non stimabile",
+                "valued_assets": len(group["valued"]),
+                "unvalued_assets": len(group["missing"]),
+                "unvalued_reasons": _reason_summary(group["reasons"]),
+                "_low": group["low"],
+            }
+            for label, group in grouped.items()
+        ]
         # numeric order for the percentage ("100,00%" before "50,00%"), alphabetical otherwise
         if view_key == "ownership_percentage":
+
             def percentage_order(row: dict[str, Any]) -> tuple[int, float]:
                 match = re.match(r"[\d.,]+", row["label"])
                 return (0, -float(match.group(0).replace(".", "").replace(",", "."))) if match else (1, 0.0)
+
             view_rows.sort(key=percentage_order)
         else:
             view_rows.sort(key=lambda row: row["label"].casefold())
@@ -1250,23 +1411,39 @@ def _owner_assessment(
         located = sorted(
             location_accumulators[view_key].values(),
             key=lambda item: (
-                item["sort"][0].casefold(), *(natural_order(part) for part in item["sort"][1:]),
+                item["sort"][0].casefold(),
+                *(natural_order(part) for part in item["sort"][1:]),
             ),
         )
-        omi_breakdown_views.append({"key": view_key, "label": view_label, "rows": [{
-            "label": item["label"],
-            "value": _format_value_range(item["value_low"], item["value_high"]) if item["valued_assets"] else "Non stimabile",
-            "valued_assets": len(item["valued_assets"]),
-            "unvalued_assets": len(item["missing_assets"]),
-            "unvalued_reasons": _reason_summary(item["missing_reasons"]),
-        } for item in located]})
+        omi_breakdown_views.append(
+            {
+                "key": view_key,
+                "label": view_label,
+                "rows": [
+                    {
+                        "label": item["label"],
+                        "value": (
+                            _format_value_range(item["value_low"], item["value_high"])
+                            if item["valued_assets"]
+                            else "Non stimabile"
+                        ),
+                        "valued_assets": len(item["valued_assets"]),
+                        "unvalued_assets": len(item["missing_assets"]),
+                        "unvalued_reasons": _reason_summary(item["missing_reasons"]),
+                    }
+                    for item in located
+                ],
+            }
+        )
     # Comune, Foglio and Particella sit right after Provincia: they narrow it down before the right and quota views
     view_order = ("province", "municipality", "sheet", "parcel", "right_type", "quote", "ownership_percentage")
     omi_breakdown_views.sort(key=lambda view: view_order.index(view["key"]))
 
     rights_summary = []
     order = {"full": 0, "usufruct": 1, "bare": 2, "enfiteusi": 3, "other": 4}
-    for bucket in sorted(accumulators.values(), key=lambda item: (order.get(item["kind"], 3), item["label"].casefold())):
+    for bucket in sorted(
+        accumulators.values(), key=lambda item: (order.get(item["kind"], 3), item["label"].casefold())
+    ):
         low, high = bucket["value_low"], bucket["value_high"]
         if bucket["valued_assets"]:
             value = _format_value_range(low, high)
@@ -1276,17 +1453,19 @@ def _owner_assessment(
             value = "Stima OMI non disponibile"
         else:
             value = "Stima OMI non disponibile"
-        rights_summary.append({
-            "unvalued_reasons": _reason_summary(bucket["missing_reasons"]),
-            "kind": bucket["kind"],
-            "label": bucket["label"],
-            "assets": len(bucket["assets"]),
-            "shares": ", ".join(sorted(bucket["shares"])),
-            "value": value,
-            "valued_assets": len(bucket["valued_assets"]),
-            "unvalued_assets": len(bucket["missing_value_assets"]),
-            "missing_affrancation_asset_keys": sorted(bucket["missing_affrancation_asset_keys"]),
-        })
+        rights_summary.append(
+            {
+                "unvalued_reasons": _reason_summary(bucket["missing_reasons"]),
+                "kind": bucket["kind"],
+                "label": bucket["label"],
+                "assets": len(bucket["assets"]),
+                "shares": ", ".join(sorted(bucket["shares"])),
+                "value": value,
+                "valued_assets": len(bucket["valued_assets"]),
+                "unvalued_assets": len(bucket["missing_value_assets"]),
+                "missing_affrancation_asset_keys": sorted(bucket["missing_affrancation_asset_keys"]),
+            }
+        )
 
     limited_rights_present = any(bucket["kind"] in ("usufruct", "bare") for bucket in accumulators.values())
     if not limited_rights_present:
@@ -1300,14 +1479,21 @@ def _owner_assessment(
                 else "usufrutto del soggetto: età non utilizzabile nel prospetto fiscale 2026"
             )
         if holders:
-            parts.append("usufruttuari dei beni in nuda proprietà: " + ", ".join(
-                f"{name} {age} anni → {factor * 100:.0f}%" if age is not None and factor is not None
-                else f"{name} (età non utilizzabile)"
-                for name, (age, factor) in sorted(holders.items())
-            ))
+            parts.append(
+                "usufruttuari dei beni in nuda proprietà: "
+                + ", ".join(
+                    (
+                        f"{name} {age} anni → {factor * 100:.0f}%"
+                        if age is not None and factor is not None
+                        else f"{name} (età non utilizzabile)"
+                    )
+                    for name, (age, factor) in sorted(holders.items())
+                )
+            )
         coefficient_note = (
             "Il valore dell'usufrutto dipende dall'età di chi lo detiene (prospetto fiscale 2026, 2,5%): "
-            + "; ".join(parts) + ". La nuda proprietà vale il valore pieno meno quello dell'usufrutto."
+            + "; ".join(parts)
+            + ". La nuda proprietà vale il valore pieno meno quello dell'usufrutto."
             + (" Con diritto di accrescimento si considera l'età del più giovane." if accrual_used else "")
             + " Per i diritti senza termine espresso si assume usufrutto vitalizio."
         )
@@ -1331,23 +1517,28 @@ def _owner_assessment(
         "show_omi_breakdown": any(row["valued_assets"] for row in omi_breakdown),
         "omi_missing_affrancation_asset_keys": sorted(omi_missing_affrancation_asset_keys),
         "cadastral_share": (
-            _format_currency_it(float(cadastral_share)) if cadastral_share_seen
+            _format_currency_it(float(cadastral_share))
+            if cadastral_share_seen
             else quota_problem if (has_buildings or has_lands) else NOT_AVAILABLE
         ),
         "area_share": (
-            f"{_format_number_it(float(area_share))} m²" if area_share_seen
+            f"{_format_number_it(float(area_share))} m²"
+            if area_share_seen
             else quota_problem if (has_buildings or has_lands) else NOT_AVAILABLE
         ),
         "building_income_share": (
-            _format_currency_it(float(building_income_share), decimals=2) if building_income_share_seen
+            _format_currency_it(float(building_income_share), decimals=2)
+            if building_income_share_seen
             else quota_problem if has_buildings else NO_BUILDINGS
         ),
         "dominical_income_share": (
-            _format_currency_it(float(dominical_income_share), decimals=2) if dominical_income_share_seen
+            _format_currency_it(float(dominical_income_share), decimals=2)
+            if dominical_income_share_seen
             else quota_problem if has_lands else NO_LANDS
         ),
         "agricultural_income_share": (
-            _format_currency_it(float(agricultural_income_share), decimals=2) if agricultural_income_share_seen
+            _format_currency_it(float(agricultural_income_share), decimals=2)
+            if agricultural_income_share_seen
             else quota_problem if has_lands else NO_LANDS
         ),
         "unmatched_assets": len(unmatched_assets),
@@ -1517,9 +1708,7 @@ def _document_imu_annual(buildings: list[dict[str, Any]]) -> dict[str, Any] | No
         return result
 
     taxable_base = sum((building["cadastral_value"] for building in distinct), Decimal(0))
-    annual_amount = (taxable_base * _RAVENNA_IMU_2026_RATE / Decimal("100")).quantize(
-        Decimal("1"), ROUND_HALF_UP
-    )
+    annual_amount = (taxable_base * _RAVENNA_IMU_2026_RATE / Decimal("100")).quantize(Decimal("1"), ROUND_HALF_UP)
     result.update(
         {
             "amount": annual_amount,
@@ -1640,10 +1829,14 @@ async def subject_land_registry_kpis(
     selection_user_id: str | None = None,
 ) -> dict[str, Any] | None:
     """Sum subject-visura areas and OMI ranges for mapped and unmapped building units."""
-    subject = next(
-        (xml_parsed.get(key) for key in _SUBJECT_KEYS if isinstance(xml_parsed.get(key), dict)),
-        None,
-    ) if isinstance(xml_parsed, dict) else None
+    subject = (
+        next(
+            (xml_parsed.get(key) for key in _SUBJECT_KEYS if isinstance(xml_parsed.get(key), dict)),
+            None,
+        )
+        if isinstance(xml_parsed, dict)
+        else None
+    )
     if not subject:
         return None
 
@@ -1698,9 +1891,7 @@ async def subject_land_registry_kpis(
         group_rights = _current_group_rights(group, subject_cf, _as_of)
 
         for property_row in _items(group.get("ImmobileFabbricatiS")):
-            identifier = _first(
-                _first(property_row.get("DatiIdentificativi")).get("IdentificativoDefinitivo")
-            )
+            identifier = _first(_first(property_row.get("DatiIdentificativi")).get("IdentificativoDefinitivo"))
             asset_identity = _asset_identity(
                 cadastre_type="F",
                 municipality_code=identifier.get("CodiceComune") or municipality_code,
@@ -1726,25 +1917,33 @@ async def subject_land_registry_kpis(
             consistency_area = _consistency_area_m2(classamento.get("Consistenza")) if area is None else None
             vani_area_details = (
                 _consistency_area_vani(classamento.get("Consistenza"), classamento.get("Categoria"))
-                if area is None and consistency_area is None else None
+                if area is None and consistency_area is None
+                else None
             )
             vani_area = vani_area_details[0] if vani_area_details else None
-            omi_area = area if area is not None else (
-                consistency_area if consistency_area is not None else vani_area
-            )
+            omi_area = area if area is not None else (consistency_area if consistency_area is not None else vani_area)
             omi_area_source = (
-                "superficie catastale" if area is not None else
-                "consistenza catastale in m² usata come proxy" if consistency_area is not None else
-                "superficie stimata dalla consistenza in vani con media nazionale per categoria (2012)"
-                if vani_area_details else ""
+                "superficie catastale"
+                if area is not None
+                else (
+                    "consistenza catastale in m² usata come proxy"
+                    if consistency_area is not None
+                    else (
+                        "superficie stimata dalla consistenza in vani con media nazionale per categoria (2012)"
+                        if vani_area_details
+                        else ""
+                    )
+                )
             )
             omi_area_formula = (
                 f"{_format_number_it(vani_area_details[1])} vani × "
                 f"{_format_number_it(vani_area_details[2])} m²/vano ≈ {_format_number_it(vani_area)} m²"
-                if vani_area_details else
-                f"{_format_number_it(consistency_area)} m² di consistenza (proxy)"
-                if consistency_area is not None else
-                f"{_format_number_it(area)} m² di superficie catastale" if area is not None else ""
+                if vani_area_details
+                else (
+                    f"{_format_number_it(consistency_area)} m² di consistenza (proxy)"
+                    if consistency_area is not None
+                    else f"{_format_number_it(area)} m² di superficie catastale" if area is not None else ""
+                )
             )
             income = _number(classamento.get("RenditaEuro"))
             if is_duplicate:
@@ -1773,7 +1972,10 @@ async def subject_land_registry_kpis(
             elif income is None:
                 cadastral_value, cadastral_note = "", "Rendita catastale assente."
             elif building_multiplier(classamento.get("Categoria")) is None:
-                cadastral_value, cadastral_note = "", "Categoria catastale senza moltiplicatore IMU (gruppo E/F o assente)."
+                cadastral_value, cadastral_note = (
+                    "",
+                    "Categoria catastale senza moltiplicatore IMU (gruppo E/F o assente).",
+                )
             else:
                 cadastral_value, cadastral_note = "", "Rendita catastale nulla."
             if is_duplicate:
@@ -1782,67 +1984,73 @@ async def subject_land_registry_kpis(
                 ).strip()
             omi_note = _initial_omi_note(classamento.get("Categoria"), area)
             normalized_category = normalize_category(classamento.get("Categoria"))
-            if (consistency_area is not None or vani_area is not None) and omi_quotes.OMI_TYPOLOGY_BY_CATEGORY.get(normalized_category):
-                omi_note = (
-                    "Stima OMI non disponibile senza zona o quotazioni; disponibile una superficie proxy dalla consistenza catastale."
-                )
-            table_estimates[group_index]["buildings"].append({
-                "range": "",
-                "value_min": None,
-                "value_max": None,
-                "value_estimate": None,
-                "omi_price_min": None,
-                "omi_price_max": None,
-                "note": omi_note,
-                "omi_area_formula": omi_area_formula,
-                "actual_size_sqm": omi_area,
-                "actual_size_default_sqm": omi_area,
-                "actual_size_is_override": False,
-                "actual_size_source": omi_area_source,
-                "actual_size_default_source": omi_area_source,
-                "cadastral_value": cadastral_value,
-                "cadastral_note": cadastral_note,
-                "category": normalize_category(classamento.get("Categoria")),
-                "duplicate_unit": is_duplicate,
-                # A category link can still show all OMI zones for this municipality when
-                # no parcel geometry is available to resolve the property's exact zone.
-                "omi_comune": code,
-                "omi_zona": "",
-                "omi_tipologia": "",
-                "asset_identity": asset_identity,
-            })
-            owner_assessment_assets.append({
-                "group_index": group_index,
-                "table_kind": "buildings",
-                "row_index": table_row_index,
-                "rights": group_rights,
-                "area": area,
-                "cadastral_value": cadastral.value if cadastral is not None else None,
-                "building_income": income,
-            })
-            buildings.append({
-                "municipality_code": code,
-                "province": str(identifier.get("Provincia") or province).strip(),
-                "municipality": str(identifier.get("Comune") or group_name).strip(),
-                "section": str(identifier.get("SezUrbana") or group.get("Sezione") or "").strip().upper(),
-                "sheet": str(identifier.get("Foglio") or "").strip().upper(),
-                "parcel": str(identifier.get("ParticellaNum") or identifier.get("Particella") or "").strip().upper(),
-                "category": classamento.get("Categoria") or "",
-                "area": area,
-                "omi_area": omi_area,
-                "omi_area_source": omi_area_source,
-                "omi_area_formula": omi_area_formula,
-                "group_index": group_index,
-                "table_row_index": table_row_index,
-                "asset_key": (asset_identity or {}).get("asset_key"),
-                "duplicate": is_duplicate,
-                "cadastral_value": cadastral.value if cadastral is not None else None,
-            })
+            if (consistency_area is not None or vani_area is not None) and omi_quotes.OMI_TYPOLOGY_BY_CATEGORY.get(
+                normalized_category
+            ):
+                omi_note = "Stima OMI non disponibile senza zona o quotazioni; disponibile una superficie proxy dalla consistenza catastale."
+            table_estimates[group_index]["buildings"].append(
+                {
+                    "range": "",
+                    "value_min": None,
+                    "value_max": None,
+                    "value_estimate": None,
+                    "omi_price_min": None,
+                    "omi_price_max": None,
+                    "note": omi_note,
+                    "omi_area_formula": omi_area_formula,
+                    "actual_size_sqm": omi_area,
+                    "actual_size_default_sqm": omi_area,
+                    "actual_size_is_override": False,
+                    "actual_size_source": omi_area_source,
+                    "actual_size_default_source": omi_area_source,
+                    "cadastral_value": cadastral_value,
+                    "cadastral_note": cadastral_note,
+                    "category": normalize_category(classamento.get("Categoria")),
+                    "duplicate_unit": is_duplicate,
+                    # A category link can still show all OMI zones for this municipality when
+                    # no parcel geometry is available to resolve the property's exact zone.
+                    "omi_comune": code,
+                    "omi_zona": "",
+                    "omi_tipologia": "",
+                    "asset_identity": asset_identity,
+                }
+            )
+            owner_assessment_assets.append(
+                {
+                    "group_index": group_index,
+                    "table_kind": "buildings",
+                    "row_index": table_row_index,
+                    "rights": group_rights,
+                    "area": area,
+                    "cadastral_value": cadastral.value if cadastral is not None else None,
+                    "building_income": income,
+                }
+            )
+            buildings.append(
+                {
+                    "municipality_code": code,
+                    "province": str(identifier.get("Provincia") or province).strip(),
+                    "municipality": str(identifier.get("Comune") or group_name).strip(),
+                    "section": str(identifier.get("SezUrbana") or group.get("Sezione") or "").strip().upper(),
+                    "sheet": str(identifier.get("Foglio") or "").strip().upper(),
+                    "parcel": str(identifier.get("ParticellaNum") or identifier.get("Particella") or "")
+                    .strip()
+                    .upper(),
+                    "category": classamento.get("Categoria") or "",
+                    "area": area,
+                    "omi_area": omi_area,
+                    "omi_area_source": omi_area_source,
+                    "omi_area_formula": omi_area_formula,
+                    "group_index": group_index,
+                    "table_row_index": table_row_index,
+                    "asset_key": (asset_identity or {}).get("asset_key"),
+                    "duplicate": is_duplicate,
+                    "cadastral_value": cadastral.value if cadastral is not None else None,
+                }
+            )
 
         for property_row in _items(group.get("ImmobileTerreniS")):
-            identifier = _first(
-                _first(property_row.get("DatiIdentificativi")).get("IdentificativoDefinitivo")
-            )
+            identifier = _first(_first(property_row.get("DatiIdentificativi")).get("IdentificativoDefinitivo"))
             asset_identity = _asset_identity(
                 cadastre_type="T",
                 municipality_code=identifier.get("CodiceComune") or municipality_code,
@@ -1869,24 +2077,28 @@ async def subject_land_registry_kpis(
                     cadastral_lands += land_value.value
                     cadastral_land_rows += 1
                 table_row_index = len(table_estimates[group_index]["lands"])
-                table_estimates[group_index]["lands"].append({
-                    "cadastral_value": _format_currency_it(float(land_value.value)) if land_value else "",
-                    "cadastral_note": (
-                        _land_value_note(land_value) if land_value else "Reddito dominicale assente."
-                    ),
-                    "duplicate_unit": land_is_duplicate,
-                    "asset_identity": asset_identity,
-                })
-                owner_assessment_assets.append({
-                    "group_index": group_index,
-                    "table_kind": "lands",
-                    "row_index": table_row_index,
-                    "rights": group_rights,
-                    "area": area,
-                    "cadastral_value": land_value.value if land_value is not None else None,
-                    "dominical_income": dominical,
-                    "agricultural_income": agricultural,
-                })
+                table_estimates[group_index]["lands"].append(
+                    {
+                        "cadastral_value": _format_currency_it(float(land_value.value)) if land_value else "",
+                        "cadastral_note": (
+                            _land_value_note(land_value) if land_value else "Reddito dominicale assente."
+                        ),
+                        "duplicate_unit": land_is_duplicate,
+                        "asset_identity": asset_identity,
+                    }
+                )
+                owner_assessment_assets.append(
+                    {
+                        "group_index": group_index,
+                        "table_kind": "lands",
+                        "row_index": table_row_index,
+                        "rights": group_rights,
+                        "area": area,
+                        "cadastral_value": land_value.value if land_value is not None else None,
+                        "dominical_income": dominical,
+                        "agricultural_income": agricultural,
+                    }
+                )
                 if land_is_duplicate:
                     continue
                 if area is not None:
@@ -1959,9 +2171,13 @@ async def subject_land_registry_kpis(
             )
             if missing_without_estimate:
                 building_area_note += f" Dati insufficienti per stimare altre {missing_without_estimate} unità."
-            building_area_note += " Il valore stimato deve essere aggiornato con i valori effettivi riportati in visura."
+            building_area_note += (
+                " Il valore stimato deve essere aggiornato con i valori effettivi riportati in visura."
+            )
         elif building_area_units < building_units:
-            building_area_note += f" · Dati insufficienti per stimare le altre {building_units - building_area_units} unità."
+            building_area_note += (
+                f" · Dati insufficienti per stimare le altre {building_units - building_area_units} unità."
+            )
     else:
         building_area_note = "La visura non elenca fabbricati"
 
@@ -1995,7 +2211,8 @@ async def subject_land_registry_kpis(
             _format_currency_it(building_income, decimals=2) if building_income_units else None
         ),
         "building_income_note": (
-            f"{building_income_units} di {building_units} fabbricati con rendita in visura" if building_units
+            f"{building_income_units} di {building_units} fabbricati con rendita in visura"
+            if building_units
             else "La visura non elenca fabbricati"
         ),
         "dominical_income": land_figure(
@@ -2022,7 +2239,8 @@ async def subject_land_registry_kpis(
         "asset_value": NOT_AVAILABLE if building_units else NO_BUILDINGS,
         "asset_value_note": (
             "Stima OMI indicativa dei fabbricati; terreni esclusi e quote di proprietà non applicate."
-            if building_units else "La visura non elenca fabbricati: non c'è nulla da stimare con le quotazioni OMI."
+            if building_units
+            else "La visura non elenca fabbricati: non c'è nulla da stimare con le quotazioni OMI."
         ),
         "table_estimates": table_estimates,
         "owner_assessment": _owner_assessment(owner_assessment_assets, table_estimates, subject_age),
@@ -2084,18 +2302,22 @@ async def subject_land_registry_kpis(
         section = building["section"]
         if section:
             marker_matches = [
-                marker for marker in candidates
-                if str(marker.get("section") or "").strip().upper() == section
+                marker for marker in candidates if str(marker.get("section") or "").strip().upper() == section
             ]
             feature_matches = [
-                feature for feature in feature_candidates
+                feature
+                for feature in feature_candidates
                 if str((feature.get("properties") or {}).get("section") or "").strip().upper() == section
             ]
-            marker = marker_matches[0] if len(marker_matches) == 1 else (
-                candidates[0] if not marker_matches and len(candidates) == 1 else None
+            marker = (
+                marker_matches[0]
+                if len(marker_matches) == 1
+                else (candidates[0] if not marker_matches and len(candidates) == 1 else None)
             )
-            feature = feature_matches[0] if len(feature_matches) == 1 else (
-                feature_candidates[0] if not feature_matches and len(feature_candidates) == 1 else None
+            feature = (
+                feature_matches[0]
+                if len(feature_matches) == 1
+                else (feature_candidates[0] if not feature_matches and len(feature_candidates) == 1 else None)
             )
         else:
             marker = candidates[0] if len(candidates) == 1 else None
@@ -2113,9 +2335,7 @@ async def subject_land_registry_kpis(
     geometry_requests: dict[tuple[str, str, str, str], tuple[str, str, dict[str, Any]]] = {}
     for building, marker, feature in mapped_buildings:
         province = building["province"] or str(marker.get("province") or "").strip()
-        parcel_key = (
-            building["municipality_code"], building["section"], building["sheet"], building["parcel"]
-        )
+        parcel_key = (building["municipality_code"], building["section"], building["sheet"], building["parcel"])
         if feature and province:
             geometry_requests.setdefault(
                 parcel_key,
@@ -2130,10 +2350,12 @@ async def subject_land_registry_kpis(
         zone_point_methods[parcel_key] = point_method
 
     geometry_items = list(geometry_requests.items())
-    geometry_results = await asyncio.gather(*(
-        asyncio.to_thread(omi_zone_ranking, province, cadastral_code, feature)
-        for _parcel_key, (province, cadastral_code, feature) in geometry_items
-    ))
+    geometry_results = await asyncio.gather(
+        *(
+            asyncio.to_thread(omi_zone_ranking, province, cadastral_code, feature)
+            for _parcel_key, (province, cadastral_code, feature) in geometry_items
+        )
+    )
     # every zone the parcel overlaps, the largest first: the first is the parcel's zone, the others are the fallback
     # when that zone does not quote the unit's typology (a mountain parcel crossing the "residuale montana" zone)
     parcel_zone_rankings = {
@@ -2147,9 +2369,7 @@ async def subject_land_registry_kpis(
 
     unique_zones = set(zone_keys.values())
     zone_requests = {
-        key: (lambda key=key: stats_service.aget_omi_zone_at_point(
-            key[1], key[2], key[3], cadastral_code=key[0]
-        ))
+        key: (lambda key=key: stats_service.aget_omi_zone_at_point(key[1], key[2], key[3], cadastral_code=key[0]))
         for key in unique_zones
         if key[1] and stats_service is not None
     }
@@ -2161,9 +2381,7 @@ async def subject_land_registry_kpis(
     parcel_zones = dict(geometry_parcel_zones)
     point_parcel_zones = {}
     for building, _marker, _feature in mapped_buildings:
-        parcel_key = (
-            building["municipality_code"], building["section"], building["sheet"], building["parcel"]
-        )
+        parcel_key = (building["municipality_code"], building["section"], building["sheet"], building["parcel"])
         zone = (zone_results.get(zone_keys.get(parcel_key)) or {}).get("zone")
         if not zone:
             continue
@@ -2175,9 +2393,7 @@ async def subject_land_registry_kpis(
     for building in buildings:
         asset_key = building.get("asset_key")
         saved = saved_selections.get(asset_key, {})
-        parcel_key = (
-            building["municipality_code"], building["section"], building["sheet"], building["parcel"]
-        )
+        parcel_key = (building["municipality_code"], building["section"], building["sheet"], building["parcel"])
         automatic_zone = str(parcel_zones.get(parcel_key) or "").strip().upper()
         saved_zone = str(saved.get("zone_code") or "").strip().upper()
         legacy_automatic_zone = bool(
@@ -2227,14 +2443,9 @@ async def subject_land_registry_kpis(
             continue
         fallback_buildings.append(building)
 
-    municipality_quote_requests = {
-        code: (lambda code=code: _comune_quotes_payload(code))
-        for code in comune_codes
-    }
+    municipality_quote_requests = {code: (lambda code=code: _comune_quotes_payload(code)) for code in comune_codes}
     exact_quotes_task = asyncio.create_task(_run_bounded(quote_requests, timeout=8))
-    municipality_quotes_task = asyncio.create_task(
-        _run_bounded(municipality_quote_requests, timeout=8)
-    )
+    municipality_quotes_task = asyncio.create_task(_run_bounded(municipality_quote_requests, timeout=8))
     quotes_by_zone, quotes_by_comune = await asyncio.gather(exact_quotes_task, municipality_quotes_task)
 
     options_by_comune: dict[str, dict[str, Any]] = {}
@@ -2260,7 +2471,11 @@ async def subject_land_registry_kpis(
                     continue
                 labels_by_code.setdefault(
                     typology,
-                    str(quote.get("tipologia") or omi_quotes.OMI_TYPOLOGY_LABELS.get(typology) or f"Tipologia {typology}"),
+                    str(
+                        quote.get("tipologia")
+                        or omi_quotes.OMI_TYPOLOGY_LABELS.get(typology)
+                        or f"Tipologia {typology}"
+                    ),
                 )
             typologies_by_zone[zone_code] = [
                 {"code": typology, "label": label}
@@ -2387,9 +2602,7 @@ async def subject_land_registry_kpis(
             if omi_quotes.OMI_TYPOLOGY_BY_CATEGORY.get(normalize_category(building.get("category"))):
                 row_estimate["note"] = "Superficie catastale assente."
             continue
-        parcel_key = (
-            building["municipality_code"], building["section"], building["sheet"], building["parcel"]
-        )
+        parcel_key = (building["municipality_code"], building["section"], building["sheet"], building["parcel"])
         zone = selected_zones.get(building.get("asset_key") or "")
         if not zone:
             continue
@@ -2415,7 +2628,9 @@ async def subject_land_registry_kpis(
                 other_quotes = quotes_by_comune_zone.get(building["municipality_code"], {}).get(other_zone)
                 if not other_quotes:
                     continue
-                candidate, _why = omi_quotes.select_quote(other_quotes, building["category"], typology_code=typology_code)
+                candidate, _why = omi_quotes.select_quote(
+                    other_quotes, building["category"], typology_code=typology_code
+                )
                 if candidate is not None:
                     quote, used_zone = candidate, other_zone
                     zone_note = (
@@ -2467,20 +2682,24 @@ async def subject_land_registry_kpis(
         )
         central_formula = f"punto medio della quotazione: {area_formula} × € {_format_number_it(price_mid)}/m² = {_format_currency_it(estimate)}"
         row_estimate["range"] = f"{_format_currency_it(low)} – {_format_currency_it(high)}"
-        row_estimate["note"] = " · ".join(part for part in (
-            "Stima OMI indicativa",
-            str(quote.get("tipologia") or ""),
-            str(quote.get("stato_conservazione") or "").capitalize(),
-            str(quote.get("periodo") or ""),
-            f"zona {used_zone}",
-            f"€ {_format_number_it(price_min)}–{_format_number_it(price_max)} al m²"
-            + (f" di superficie {surface}" if surface else ""),
-            f"Formula: {value_formula}",
-            central_formula,
-            row_estimate.get("omi_zone_point_method"),
-            zone_note,
-            f"calcolata su {building['omi_area_source']}; non è una perizia",
-        ) if part)
+        row_estimate["note"] = " · ".join(
+            part
+            for part in (
+                "Stima OMI indicativa",
+                str(quote.get("tipologia") or ""),
+                str(quote.get("stato_conservazione") or "").capitalize(),
+                str(quote.get("periodo") or ""),
+                f"zona {used_zone}",
+                f"€ {_format_number_it(price_min)}–{_format_number_it(price_max)} al m²"
+                + (f" di superficie {surface}" if surface else ""),
+                f"Formula: {value_formula}",
+                central_formula,
+                row_estimate.get("omi_zone_point_method"),
+                zone_note,
+                f"calcolata su {building['omi_area_source']}; non è una perizia",
+            )
+            if part
+        )
 
     for building in fallback_buildings:
         row_estimate = table_estimates[building["group_index"]]["buildings"][building["table_row_index"]]
@@ -2491,9 +2710,7 @@ async def subject_land_registry_kpis(
                 row_estimate.pop("_zone_without_quote", None)
                 row_estimate["note"] = "Tipologia OMI non quotata in questa zona."
             else:
-                row_estimate["note"] = (
-                    "Stima OMI temporaneamente non disponibile per questo immobile."
-                )
+                row_estimate["note"] = "Stima OMI temporaneamente non disponibile per questo immobile."
             continue
         all_quotes = payload.get("quotes")
         if not isinstance(all_quotes, list):
@@ -2528,12 +2745,12 @@ async def subject_land_registry_kpis(
         why_municipal = (
             f"Intervallo OMI comunale: né la zona {unquoted_zone} né le altre zone che la particella interseca "
             "quotano questa tipologia; "
-            if unquoted_zone else
-            "Intervallo OMI comunale: zona della particella non determinata; "
+            if unquoted_zone
+            else "Intervallo OMI comunale: zona della particella non determinata; "
         )
         row_estimate["note"] = (
-            why_municipal +
-            f"minimo e massimo della tipologia catastale tra {quote_range['zone_count']} zone OMI disponibili. "
+            why_municipal
+            + f"minimo e massimo della tipologia catastale tra {quote_range['zone_count']} zone OMI disponibili. "
             f"Formula: {area_formula} × "
             f"€ {_format_number_it(quote_range['prezzo_min'])}–€ {_format_number_it(quote_range['prezzo_max'])}/m² = "
             f"{_format_currency_it(low)}–{_format_currency_it(high)}. Stima centrale basata sulla mediana dei "
@@ -2551,27 +2768,36 @@ async def subject_land_registry_kpis(
             "effettive delle zone comunali. "
             "La fascia OMI complessiva resta nel riquadro Valore OMI fabbricati."
         )
-    kpis["market_valuation"] = (
-        await _market_valuation(buildings, mapped_buildings) if include_market_valuation else []
-    )
+    kpis["market_valuation"] = await _market_valuation(buildings, mapped_buildings) if include_market_valuation else []
     _label_missing_estimates(table_estimates)
-    unvalued_reasons = _reason_summary({
-        (group_index, row_index): estimate["missing"]
-        for group_index, group in enumerate(table_estimates)
-        for row_index, estimate in enumerate(group["buildings"])
-        if estimate.get("missing")
-    })
+    unvalued_reasons = _reason_summary(
+        {
+            (group_index, row_index): estimate["missing"]
+            for group_index, group in enumerate(table_estimates)
+            for row_index, estimate in enumerate(group["buildings"])
+            if estimate.get("missing")
+        }
+    )
     # How much of the portfolio the OMI figure stands for: the share of the buildings' cadastral value that belongs to
     # units with an estimate. A card that values 3 of 168 units must not look like the whole portfolio.
     coverage_share = (
-        float(valued_cadastral / cadastral_buildings) if cadastral_buildings and valued_cadastral else
-        (valued_units / building_units if building_units else 0.0)
+        float(valued_cadastral / cadastral_buildings)
+        if cadastral_buildings and valued_cadastral
+        else (valued_units / building_units if building_units else 0.0)
     )
-    how_valued = ", ".join(part for part in (
-        f"{exact_zone_units} con zona puntuale" if exact_zone_units else "",
-        f"{neighbour_zone_units} con un'altra zona intersecata dalla particella" if neighbour_zone_units else "",
-        f"{municipality_range_units} con intervallo comunale su tutte le zone OMI" if municipality_range_units else "",
-    ) if part)
+    how_valued = ", ".join(
+        part
+        for part in (
+            f"{exact_zone_units} con zona puntuale" if exact_zone_units else "",
+            f"{neighbour_zone_units} con un'altra zona intersecata dalla particella" if neighbour_zone_units else "",
+            (
+                f"{municipality_range_units} con intervallo comunale su tutte le zone OMI"
+                if municipality_range_units
+                else ""
+            ),
+        )
+        if part
+    )
     if building_units and not valued_units:
         # Nothing valued: say why instead of "0 di 1 … 0% … Copertura parziale".
         coverage_note = (
@@ -2585,13 +2811,15 @@ async def subject_land_registry_kpis(
         f"{'fabbricato' if building_units == 1 else 'fabbricati'}"
         + (
             f" {'distinto' if building_units == 1 else 'distinti'} ({building_rows} righe)"
-            if building_rows != building_units else ""
+            if building_rows != building_units
+            else ""
         )
         + f", pari al {round(coverage_share * 100)}% del valore catastale dei fabbricati"
         + (f" ({how_valued})" if how_valued else "")
         + (
             ". Copertura parziale: il totale è per difetto."
-            if valued_units < building_units and coverage_share < 0.95 else "."
+            if valued_units < building_units and coverage_share < 0.95
+            else "."
         )
     )
     if valued_units and valued_units < building_units and unvalued_reasons:
@@ -2607,7 +2835,8 @@ async def subject_land_registry_kpis(
     }
     kpis["asset_value_coverage_note"] = coverage_note
     kpis["asset_value_note"] = (
-        coverage_note + " "
+        coverage_note
+        + " "
         + "terreni esclusi perché OMI non pubblica quotazioni per i terreni, quote di proprietà non applicate. "
         "La stima usa la superficie catastale quando disponibile; se manca, usa la consistenza in m² come proxy o, per i vani "
         "delle categorie A, stima la superficie moltiplicando i vani per il fattore medio nazionale della categoria (Statistiche "

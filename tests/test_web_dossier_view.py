@@ -135,7 +135,9 @@ def test_non_admin_dossier_hub_lists_own_unit_dossiers(main_module, monkeypatch,
     monkeypatch.setenv("DOSSIERS_BASE", str(tmp_path))
 
     async def own_unit(_user):
-        return _scope(document_ids={7}, units=[{**_UNIT, "title": "Ravenna · Foglio 10 · Particella 20", "file_count": 1}])
+        return _scope(
+            document_ids={7}, units=[{**_UNIT, "title": "Ravenna · Foglio 10 · Particella 20", "file_count": 1}]
+        )
 
     monkeypatch.setattr(web, "_dossier_scope", own_unit)
     index = TestClient(main_module.app).get("/dossiers")

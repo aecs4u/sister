@@ -56,11 +56,11 @@ from .database import (
     get_document_by_id,
     get_document_extraction_monitor,
     get_document_group_siblings,
-    get_identical_document_sources,
     get_document_owner_fiscal_codes,
     get_document_structured_extraction,
     get_documents_by_ids,
     get_documents_for_response,
+    get_identical_document_sources,
     get_response,
     get_result_record,
     get_subject_document_ids,
@@ -157,18 +157,17 @@ def _subject_page_data_payload(
     assessment["additional_right_tiles"] = [
         tile
         for tile in assessment_tiles
-        if tile.get("label") in {
-            "Piena proprietà · quota", "Usufrutto · quota", "Nuda proprietà · quota", "Enfiteusi · quota"
-        }
-        and {"Piena proprietà · quota": "full", "Usufrutto · quota": "usufruct",
-             "Nuda proprietà · quota": "bare", "Enfiteusi · quota": "enfiteusi"}.get(tile.get("label"))
+        if tile.get("label")
+        in {"Piena proprietà · quota", "Usufrutto · quota", "Nuda proprietà · quota", "Enfiteusi · quota"}
+        and {
+            "Piena proprietà · quota": "full",
+            "Usufrutto · quota": "usufruct",
+            "Nuda proprietà · quota": "bare",
+            "Enfiteusi · quota": "enfiteusi",
+        }.get(tile.get("label"))
         not in held_rights
     ]
-    assessment["tiles"] = [
-        tile
-        for tile in assessment_tiles
-        if tile not in assessment["additional_right_tiles"]
-    ]
+    assessment["tiles"] = [tile for tile in assessment_tiles if tile not in assessment["additional_right_tiles"]]
     prior_ownership_omi = prior_ownership_omi or {}
     omi_estimates = list((kpis or {}).get("table_estimates") or [])
     omi_estimates.extend(prior_ownership_omi.get("estimates") or [])
@@ -1295,8 +1294,7 @@ async def _page_streamed_documents(
             connection.execute("PRAGMA synchronous=OFF")
             connection.execute("PRAGMA temp_store=FILE")
             connection.execute("PRAGMA cache_size=-8192")
-            connection.executescript(
-                """
+            connection.executescript("""
                 CREATE TABLE logical_groups (
                     id INTEGER PRIMARY KEY,
                     identity TEXT NOT NULL UNIQUE,
@@ -1329,8 +1327,7 @@ async def _page_streamed_documents(
                     group_id INTEGER PRIMARY KEY,
                     parent_id INTEGER NOT NULL
                 );
-                """
-            )
+                """)
 
             async for document in documents:
                 raw_count += 1
@@ -1451,15 +1448,13 @@ async def _page_streamed_documents(
                     )
                 return root
 
-            for (basename,) in connection.execute(
-                """
+            for (basename,) in connection.execute("""
                 SELECT basename
                 FROM basename_groups
                 GROUP BY basename
                 HAVING COUNT(DISTINCT extension) >= 2
                 ORDER BY basename
-                """
-            ):
+                """):
                 first_root = None
                 for (group_id,) in connection.execute(
                     "SELECT DISTINCT group_id FROM basename_groups WHERE basename = ? ORDER BY group_id",
@@ -1486,8 +1481,7 @@ async def _page_streamed_documents(
                 connection.executemany("INSERT INTO group_roots (group_id, root_id) VALUES (?, ?)", root_batch)
             connection.execute("CREATE INDEX ix_group_roots_root ON group_roots(root_id)")
 
-            connection.executescript(
-                """
+            connection.executescript("""
                 CREATE TABLE logical_documents (
                     root_id INTEGER PRIMARY KEY,
                     primary_json TEXT NOT NULL,
@@ -1496,10 +1490,8 @@ async def _page_streamed_documents(
                     first_sequence INTEGER NOT NULL,
                     search_text TEXT NOT NULL DEFAULT ''
                 );
-                """
-            )
-            connection.execute(
-                """
+                """)
+            connection.execute("""
                 WITH ranked AS (
                     SELECT
                         roots.root_id,
@@ -1527,8 +1519,7 @@ async def _page_streamed_documents(
                     GROUP_CONCAT(search_text, ' ')
                 FROM ranked
                 GROUP BY root_id
-                """
-            )
+                """)
             connection.execute(
                 "CREATE INDEX ix_logical_documents_order ON logical_documents(primary_created_at, primary_document_id)"
             )
@@ -7289,6 +7280,7 @@ async def web_valuation_cases(request: Request, user=Depends(_require_auth)):
 @router.post("/valuation/cases", response_class=JSONResponse)
 async def web_create_valuation_case(request: Request, user=Depends(_require_auth)):
     from fastapi import HTTPException
+
     from .database import create_user_valuation_case
 
     user_key = _valuation_case_user_key(user)
@@ -7326,7 +7318,8 @@ async def web_create_valuation_case(request: Request, user=Depends(_require_auth
     page_data = source.get("data") if isinstance(source.get("data"), dict) else {}
     source_assets = page_data.get("valuation_case_assets") or []
     assets_by_key = {
-        item.get("asset_key"): item for item in source_assets
+        item.get("asset_key"): item
+        for item in source_assets
         if isinstance(item, dict) and isinstance(item.get("asset_key"), str)
     }
     selected_keys = list(dict.fromkeys(asset_keys))
@@ -7357,6 +7350,7 @@ async def web_create_valuation_case(request: Request, user=Depends(_require_auth
 @router.get("/valuation/cases/{case_id}", response_class=HTMLResponse)
 async def web_valuation_case(request: Request, case_id: str, user=Depends(_require_auth)):
     from fastapi import HTTPException
+
     from .database import get_user_valuation_case
     from .realestate_market_data import valuation_market_evidence
 
@@ -7380,6 +7374,7 @@ async def web_valuation_case(request: Request, case_id: str, user=Depends(_requi
 @router.post("/valuation/cases/{case_id}/scenarios", response_class=JSONResponse)
 async def web_create_valuation_case_scenario(request: Request, case_id: str, user=Depends(_require_auth)):
     from fastapi import HTTPException
+
     from .database import create_user_valuation_case_scenario, get_user_valuation_case
 
     if not re.fullmatch(r"[a-f0-9]{32}", case_id):
@@ -7426,6 +7421,7 @@ async def web_create_valuation_case_scenario(request: Request, case_id: str, use
 @router.put("/valuation/cases/{case_id}/status", response_class=JSONResponse)
 async def web_update_valuation_case_status(request: Request, case_id: str, user=Depends(_require_auth)):
     from fastapi import HTTPException
+
     from .database import set_user_valuation_case_status
 
     if not re.fullmatch(r"[a-f0-9]{32}", case_id):
@@ -7452,6 +7448,7 @@ async def web_valuation_case_report(
     user=Depends(_require_auth),
 ):
     from fastapi import HTTPException
+
     from .database import get_user_valuation_case
     from .valuation_case_pdf import PdfExportError, render_valuation_case_pdf
 
@@ -7461,7 +7458,9 @@ async def web_valuation_case_report(
     if case_data is None or not case_data["scenarios"]:
         raise HTTPException(status_code=404, detail="Fascicolo non trovato.")
     scenarios = case_data["scenarios"]
-    scenario = next((item for item in scenarios if item["scenario_no"] == scenario_no), None) if scenario_no else scenarios[-1]
+    scenario = (
+        next((item for item in scenarios if item["scenario_no"] == scenario_no), None) if scenario_no else scenarios[-1]
+    )
     if scenario is None:
         raise HTTPException(status_code=404, detail="Scenario non trovato.")
     try:
@@ -7674,7 +7673,9 @@ async def web_floor_plan_submit(request: Request, user=Depends(_require_auth)):
     if not isinstance(calibration_file, UploadFile) or not calibration_file.filename:
         return _floor_plan_page(request, user, error_message="Carica il file JSON di calibrazione.", status_code=422)
     if not isinstance(rooms_file, UploadFile) or not rooms_file.filename:
-        return _floor_plan_page(request, user, error_message="Carica il file JSON con ambienti e perimetri.", status_code=422)
+        return _floor_plan_page(
+            request, user, error_message="Carica il file JSON con ambienti e perimetri.", status_code=422
+        )
 
     async def read_upload(upload: UploadFile, limit: int) -> bytes:
         data = await upload.read(limit + 1)
@@ -8410,9 +8411,7 @@ async def _render_doc_from_db(
         )
     if land_map_kind == "soggetto" and subject_hub:
         # every parcel of the elenco is on the map, not only the ones the visura lists
-        doc["land_registry_map"] = _hub_map_summary_for_display(
-            hub_map or doc.get("land_registry_map"), subject_hub
-        )
+        doc["land_registry_map"] = _hub_map_summary_for_display(hub_map or doc.get("land_registry_map"), subject_hub)
     complete_data_url = None
     subject_page_data_url = None
     subject_page_data_key = None
@@ -8447,6 +8446,7 @@ async def _render_doc_from_db(
         and filename.casefold().endswith(".pdf")
     ):
         from datetime import date
+
         from fastapi import HTTPException
 
         filename_date = None
@@ -8537,11 +8537,11 @@ async def _render_doc_from_db(
         manual_valuation_enabled=bool(_favorite_user_key(user)),
         subject_valuation_url=(
             f"/subject-valuations/{subject_page_data_key}.html"
-            if subject_page_data_key and _favorite_user_key(user) else ""
+            if subject_page_data_key and _favorite_user_key(user)
+            else ""
         ),
         subject_prior_ownership_url=(
-            f"/subject-prior-ownership/{subject_page_data_key}.html"
-            if subject_page_data_key and subject_hub else ""
+            f"/subject-prior-ownership/{subject_page_data_key}.html" if subject_page_data_key and subject_hub else ""
         ),
         mappale_navigation=mappale_nav,
         category_descriptions=_category_descriptions_for_page(land_map_kind),
@@ -8671,8 +8671,7 @@ async def _write_visura_cadastral_map_cache(records: list[tuple]) -> None:
                 istat_schema = os.getenv("DATABASE_ISTAT_SCHEMA", os.getenv("DATABASE_SCHEMA", "sister"))
                 municipalities = sql.SQL("{}.ft_municipalities").format(sql.Identifier(istat_schema))
                 await cursor.executemany(
-                    sql.SQL(
-                        """WITH target AS (
+                    sql.SQL("""WITH target AS (
                            SELECT numeric_code FROM {}
                            WHERE (%(code)s::text IS NOT NULL AND upper(btrim(cadastral_code)) = upper(btrim(%(code)s::text)))
                               OR (%(name)s::text IS NOT NULL
@@ -8690,8 +8689,7 @@ async def _write_visura_cadastral_map_cache(records: list[tuple]) -> None:
                        ON CONFLICT (feature_type, comune_id, section, sheet, parcel) DO UPDATE SET
                            source_reference = EXCLUDED.source_reference,
                            geom = COALESCE(EXCLUDED.geom, sister.parcel_geometry_cache.geom),
-                           checked_at = now()"""
-                    ).format(municipalities),
+                           checked_at = now()""").format(municipalities),
                     rows,
                 )
             await connection.commit()
@@ -8758,8 +8756,7 @@ async def _read_subject_map_features_from_sister_views(
         section = item["section"].upper()
         full_prefix = f"{item['municipality_code']}{section}"
         first_prefix = f"{item['municipality_code']}{section[:1]}" if section else ""
-        parcel_branches.append(
-            """SELECT %s::integer AS parcel_index,
+        parcel_branches.append("""SELECT %s::integer AS parcel_index,
                       coalesce(p.national_cadastral_reference, p.canonical_reference) AS source_reference,
                       p.geom,
                       CASE
@@ -8781,8 +8778,7 @@ async def _read_subject_map_features_from_sister_views(
                        AND (%s::text = '' OR p.municipality_code IS NULL
                             OR btrim(p.municipality_code) = '')))
                  AND upper(btrim(p.sheet)) = ANY(%s::text[])
-                 AND upper(btrim(p.parcel)) = ANY(%s::text[])"""
-        )
+                 AND upper(btrim(p.parcel)) = ANY(%s::text[])""")
         parcel_params.extend(
             [
                 index,
@@ -8876,8 +8872,7 @@ async def _read_subject_map_features_from_sister_views(
         references = sorted(reference_ranks)
         case_sql = "CASE s.sheet_reference " + " ".join("WHEN %s THEN %s::integer" for _ in references)
         case_sql += " ELSE -1 END"
-        sheet_branches.append(
-            f"""SELECT %s::integer AS sheet_index,
+        sheet_branches.append(f"""SELECT %s::integer AS sheet_index,
                        s.sheet_reference,
                        s.geom,
                        {case_sql} AS reference_rank
@@ -8888,8 +8883,7 @@ async def _read_subject_map_features_from_sister_views(
                        OR (lower(btrim(s.municipality_name)) = lower(btrim(%s::text))
                            AND upper(btrim(s.province)) = ANY(%s::text[])
                            AND (%s::text = '' OR s.municipality_code IS NULL
-                                OR btrim(s.municipality_code) = '')))"""
-        )
+                                OR btrim(s.municipality_code) = '')))""")
         sheet_params.extend([index])
         for reference in references:
             sheet_params.extend([reference, reference_ranks[reference]])
@@ -9060,8 +9054,12 @@ def _mappale_document_item(item: dict[str, Any]) -> dict[str, Any]:
     name = str(item.get("file_name") or "").lower()
     label = next((text for prefix, text in _MAPPALE_FILE_LABELS if name.startswith(prefix)), "")
     label = label or _MAPPALE_TYPE_LABELS.get(item.get("document_type") or "", "") or it_enum(item.get("document_type"))
-    return {"id": item["id"], "url": f"/documents/{item['id']}", "label": label,
-            "date": it_date(item.get("created_at"), with_time=False)}
+    return {
+        "id": item["id"],
+        "url": f"/documents/{item['id']}",
+        "label": label,
+        "date": it_date(item.get("created_at"), with_time=False),
+    }
 
 
 async def _mappale_navigation(doc: dict, user) -> dict[str, Any] | None:
@@ -9087,7 +9085,11 @@ async def _mappale_navigation(doc: dict, user) -> dict[str, Any] | None:
         return None
     try:
         overview = await get_mappale_overview(
-            province=province, municipality=municipality, sheet=sheet, parcel=parcel, section=section,
+            province=province,
+            municipality=municipality,
+            sheet=sheet,
+            parcel=parcel,
+            section=section,
             user_keys=None if _is_admin(user) else _principal_keys(user),
         )
     except Exception as exc:  # noqa: BLE001 - the navigator is an addition: the visura opens without it
@@ -9098,8 +9100,11 @@ async def _mappale_navigation(doc: dict, user) -> dict[str, Any] | None:
     # locally built
     try:
         known_dossiers = {
-            unit_dossiers.OFFLINE_DOSSIER_ID, unit_dossiers.OFFLINE_PARCEL_DOSSIER_ID, *unit_dossiers.RECONSTRUCTIONS,
-            *unit_dossiers.DOSSIER_DRIVE_FOLDER_IDS, *unit_dossiers.local_dossier_ids(),
+            unit_dossiers.OFFLINE_DOSSIER_ID,
+            unit_dossiers.OFFLINE_PARCEL_DOSSIER_ID,
+            *unit_dossiers.RECONSTRUCTIONS,
+            *unit_dossiers.DOSSIER_DRIVE_FOLDER_IDS,
+            *unit_dossiers.local_dossier_ids(),
         }
     except OSError as exc:
         logger.info("Local dossier folder unreadable: %s", type(exc).__name__)
@@ -9130,10 +9135,22 @@ async def _mappale_navigation(doc: dict, user) -> dict[str, Any] | None:
             }
         )
     if current and not any(item["current"] for item in subunits):
-        subunits.append({"subunit": current, "current": True, "url": f"/documents/{doc.get('id')}",
-                         "document_count": 1, "category": "", "income": "", "consistency": "", "floor": "",
-                         "dossier": dossier_for(current)})
-        subunits.sort(key=lambda item: (0, int(item["subunit"]), "") if item["subunit"].isdigit() else (1, 0, item["subunit"]))
+        subunits.append(
+            {
+                "subunit": current,
+                "current": True,
+                "url": f"/documents/{doc.get('id')}",
+                "document_count": 1,
+                "category": "",
+                "income": "",
+                "consistency": "",
+                "floor": "",
+                "dossier": dossier_for(current),
+            }
+        )
+        subunits.sort(
+            key=lambda item: (0, int(item["subunit"]), "") if item["subunit"].isdigit() else (1, 0, item["subunit"])
+        )
     navigable = [item for item in subunits if item["url"] or item["current"]]
     position = next((index for index, item in enumerate(navigable) if item["current"]), None)
     previous = navigable[position - 1] if position is not None and position > 0 else None
@@ -9153,14 +9170,20 @@ async def _mappale_navigation(doc: dict, user) -> dict[str, Any] | None:
                 if key in seen or (data.get("sheet"), data.get("parcel")) == (sheet, parcel):
                     continue
                 seen.add(key)
-                predecessors.append({
-                    "reference": " · ".join(part for part in (
-                        f"FG {data['sheet']}" if data.get("sheet") else "",
-                        f"PT {data['parcel']}" if data.get("parcel") else "",
-                        f"Sub {data['subunit']}" if data.get("subunit") else "",
-                    ) if part),
-                    "until": (period.get("period") or {}).get("end", ""),
-                })
+                predecessors.append(
+                    {
+                        "reference": " · ".join(
+                            part
+                            for part in (
+                                f"FG {data['sheet']}" if data.get("sheet") else "",
+                                f"PT {data['parcel']}" if data.get("parcel") else "",
+                                f"Sub {data['subunit']}" if data.get("subunit") else "",
+                            )
+                            if part
+                        ),
+                        "until": (period.get("period") or {}).get("end", ""),
+                    }
+                )
 
     this_unit_documents = [
         _mappale_document_item(item)
@@ -10893,6 +10916,7 @@ async def web_subject_valuations_fragment(request: Request, k: str, user=Depends
 async def web_subject_prior_ownership_fragment(request: Request, k: str, user=Depends(_require_auth)):
     """Render historical property references only when the reader reaches that section."""
     from fastapi import HTTPException
+
     from .database import has_subject_access
 
     with _SUBJECT_PAGE_DATA_CACHE_LOCK:
@@ -10922,7 +10946,10 @@ async def web_subject_prior_ownership_fragment(request: Request, k: str, user=De
     candidates = await _subject_visura_candidates(code, subject_ids, indexed_files)
     subject_documents = _collapse_to_logical_docs(candidates)
     profile = await _subject_query_profile(
-        code, subject_documents, indexed_files, int(item.get("subject_page") or 1),
+        code,
+        subject_documents,
+        indexed_files,
+        int(item.get("subject_page") or 1),
         allowed_document_ids=visible_ids,
     )
     formalities = []
@@ -10934,9 +10961,7 @@ async def web_subject_prior_ownership_fragment(request: Request, k: str, user=De
             logger.warning("Historical subject references unavailable: %s", type(exc).__name__)
     data = item["data"]
     count = max(0, int(data.get("current_table_estimate_count") or 0))
-    template = _get_theme(request).templates.env.get_template(
-        "components/extracted_prior_ownership_fragment.html"
-    )
+    template = _get_theme(request).templates.env.get_template("components/extracted_prior_ownership_fragment.html")
     return HTMLResponse(
         template.render(
             profile=profile,
@@ -10996,6 +11021,7 @@ async def web_subject_archive_fragment(
 ):
     """Build the exhaustive subject-document inventory only when a reader reaches it."""
     from fastapi import HTTPException
+
     from .database import has_subject_access
 
     code = fiscal_code.strip().upper()
@@ -12301,8 +12327,9 @@ async def _subject_tags_for_page(code: str | None, route_prefix: str | None, use
     try:
         from .database import get_subject_tags
 
-        return await get_subject_tags("company" if route_prefix == "/companies" else "person", code,
-                                      _favorite_user_key(user))
+        return await get_subject_tags(
+            "company" if route_prefix == "/companies" else "person", code, _favorite_user_key(user)
+        )
     except Exception:  # noqa: BLE001 - an optional section
         logger.warning("Tag non disponibili per %s", code, exc_info=True)
         return []
@@ -13827,18 +13854,17 @@ async def web_documents_import(request: Request, force: bool = False, user=Depen
 
 
 @router.get("/documents/purchased", response_class=HTMLResponse)
-async def web_document_purchased(
-    request: Request, session_id: str | None = None, user=Depends(_require_auth)
-):
+async def web_document_purchased(request: Request, session_id: str | None = None, user=Depends(_require_auth)):
     """Where Stripe Checkout returns after a payment (the webhook grants the access)."""
     from fastapi.responses import RedirectResponse
 
     if not session_id or not re.fullmatch(r"cs_(?:test|live)_[A-Za-z0-9]+", session_id):
         return RedirectResponse("/documents", status_code=303)
     try:
-        from . import purchases_billing
-        from aecs4u_billing.config import get_billing_config
         import stripe
+        from aecs4u_billing.config import get_billing_config
+
+        from . import purchases_billing
 
         billing_config = get_billing_config()
         if not billing_config.stripe_api_key:
@@ -16099,9 +16125,7 @@ def _document_asset_valuation_tree(xml_parsed: dict) -> dict | None:
         (
             value
             for key, value in xml_parsed.items()
-            if str(key).startswith("Visura")
-            and not str(key).startswith("VisuraSoggetto")
-            and isinstance(value, dict)
+            if str(key).startswith("Visura") and not str(key).startswith("VisuraSoggetto") and isinstance(value, dict)
         ),
         None,
     )
@@ -16600,9 +16624,7 @@ async def _build_hub_map(map_key: str, parcels: list[dict], data_url: str) -> di
         _HUB_MAP_TASKS.pop(map_key, None)
     while len(_HUB_MAP_DATA) > _HUB_MAP_CACHE_ENTRIES:
         completed_keys = [
-            key
-            for key, value in _HUB_MAP_DATA.items()
-            if key not in _HUB_MAP_TASKS or _HUB_MAP_TASKS[key].done()
+            key for key, value in _HUB_MAP_DATA.items() if key not in _HUB_MAP_TASKS or _HUB_MAP_TASKS[key].done()
         ]
         if not completed_keys:
             break
@@ -17118,9 +17140,7 @@ async def _render_query_only_subject(
         prior_ownership_map_available=prior_ownership_map_available,
         prior_ownership_map_url=prior_ownership_map_url,
         manual_valuation_enabled=bool(_favorite_user_key(user)),
-        subject_valuation_url=(
-            f"/subject-valuations/{subject_page_data_key}.html" if _favorite_user_key(user) else ""
-        ),
+        subject_valuation_url=(f"/subject-valuations/{subject_page_data_key}.html" if _favorite_user_key(user) else ""),
         subject_prior_ownership_url=f"/subject-prior-ownership/{subject_page_data_key}.html",
         land_registry_map=_hub_map_summary_for_display(land_registry_map, profile),
         **_land_map_layout("soggetto", theme),
@@ -17184,6 +17204,7 @@ async def _web_subject_profile(
     can_view_subject_archive = visible_document_ids is None or await has_subject_access(
         _principal_keys(user), subject_type, normalized_code
     )
+
     async def load_subject_formalities() -> list[dict]:
         if not can_view_subject_archive or is_company:
             return []
@@ -17199,8 +17220,12 @@ async def _web_subject_profile(
         if not can_view_subject_archive:
             return None
         return await _subject_query_profile(
-            normalized_code, subject_documents, indexed_files, 1 if as_pdf else page,
-            exhaustive_ownership=as_pdf, allowed_document_ids=visible_document_ids,
+            normalized_code,
+            subject_documents,
+            indexed_files,
+            1 if as_pdf else page,
+            exhaustive_ownership=as_pdf,
+            allowed_document_ids=visible_document_ids,
         )
 
     favorite_user_key = _favorite_user_key(user)
@@ -17226,8 +17251,11 @@ async def _web_subject_profile(
         subject_archive = None
         if as_pdf:
             subject_archive = await _subject_document_archive(
-                normalized_code, indexed_files, _subject_cadastral_group_usage(subject_hub),
-                allowed_document_ids=visible_document_ids, associations=subject_associations,
+                normalized_code,
+                indexed_files,
+                _subject_cadastral_group_usage(subject_hub),
+                allowed_document_ids=visible_document_ids,
+                associations=subject_associations,
             )
         return await _render_query_only_subject(
             request,
@@ -17238,8 +17266,7 @@ async def _web_subject_profile(
             subject_archive,
             as_pdf,
             subject_archive_url=(
-                f"/subject-archive/{subject_type}/{normalized_code}.html?page={page}"
-                if not as_pdf else ""
+                f"/subject-archive/{subject_type}/{normalized_code}.html?page={page}" if not as_pdf else ""
             ),
             subject_favorite_enabled=subject_favorite_enabled,
             subject_is_favorite=subject_is_favorite,
@@ -17352,8 +17379,11 @@ async def _web_subject_profile(
         subject_archive = None
         if as_pdf:
             subject_archive = await _subject_document_archive(
-                normalized_code, indexed_files, cadastral_group_usage,
-                allowed_document_ids=visible_document_ids, associations=subject_associations,
+                normalized_code,
+                indexed_files,
+                cadastral_group_usage,
+                allowed_document_ids=visible_document_ids,
+                associations=subject_associations,
             )
         return await _render_query_only_subject(
             request,
@@ -17365,7 +17395,8 @@ async def _web_subject_profile(
             as_pdf,
             subject_archive_url=(
                 f"/subject-archive/{subject_type}/{normalized_code}.html?document_id={selected_id}&page={page}"
-                if not as_pdf else ""
+                if not as_pdf
+                else ""
             ),
             subject_favorite_enabled=subject_favorite_enabled,
             subject_is_favorite=subject_is_favorite,
@@ -17381,8 +17412,11 @@ async def _web_subject_profile(
     subject_archive = None
     if as_pdf:
         subject_archive = await _subject_document_archive(
-            normalized_code, indexed_files, cadastral_group_usage,
-            allowed_document_ids=visible_document_ids, associations=subject_associations,
+            normalized_code,
+            indexed_files,
+            cadastral_group_usage,
+            allowed_document_ids=visible_document_ids,
+            associations=subject_associations,
         )
     return await _render_doc_from_db(
         doc,
@@ -17398,7 +17432,8 @@ async def _web_subject_profile(
         subject_archive=subject_archive,
         subject_archive_url=(
             f"/subject-archive/{subject_type}/{normalized_code}.html?document_id={selected_id}&page={page}"
-            if not as_pdf else ""
+            if not as_pdf
+            else ""
         ),
         subject_formalities=subject_formalities,
         subject_favorite_enabled=subject_favorite_enabled,
@@ -17687,7 +17722,7 @@ async def web_persons_tags_json(user=Depends(_require_auth)):
     codes = None if _is_admin(user) else await get_subject_access_codes(_principal_keys(user), "person")
     return JSONResponse(
         {"tags": await list_subject_tags("person", allowed_codes=codes, tag_owners=_subject_tag_owners(user))},
-        headers={"Cache-Control": "private, no-store"}
+        headers={"Cache-Control": "private, no-store"},
     )
 
 
@@ -17983,12 +18018,8 @@ async def web_unit_dossier(
 
     try:
         local_manifest = unit_dossiers.offline_manifest(dossier_id)
-        known_file_ids = {
-            item.get("id") for item in manifest["files"] if isinstance(item, dict)
-        }
-        manifest["files"].extend(
-            item for item in local_manifest["files"] if item.get("id") not in known_file_ids
-        )
+        known_file_ids = {item.get("id") for item in manifest["files"] if isinstance(item, dict)}
+        manifest["files"].extend(item for item in local_manifest["files"] if item.get("id") not in known_file_ids)
         if isinstance(local_manifest.get("surface_check"), dict):
             manifest["surface_check"] = local_manifest["surface_check"]
     except unit_dossiers.UnitDossierError:
@@ -18037,9 +18068,21 @@ async def web_unit_dossier(
 
     file_ids = {item.get("id") for item in manifest["files"] if isinstance(item, dict)}
     plan_definitions = {
-        "floorplan-svg": {"view": "floorplan", "label": "Planimetria unità", "title": "Planimetria catastale dell’unità"},
-        "floorplan-ground": {"view": "ground-floor", "label": "Piano terra · garage", "title": "Tavola comparativa — piano terra"},
-        "floorplan-third": {"view": "third-floor", "label": "Piano terzo · appartamenti", "title": "Tavola comparativa — piano terzo"},
+        "floorplan-svg": {
+            "view": "floorplan",
+            "label": "Planimetria unità",
+            "title": "Planimetria catastale dell’unità",
+        },
+        "floorplan-ground": {
+            "view": "ground-floor",
+            "label": "Piano terra · garage",
+            "title": "Tavola comparativa — piano terra",
+        },
+        "floorplan-third": {
+            "view": "third-floor",
+            "label": "Piano terzo · appartamenti",
+            "title": "Tavola comparativa — piano terzo",
+        },
     }
     # Plans built by build_unit_model name their own tab (manifest "plan_view"/"plan_label"/"plan_title").
     for item in manifest["files"]:
@@ -18326,8 +18369,14 @@ async def web_dossiers(request: Request, path: str = "", download: str = "", use
         current["source"] = "Cloud e SISTER"
         current["unit"] = {**entry.get("unit", {}), **current.get("unit", {})}
 
-    for dossier_id in dict.fromkeys((unit_dossiers.OFFLINE_DOSSIER_ID, unit_dossiers.OFFLINE_PARCEL_DOSSIER_ID,
-                                     *unit_dossiers.RECONSTRUCTIONS, *unit_dossiers.local_dossier_ids())):
+    for dossier_id in dict.fromkeys(
+        (
+            unit_dossiers.OFFLINE_DOSSIER_ID,
+            unit_dossiers.OFFLINE_PARCEL_DOSSIER_ID,
+            *unit_dossiers.RECONSTRUCTIONS,
+            *unit_dossiers.local_dossier_ids(),
+        )
+    ):
         try:
             local_manifest = unit_dossiers.offline_manifest(dossier_id)
         except unit_dossiers.UnitDossierError:

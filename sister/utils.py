@@ -23,8 +23,8 @@ if TYPE_CHECKING:  # Playwright is a development/local-session dependency, not i
     from playwright.async_api import Page
 
 from .models import CaptchaRequired
-from .result_parsers import omonimo_details, parse_intestato_value, parse_soggetto_selezionato
 from .query_forms import get_query_form
+from .result_parsers import omonimo_details, parse_intestato_value, parse_soggetto_selezionato
 from .search_outcome import search_refinement_error
 
 log = logging.getLogger("sister.utils")
@@ -38,7 +38,9 @@ FAST_NAV = os.getenv("SISTER_FAST_NAV", "false").strip().lower() in ("1", "true"
 # seconds a click / fill / check may wait for its element before the row fails (Playwright's own default is 30)
 ACTION_TIMEOUT_MS = int(float(os.getenv("SISTER_ACTION_TIMEOUT_SECONDS", "15")) * 1000)
 CACHE_STATIC = os.getenv("SISTER_CACHE_STATIC", "false").strip().lower() in ("1", "true", "yes", "si")
-_STATIC_URL = re.compile(r"^https://sister3\.agenziaentrate\.gov\.it/.*\.(?:css|js|png|jpe?g|gif|svg|ico|woff2?|ttf|eot)(?:\?.*)?$", re.I)
+_STATIC_URL = re.compile(
+    r"^https://sister3\.agenziaentrate\.gov\.it/.*\.(?:css|js|png|jpe?g|gif|svg|ico|woff2?|ttf|eot)(?:\?.*)?$", re.I
+)
 _STATIC_CACHE: OrderedDict[str, tuple[int, dict, bytes]] = OrderedDict()
 _STATIC_CACHE_LOCK = asyncio.Lock()
 _STATIC_CACHE_BYTES = 0
@@ -75,10 +77,7 @@ async def _serve_static(route) -> None:
                 _STATIC_CACHE_BYTES -= len(previous[2])
             _STATIC_CACHE[url] = (response.status, headers, body)
             _STATIC_CACHE_BYTES += len(body)
-            while (
-                len(_STATIC_CACHE) > _STATIC_CACHE_MAX_ENTRIES
-                or _STATIC_CACHE_BYTES > _STATIC_CACHE_MAX_BYTES
-            ):
+            while len(_STATIC_CACHE) > _STATIC_CACHE_MAX_ENTRIES or _STATIC_CACHE_BYTES > _STATIC_CACHE_MAX_BYTES:
                 _old_url, _old_entry = _STATIC_CACHE.popitem(last=False)
                 _STATIC_CACHE_BYTES -= len(_old_entry[2])
     await route.fulfill(status=response.status, headers=headers, body=body)
@@ -610,9 +609,7 @@ async def _resolve_option_ties(page, ties):
             pending_records.append((tie, local_value, "local_tie_break", None))
             resolved[tie["id"]] = local_value
     for tie, selected, resolution, confidence in pending_records:
-        _record_ambiguous_option(
-            tie["selector"], tie["requested"], tie["candidates"], selected, resolution, confidence
-        )
+        _record_ambiguous_option(tie["selector"], tie["requested"], tie["candidates"], selected, resolution, confidence)
     return resolved
 
 
@@ -892,7 +889,15 @@ async def _restore_immobili_list(
     await _navigate_back_to_immobili_list(page)
     if await page.locator(IMMOBILI_RADIOS).count() == 0:
         await _resubmit_search_for_immobili_list(
-            page, page_logger, provincia, comune, sezione, foglio, particella, tipo_catasto, subalterno,
+            page,
+            page_logger,
+            provincia,
+            comune,
+            sezione,
+            foglio,
+            particella,
+            tipo_catasto,
+            subalterno,
             sezione_urbana,
         )
     await _fill_richiedente_motivo(page, sezione_urbana=sezione_urbana)
@@ -989,7 +994,10 @@ async def _read_owner_immobili(page, page_logger, tag: str, seen: set[str]) -> l
                 seen.add(code)
             log.info(
                 "[green]%d immobili[/green] dell'intestatario %s (%d/%d)",
-                len(entry["immobili"]), code or owner.get("nome") or "?", i + 1, total,
+                len(entry["immobili"]),
+                code or owner.get("nome") or "?",
+                i + 1,
+                total,
             )
         except Exception as e:
             entry["error"] = str(e)[:200]
@@ -1112,7 +1120,11 @@ def _record_submit(step: dict, docs: dict, kind: str, confirmation: dict) -> Non
 def _unconfirmed_documents(results_list: list[dict]) -> list[dict]:
     """The requests that were submitted but never acknowledged by the portal (to be re-checked in Richieste)."""
     return [
-        {"result_index": step["result_index"], "kind": kind, "reason": (step.get("submit_problems") or {}).get(kind, "")}
+        {
+            "result_index": step["result_index"],
+            "kind": kind,
+            "reason": (step.get("submit_problems") or {}).get(kind, ""),
+        }
         for step in results_list
         for kind, state in (step.get("documents") or {}).items()
         if state == "unconfirmed"
@@ -1321,7 +1333,9 @@ async def run_visura(
         Default: the ``richiedi_documenti`` form field, else True.
     """
     if request_documents is None:
-        request_documents = str(current_form_fields().get("richiedi_documenti", "true")).strip().lower() not in _FALSE_VALUES
+        request_documents = (
+            str(current_form_fields().get("richiedi_documenti", "true")).strip().lower() not in _FALSE_VALUES
+        )
     # what _resubmit_search_for_immobili_list needs to bring the list back
     search = (provincia, comune, sezione, foglio, particella, tipo_catasto, subalterno, sezione_urbana)
     time0 = time.time()
@@ -1770,7 +1784,9 @@ async def _set_visura_form_defaults(page, tipo_visura="completa"):
     log.info("Form defaults: Con intestati, %s, XML, Differita", tipo_visura)
 
 
-def _select_richieste(richieste_meta: list[dict], *, since: str = "", known: frozenset | set = frozenset()) -> list[dict]:
+def _select_richieste(
+    richieste_meta: list[dict], *, since: str = "", known: frozenset | set = frozenset()
+) -> list[dict]:
     """The Richieste rows to download: requested on/after ``since`` (ISO date) and not stored yet.
 
     ``known`` holds ``(richiesta_del, oggetto)`` pairs of the documents already in the database. Without both filters
@@ -1796,7 +1812,9 @@ async def _known_richieste() -> set[tuple[str, str]]:
         async with _get_session_factory()() as session:
             from .database import _format_requested
 
-            rows = await session.execute(text("SELECT requested_at, subject_text FROM document WHERE requested_at IS NOT NULL"))
+            rows = await session.execute(
+                text("SELECT requested_at, subject_text FROM document WHERE requested_at IS NOT NULL")
+            )
             return {(_format_requested(r[0]) or "", r[1] or "") for r in rows}
     except Exception as e:
         log.warning("Documenti gia' scaricati non leggibili (%s): nessun filtro", e)
@@ -1819,9 +1837,7 @@ async def _known_richieste_ids(request_ids: set[str]) -> set[str]:
         clauses.append(f"(strpos(file_name, :{marker_key}) > 0 OR strpos(file_name, :{document_key}) > 0)")
         params[marker_key] = f"_T{request_id}_"
         params[document_key] = f"DOC_{request_id}"
-    statement = text(
-        "SELECT file_name FROM document WHERE " + " OR ".join(clauses)
-    )
+    statement = text("SELECT file_name FROM document WHERE " + " OR ".join(clauses))
     try:
         async with _get_session_factory()() as session:
             filenames = [str(row[0] or "") for row in (await session.execute(statement, params)).all()]
@@ -1984,7 +2000,8 @@ async def _download_richieste_documents(
         if skip_known:
             request_ids -= await _known_richieste_ids(request_ids)
         richieste_meta = [
-            meta for meta in richieste_meta
+            meta
+            for meta in richieste_meta
             if meta["id_richiesta"] in request_ids
             and (not since or (_iso_request_date(meta.get("richiesta_del", "")) or "0000-00-00") >= since)
         ]
@@ -1992,8 +2009,12 @@ async def _download_richieste_documents(
     elif since or skip_known:
         known = await _known_richieste() if skip_known else set()
         richieste_meta = _select_richieste(richieste_meta, since=since, known=known)
-        log.info("Richieste da scaricare (dal %s%s): %d", since or "inizio", ", non gia' salvate" if skip_known else "",
-                 len(richieste_meta))
+        log.info(
+            "Richieste da scaricare (dal %s%s): %d",
+            since or "inizio",
+            ", non gia' salvate" if skip_known else "",
+            len(richieste_meta),
+        )
 
     if not richieste_meta:
         return RichiesteDownloadResult()
@@ -2033,7 +2054,9 @@ async def _download_richieste_documents(
         )
     richieste_meta = safe_meta
     if not richieste_meta:
-        log.warning("Salva bloccato: %d righe Richieste richiedono conferma del passaggio a pagamento", len(blocked_paid))
+        log.warning(
+            "Salva bloccato: %d righe Richieste richiedono conferma del passaggio a pagamento", len(blocked_paid)
+        )
         return RichiesteDownloadResult(blocked_paid=blocked_paid)
 
     # Documents live under FILES_BASE (what the web UI reads); fall back to <outputs>/documents
@@ -2288,7 +2311,9 @@ def _parse_richieste_table(html_content: str, *, include_pending: bool = False) 
 def _richieste_register_pair(row: dict) -> tuple[str, str] | None:
     """Extract RP/RG only when the Richieste row labels both register numbers explicitly."""
     text = str(row.get("row_text") or row.get("oggetto") or "")
-    rp = re.search(r"(?:registro\s+particolare|\bR\.?P\.?)\s*(?:n(?:umero)?\.?\s*)?[:#-]?\s*0*(\d+)", text, re.IGNORECASE)
+    rp = re.search(
+        r"(?:registro\s+particolare|\bR\.?P\.?)\s*(?:n(?:umero)?\.?\s*)?[:#-]?\s*0*(\d+)", text, re.IGNORECASE
+    )
     rg = re.search(r"(?:registro\s+generale|\bR\.?G\.?)\s*(?:n(?:umero)?\.?\s*)?[:#-]?\s*0*(\d+)", text, re.IGNORECASE)
     if not rp or not rg:
         return None
@@ -2300,7 +2325,6 @@ async def _read_richieste_request_row(page, request_id: str, page_logger=None) -
     request_id = str(request_id or "").strip()
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", request_id):
         raise ValueError("invalid_portal_request_id")
-    before_url = str(getattr(page, "url", "") or "")
     try:
         before_html = await page.content()
     except Exception:
@@ -2615,7 +2639,7 @@ def _link_source_filename(source_filename: str, target_path: str, links_dir: str
 
 def _p7m_payload(file_path: str) -> bytes | None:
     """Return the signed content of a P7M file without writing anything to disk."""
-    from aecs4u_crypto import extract_p7m_payload, P7MError
+    from aecs4u_crypto import P7MError, extract_p7m_payload
 
     try:
         with open(file_path, "rb") as f:
@@ -2740,12 +2764,16 @@ def _parse_visura_xml(file_path: str) -> dict | None:
         soggetto = soup.find("SoggettoPF") or soup.find("SoggettoPNF") or soup.find("SoggettoPG")
         if soggetto:
             identifier = (
-                soggetto.get("CodiceFiscale")
-                or soggetto.get("PartitaIVA")
-                or soggetto.get("PIVA")
-                or soggetto.get("Identificativo")
-                or ""
-            ).strip().upper()
+                (
+                    soggetto.get("CodiceFiscale")
+                    or soggetto.get("PartitaIVA")
+                    or soggetto.get("PIVA")
+                    or soggetto.get("Identificativo")
+                    or ""
+                )
+                .strip()
+                .upper()
+            )
             if identifier:
                 result["identificativo"] = identifier
                 if len(identifier) == 16:
@@ -3060,9 +3088,7 @@ def _parse_ispezione_ipotecaria_pdf(file_path: str) -> dict | None:
 
     result["inspection_number"] = _search(r"\bn\.\s*T1?\s*(\d+)\s+del\s+\d{2}/\d{2}/\d{4}")
     result["inspection_date"] = _search(r"\bn\.\s*T1?\s*\d+\s+del\s+(\d{2}/\d{2}/\d{4})")
-    result["office"] = _search(r"Ufficio Provinciale di\s+([^\n-]+)") or _search(
-        r"Direzione Provinciale di\s+([^\n]+)"
-    )
+    result["office"] = _search(r"Ufficio Provinciale di\s+([^\n-]+)") or _search(r"Direzione Provinciale di\s+([^\n]+)")
     result["document_date"] = _search(r"\bData\s+(\d{2}/\d{2}/\d{4})")
     result["document_time"] = _search(r"\bOra\s+(\d{2}:\d{2}:\d{2})")
     result["requester"] = _search(r"\bRichiedente\s+(.+?)(?=\s+Tassa\s+versata\b|\n|$)")
@@ -3074,8 +3100,7 @@ def _parse_ispezione_ipotecaria_pdf(file_path: str) -> dict | None:
     result["period_to"] = _search(r"Periodo informatizzato dal\s+\d{2}/\d{2}/\d{4}\s+al\s+(\d{2}/\d{2}/\d{4})")
 
     municipality = _re.search(
-        r"Comune(?:\s+di)?\s+(?:[A-Z0-9]{4}\s*-\s*)?([A-ZÀ-ÖØ-Ý'’ .-]+?)\s*"
-        r"(?:\([A-Z0-9]{4}\)\s*)?\(([A-Z]{2})\)",
+        r"Comune(?:\s+di)?\s+(?:[A-Z0-9]{4}\s*-\s*)?([A-ZÀ-ÖØ-Ý'’ .-]+?)\s*" r"(?:\([A-Z0-9]{4}\)\s*)?\(([A-Z]{2})\)",
         searchable,
         _re.IGNORECASE,
     )
@@ -3225,9 +3250,7 @@ async def _persist_flattened_xml(session, document_id: int, content: str | None)
         log.warning("Tabelle tipizzate non popolate per il documento %s: %s", document_id, exc)
 
 
-async def _persist_elenco_immobili_extraction(
-    session, document_id: int, parsed: dict, source_path: str
-) -> int | None:
+async def _persist_elenco_immobili_extraction(session, document_id: int, parsed: dict, source_path: str) -> int | None:
     """Upsert the fixed-width property-list parse into the document extraction archive."""
     from datetime import datetime, timezone
     from pathlib import Path
@@ -3338,8 +3361,7 @@ async def _save_documents_to_db(documents: list[dict]) -> None:
                                     parcel=particella,
                                 )
                             existing_document.requested_at = (
-                                parse_it_datetime(parsed.get("requested_at"))
-                                or existing_document.requested_at
+                                parse_it_datetime(parsed.get("requested_at")) or existing_document.requested_at
                             )
                             session.add(existing_document)
                             await _persist_elenco_immobili_extraction(
@@ -3412,9 +3434,7 @@ async def _save_documents_to_db(documents: list[dict]) -> None:
                 view_subtype=clean(parsed.get("visura_subtype")),
                 reference_date=reference_date,
                 subject_search_scope=(
-                    search_scope["search_scope"]
-                    if search_scope and search_scope["search_scope"] != "unknown"
-                    else None
+                    search_scope["search_scope"] if search_scope and search_scope["search_scope"] != "unknown" else None
                 ),
                 subject_search_province=(search_scope["search_province"] or None) if search_scope else None,
             )
@@ -3426,9 +3446,7 @@ async def _save_documents_to_db(documents: list[dict]) -> None:
                 await session.flush()
             await _persist_flattened_xml(session, row.id, xml_content)
             if doc_type == "elenco_immobili":
-                await _persist_elenco_immobili_extraction(
-                    session, row.id, parsed, doc.get("path") or file_name
-                )
+                await _persist_elenco_immobili_extraction(session, row.id, parsed, doc.get("path") or file_name)
 
             saved += 1
         await session.commit()
@@ -3972,7 +3990,9 @@ async def run_elenco_immobili(
             await _search_button(page).click()
             await page.wait_for_load_state("networkidle", timeout=60000)
             if "NESSUNA CORRISPONDENZA TROVATA" not in await page.inner_text("body"):
-                grouped.extend({**row, "categoria_gruppo": group[0]} for row in _extract_result_tables(await page.content()))
+                grouped.extend(
+                    {**row, "categoria_gruppo": group[0]} for row in _extract_result_tables(await page.content())
+                )
             if await page.locator("select[name='categoria']").count() == 0:
                 await page.go_back()
                 await page.wait_for_load_state("networkidle", timeout=60000)
@@ -4057,7 +4077,9 @@ async def _verify_office(page, label: str) -> None:
         return
     shown = match.group(1).upper()
     if expected not in shown:
-        raise Exception(f"Ufficio applicato non coerente: atteso '{label}', il portale mostra '{match.group(1).strip()}'")
+        raise Exception(
+            f"Ufficio applicato non coerente: atteso '{label}', il portale mostra '{match.group(1).strip()}'"
+        )
 
 
 async def _set_office(page, page_logger, office=None, navigate=True) -> str:
@@ -4124,7 +4146,9 @@ async def _open_search_form(page, page_logger, office, menu_link: str) -> None:
     shown) it starts from the beginning: SceltaServizio → Cambia Ufficio → menu link.
     """
     await _cache_static_assets(page)
-    page.set_default_timeout(ACTION_TIMEOUT_MS)  # a form that has not answered in this time will not: fail and retry the row later
+    page.set_default_timeout(
+        ACTION_TIMEOUT_MS
+    )  # a form that has not answered in this time will not: fail and retry the row later
     wanted = (office or "NAZIONALE").strip().upper()
     link = page.get_by_role("link", name=menu_link)
     if _OFFICE_APPLIED.get(page) == wanted and _on_live_sister_page(page.url) and await link.count() > 0:
@@ -4155,7 +4179,11 @@ async def _open_search_form(page, page_logger, office, menu_link: str) -> None:
             # 15 s) instead of failing the row and redoing the whole search later.
             if attempt == 2:
                 raise
-            log.warning("Modulo '%s' non aperto (%s): secondo tentativo da Scelta Servizio", menu_link, str(exc).split("\n")[0][:120])
+            log.warning(
+                "Modulo '%s' non aperto (%s): secondo tentativo da Scelta Servizio",
+                menu_link,
+                str(exc).split("\n")[0][:120],
+            )
             _OFFICE_APPLIED.pop(page, None)
             on_scelta = False
     await _settle(page, 30000)
@@ -4298,7 +4326,9 @@ async def _select_tipo_richiesta(page, value=None) -> None:
         raise Exception(f"Tipo richiesta '{value}' non valido (attualita | storica)")
     radio = page.locator(f"input[type='radio'][name='tipo_richiesta'][value='{raw}']")
     if await radio.count() == 0:
-        raise Exception(f"Tipo richiesta '{value}' non disponibile in questo modulo (nessun controllo 'Tipo richiesta')")
+        raise Exception(
+            f"Tipo richiesta '{value}' non disponibile in questo modulo (nessun controllo 'Tipo richiesta')"
+        )
     await radio.first.check()
     log.info("Tipo richiesta: [cyan]%s[/cyan]", "Storica" if raw == "S" else "Attualità")
 
@@ -4349,7 +4379,9 @@ async def _raise_if_still_on_search_form(page) -> None:
     has_list = await page.locator(
         "input[type='radio'][property='visImmSel'], input[type='radio'][name='visImmSel'], input[name='confAssSub']"
     ).count()
-    on_form = await page.locator("input[name='particella1']").count() and await page.locator("input[name='foglio']").count()
+    on_form = (
+        await page.locator("input[name='particella1']").count() and await page.locator("input[name='foglio']").count()
+    )
     if has_list or not on_form:
         return
     await _raise_on_form_error(page)
@@ -5027,12 +5059,11 @@ async def run_consultazione_richieste(page):
     # Return only rows with a Salva link, which means the document is ready to
     # download. Keep the request id, but don't persist the session-bound URL.
     requests = _parse_richieste_table(await page.content())
-    results = [
-        {key: value for key, value in item.items() if key != "salva_href"}
-        for item in requests
-    ]
+    results = [{key: value for key, value in item.items() if key != "salva_href"} for item in requests]
     elapsed = time.time() - time0
-    log.info("[green]Consultazione richieste completata[/green] in %.1fs — %d pronti da scaricare", elapsed, len(results))
+    log.info(
+        "[green]Consultazione richieste completata[/green] in %.1fs — %d pronti da scaricare", elapsed, len(results)
+    )
 
     return {
         "richieste": results,
@@ -5453,10 +5484,7 @@ async def extract_all_sezioni(
             if provincia_value in completed_values:
                 continue
             # A retry replaces this province's earlier partial chunk.
-            sezioni_data = [
-                row for row in sezioni_data
-                if str(row.get("provincia_value") or "") != provincia_value
-            ]
+            sezioni_data = [row for row in sezioni_data if str(row.get("provincia_value") or "") != provincia_value]
             log.info("[bold]Provincia %d/%d[/bold]: %s", i + 1, len(work_list), provincia["text"])
             province_ok = False
 
@@ -5572,10 +5600,7 @@ async def extract_all_sezioni(
             if province_ok:
                 completed_values.add(provincia_value)
             if progress_callback is not None:
-                records = [
-                    row for row in sezioni_data
-                    if str(row.get("provincia_value") or "") == provincia_value
-                ]
+                records = [row for row in sezioni_data if str(row.get("provincia_value") or "") == provincia_value]
                 should_stop = await progress_callback(
                     {
                         "province": provincia,
@@ -5897,6 +5922,8 @@ def _too_many(page_text: str) -> bool:
 def _criteria_refinement(page_text: str) -> str | None:
     """Recognize result-size and response-time refusals before parsing an empty page as zero properties."""
     return search_refinement_error(page_text)
+
+
 # why the last search of a tab found no subject (SISTER's own answer, kept to report it as it is)
 _SEARCH_ERROR: "weakref.WeakKeyDictionary[Page, str]" = weakref.WeakKeyDictionary()
 # the subjects the last *Elenco Omonimi* page of a tab listed (persons: cognome, nome, nascita, sesso, codice fiscale; companies:
@@ -5909,7 +5936,9 @@ def _omonimi_table_rows(page_html: str) -> list[dict]:
     """The rows of the *Elenco Omonimi* table, found by its radios (a person's table has no property-style header)."""
     soup = BeautifulSoup(page_html, "html.parser")
     for table in soup.find_all("table"):
-        if table.find("input", attrs={"name": "omonimoSelezionato"}) or table.find("input", attrs={"property": "omonimoSelezionato"}):
+        if table.find("input", attrs={"name": "omonimoSelezionato"}) or table.find(
+            "input", attrs={"property": "omonimoSelezionato"}
+        ):
             return [row for row in _table_rows(table) if isinstance(row, dict) and row.get("omonimoSelezionato")]
     return []
 
@@ -5927,11 +5956,14 @@ async def _selected_subject(page) -> dict:
 
 def _match_omonimo(rows: list[dict], record: dict) -> int | None:
     """Index of the Elenco Omonimi row that is ``record`` (denominazione + sede, case and spacing ignored)."""
+
     def norm(value) -> str:
         return " ".join(str(value or "").split()).casefold()
 
     for i, row in enumerate(rows):
-        if norm(row.get("Denominazione")) == norm(record.get("denominazione")) and norm(row.get("Sede")) == norm(record.get("sede")):
+        if norm(row.get("Denominazione")) == norm(record.get("denominazione")) and norm(row.get("Sede")) == norm(
+            record.get("sede")
+        ):
             return i
     return None
 
@@ -6012,10 +6044,14 @@ async def _open_soggetto_province_page(
             raise Exception(f"Omonimo {omonimo_index + 1} non trovato: la pagina ne elenca {available}")
         # keep everything the page says about the listed subjects before clicking through it
         rows = _omonimi_table_rows(await page.content())
-        if omonimo_match:  # a narrower search lists the records again, possibly in another order: find ours by name and seat
+        if (
+            omonimo_match
+        ):  # a narrower search lists the records again, possibly in another order: find ours by name and seat
             omonimo_index = _match_omonimo(rows, omonimo_match)
             if omonimo_index is None:
-                raise Exception(f"Record {omonimo_match.get('denominazione', '')!r} non trovato nella ricerca ristretta")
+                raise Exception(
+                    f"Record {omonimo_match.get('denominazione', '')!r} non trovato nella ricerca ristretta"
+                )
         _LISTED_SUBJECTS[page] = [omonimo_details(row, i + 1, i == omonimo_index) for i, row in enumerate(rows)]
         await omonimo.nth(omonimo_index).check()
     ricerca = page.locator("input[name='visura'][value='Ricerca']")
@@ -6032,8 +6068,8 @@ async def _open_soggetto_province_page(
             # SISTER's own server error (Error 500 / EJBException): the server-side state of this login is broken and
             # every further search answers the same, so it is treated like an expired session (the batch stops, exit 75)
             raise Exception(
-                "Sessione SISTER scaduta o non valida: il portale risponde \"An unexpected error occurred while attempting "
-                "to deserialize retrieved object\" (Error 500, EJBException): chiudi e rifai il login (sister app login --close)"
+                'Sessione SISTER scaduta o non valida: il portale risponde "An unexpected error occurred while attempting '
+                'to deserialize retrieved object" (Error 500, EJBException): chiudi e rifai il login (sister app login --close)'
             )
         text = text.split("Dati della ricerca")[-1].strip()[:1200]
         raise Exception(f"Pagina inattesa dopo la ricerca ({page.url}): {text}")
@@ -6072,9 +6108,7 @@ async def run_soggetto_documento(
     index = 0
     n_province = None
     while True:
-        if not await _open_soggetto_province_page(
-            page, codice_fiscale, tipo_catasto, provincia, azienda=azienda
-        ):
+        if not await _open_soggetto_province_page(page, codice_fiscale, tipo_catasto, provincia, azienda=azienda):
             return {
                 "soggetto": codice_fiscale,
                 "richieste": submitted,
@@ -6132,7 +6166,10 @@ async def run_soggetto_documento(
 
 async def _extract_owners(page) -> list[dict]:
     """Owners of the selected immobile on the Intestati page (identity from the radios, shares from the table)."""
-    owners = [parse_intestato_value(value) for value in await _radio_values(page, "input[type='radio'][name='intestatoSelezionato']")]
+    owners = [
+        parse_intestato_value(value)
+        for value in await _radio_values(page, "input[type='radio'][name='intestatoSelezionato']")
+    ]
     table = await _extract_intestati_playwright(page)
     for i, row in enumerate(table):
         extra = {
@@ -6145,9 +6182,7 @@ async def _extract_owners(page) -> list[dict]:
         else:
             # table without radios (single owner): identify it from the codice fiscale column
             ident = (row.get("Codice fiscale") or "").strip()
-            owners.append(
-                {"codice_fiscale": ident, "tipo": "azienda" if len(ident) == 11 else "persona", **extra}
-            )
+            owners.append({"codice_fiscale": ident, "tipo": "azienda" if len(ident) == 11 else "persona", **extra})
     return owners
 
 
@@ -6258,7 +6293,12 @@ async def run_soggetto_immobili(
                 if await page.locator(_PROVINCE_RADIOS).count() > 0:
                     return await pick_province(idx)
         if not await _open_soggetto_province_page(
-            page, codice_fiscale, tipo_catasto, provincia, azienda=azienda, omonimo_index=omonimo_index,
+            page,
+            codice_fiscale,
+            tipo_catasto,
+            provincia,
+            azienda=azienda,
+            omonimo_index=omonimo_index,
             omonimo_match=omonimo_match,
         ):
             return None
@@ -6381,7 +6421,9 @@ async def run_soggetto_immobili(
                         # the list is lost: keep the properties already read (with their owners) instead of failing the
                         # whole record; the rest has no "intestati" key (not read)
                         owners_stop = f"lista immobili persa: {str(back_error)[:80]}"
-                        log.warning("Lista immobili non recuperata (%s): tengo i %d immobili letti", back_error, len(batch))
+                        log.warning(
+                            "Lista immobili non recuperata (%s): tengo i %d immobili letti", back_error, len(batch)
+                        )
                         break
 
         if owners_stop:
@@ -6555,7 +6597,13 @@ async def run_visura_persona_giuridica(
             if result.get("needs_refinement") and provincia is None and _seat_province(record):
                 # narrower scope: the same record searched from the office of its seat's province (SISTER's limit is per query)
                 narrow = _seat_province(record)
-                log.info("Record %d/%d di %s rifiutato da SISTER: riprovo dall'ufficio %s", index + 1, total, identificativo, narrow)
+                log.info(
+                    "Record %d/%d di %s rifiutato da SISTER: riprovo dall'ufficio %s",
+                    index + 1,
+                    total,
+                    identificativo,
+                    narrow,
+                )
                 try:
                     retry = await run_soggetto_immobili(
                         page,
@@ -6576,7 +6624,9 @@ async def run_visura_persona_giuridica(
                 else:
                     if not retry.get("needs_refinement") and not retry.get("error"):
                         retry["ristretto_a"] = narrow
-                        combined["immobili"] = [r for r in combined["immobili"] if r.get("omonimo") != index + 1]  # drop partial rows
+                        combined["immobili"] = [
+                            r for r in combined["immobili"] if r.get("omonimo") != index + 1
+                        ]  # drop partial rows
                         combined["omonimi"].pop()  # the refused attempt's summary line
                         result = retry
                         _append_omonimo(combined, index, record, result)
@@ -6602,7 +6652,13 @@ async def run_visura_persona_giuridica(
                 stopped = f"3 errori consecutivi: {exc}"
                 break
         index += 1
-        log.info("[green]%s[/green] record %d/%d: %d immobili finora", identificativo, index, total, len(combined["immobili"]))
+        log.info(
+            "[green]%s[/green] record %d/%d: %d immobili finora",
+            identificativo,
+            index,
+            total,
+            len(combined["immobili"]),
+        )
 
     done = len(combined["omonimi"])
     all_failed = done > 0 and all(s.get("errore") for s in combined["omonimi"])
@@ -6612,7 +6668,9 @@ async def run_visura_persona_giuridica(
         "ambito": provincia or "NAZIONALE",
         "soggetti": [
             omonimo_details(row, i + 1, False)
-            for i, row in enumerate(r for r in found.get("immobili") or [] if isinstance(r, dict) and r.get("omonimoSelezionato"))
+            for i, row in enumerate(
+                r for r in found.get("immobili") or [] if isinstance(r, dict) and r.get("omonimoSelezionato")
+            )
         ],
         "omonimi": combined["omonimi"],
         "omonimi_totale": total,

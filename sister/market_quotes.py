@@ -58,8 +58,9 @@ async def _fetch(database: str, env_name: str, sql: str, args: tuple, timeout: f
         import asyncpg
 
         connection = await asyncio.wait_for(
-            asyncpg.connect(dsn, timeout=3, command_timeout=timeout,
-                            server_settings={"statement_timeout": str(int(timeout * 1000))}),
+            asyncpg.connect(
+                dsn, timeout=3, command_timeout=timeout, server_settings={"statement_timeout": str(int(timeout * 1000))}
+            ),
             timeout=4,
         )
         try:
@@ -105,8 +106,13 @@ async def immobiliare_quote(comune: str, province: str = "") -> dict[str, Any] |
             return None
         values = sorted(float(row["sale_eur_sqm"]) for row in rows)
         return {
-            "source": "immobiliare", "label": "Immobiliare.it", "low": values[0], "mid": values[len(values) // 2],
-            "high": values[-1], "scope": f"comune di {comune.title()}", "as_of": rows[0]["extracted_at"].date().isoformat(),
+            "source": "immobiliare",
+            "label": "Immobiliare.it",
+            "low": values[0],
+            "mid": values[len(values) // 2],
+            "high": values[-1],
+            "scope": f"comune di {comune.title()}",
+            "as_of": rows[0]["extracted_at"].date().isoformat(),
         }
 
     return await _cached(("immobiliare", town, slug(province)), produce)
@@ -137,25 +143,40 @@ SELECT 'comune', count(*), percentile_cont(0.25) WITHIN GROUP (ORDER BY p),
 """
 
 
-async def idealista_quote(comune: str, latitude: float | None = None, longitude: float | None = None) -> dict[str, Any] | None:
+async def idealista_quote(
+    comune: str, latitude: float | None = None, longitude: float | None = None
+) -> dict[str, Any] | None:
     """Quartiles of the sale €/m² of the idealista listings near a point, else in the whole comune."""
     if not comune:
         return None
-    point = (round(latitude, 3), round(longitude, 3)) if latitude is not None and longitude is not None else (None, None)
+    point = (
+        (round(latitude, 3), round(longitude, 3)) if latitude is not None and longitude is not None else (None, None)
+    )
 
     async def produce():
-        rows = await _fetch("idealista", "IDEALISTA_POSTGRES_DSN", _IDEALISTA_SQL, (comune, point[0], point[1], RADIUS_KM))
+        rows = await _fetch(
+            "idealista", "IDEALISTA_POSTGRES_DSN", _IDEALISTA_SQL, (comune, point[0], point[1], RADIUS_KM)
+        )
         if not rows:
             return None
         by_scope = {row["scope"]: row for row in rows}
         near, whole = by_scope.get("near"), by_scope.get("comune")
         if not whole or not whole["n"]:
             return None
-        chosen, scope = (near, f"entro {str(RADIUS_KM).replace('.', ',')} km") if near and near["n"] >= MIN_NEARBY else (
-            whole, f"comune di {comune.title()}")
+        chosen, scope = (
+            (near, f"entro {str(RADIUS_KM).replace('.', ',')} km")
+            if near and near["n"] >= MIN_NEARBY
+            else (whole, f"comune di {comune.title()}")
+        )
         return {
-            "source": "idealista", "label": "idealista", "low": float(chosen["q1"]), "mid": float(chosen["q2"]),
-            "high": float(chosen["q3"]), "n": int(chosen["n"]), "scope": scope, "as_of": whole["day"].isoformat(),
+            "source": "idealista",
+            "label": "idealista",
+            "low": float(chosen["q1"]),
+            "mid": float(chosen["q2"]),
+            "high": float(chosen["q3"]),
+            "n": int(chosen["n"]),
+            "scope": scope,
+            "as_of": whole["day"].isoformat(),
         }
 
     return await _cached(("idealista", comune.casefold(), point), produce)

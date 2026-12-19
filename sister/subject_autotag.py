@@ -169,7 +169,9 @@ async def pvp_roles(codes: list[str]) -> dict[str, set[str]]:
         async with engine.connect() as conn:
             await conn.execute(text("SET TRANSACTION READ ONLY"))
             for code, role in await conn.execute(
-                text("SELECT upper(btrim(fiscal_code)), role FROM pvp.pvp_persons WHERE upper(btrim(fiscal_code)) = ANY(:c)"),
+                text(
+                    "SELECT upper(btrim(fiscal_code)), role FROM pvp.pvp_persons WHERE upper(btrim(fiscal_code)) = ANY(:c)"
+                ),
                 {"c": codes},
             ):
                 roles[code].add(str(role or ""))
@@ -203,9 +205,7 @@ async def auction_owner_codes(codes: list[str]) -> set[str]:
 
 def unknown_company_codes(companies: list[dict]) -> set[str]:
     """Companies searched successfully that have neither a name nor a property: SISTER does not know the code."""
-    return {
-        c["fiscal_code"] for c in companies if not c.get("name") and not c.get("properties") and c.get("searches")
-    }
+    return {c["fiscal_code"] for c in companies if not c.get("name") and not c.get("properties") and c.get("searches")}
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -296,7 +296,12 @@ async def revert_rows(rows: list[dict]) -> int:
                     "DELETE FROM subject_tag WHERE subject_type = :kind AND subject_code = :code "
                     "AND tag_key = :key AND owner_user_id = :user AND created_by = :user"
                 ),
-                {"kind": row["kind"], "code": row["code"], "key": database.normalize_tag(row["tag"])[0], "user": AUTOTAG_USER},
+                {
+                    "kind": row["kind"],
+                    "code": row["code"],
+                    "key": database.normalize_tag(row["tag"])[0],
+                    "user": AUTOTAG_USER,
+                },
             )
             removed += int(result.rowcount or 0)
         await session.commit()

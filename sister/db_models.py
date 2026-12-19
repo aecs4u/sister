@@ -339,7 +339,9 @@ class Request(SQLModel, table=True):
     request_type: Optional[str] = Field(default=None, foreign_key="request_type.code")
     cadastral_unit_id: Optional[int] = Field(default=None, foreign_key="cadastral_unit.id")
     cache_key: Optional[str] = Field(default=None)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(sa.DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(sa.DateTime(timezone=True), nullable=False)
+    )
     responded_at: Optional[datetime] = Field(default=None, sa_column=Column(sa.DateTime(timezone=True), nullable=True))
     success: Optional[bool] = Field(default=None)
     error: Optional[str] = Field(default=None)
@@ -387,11 +389,13 @@ class Property(SQLModel, table=True):
     __tablename__ = "property"
     __table_args__ = (
         sa.ForeignKeyConstraint(
-            ["result_id", "request_id"], ["request_result.id", "request_result.request_id"],
+            ["result_id", "request_id"],
+            ["request_result.id", "request_result.request_id"],
             name="fk_property_result_request",
         ),
         sa.ForeignKeyConstraint(
-            ["subject_record_id", "subject_id"], ["subject_record.id", "subject_record.subject_id"],
+            ["subject_record_id", "subject_id"],
+            ["subject_record.id", "subject_record.subject_id"],
             name="fk_property_subject_record_subject",
         ),
     )
@@ -424,11 +428,13 @@ class ResultOwner(SQLModel, table=True):
     __tablename__ = "result_owner"
     __table_args__ = (
         sa.ForeignKeyConstraint(
-            ["result_id", "request_id"], ["request_result.id", "request_result.request_id"],
+            ["result_id", "request_id"],
+            ["request_result.id", "request_result.request_id"],
             name="fk_result_owner_result_request",
         ),
         sa.ForeignKeyConstraint(
-            ["subject_record_id", "subject_id"], ["subject_record.id", "subject_record.subject_id"],
+            ["subject_record_id", "subject_id"],
+            ["subject_record.id", "subject_record.subject_id"],
             name="fk_result_owner_subject_record_subject",
         ),
     )
@@ -456,8 +462,14 @@ class OwnershipHistory(SQLModel, table=True):
         sa.Index("ix_ownership_history_subject", "subject_id"),
         sa.Index("ix_ownership_history_last_request", "last_request_id"),
         sa.Index(
-            "uq_ownership_history_open", "cadastral_unit_id", "subject_id", "right_id", "subject_record_id",
-            unique=True, postgresql_where=sa.text("ended_at IS NULL"), postgresql_nulls_not_distinct=True,
+            "uq_ownership_history_open",
+            "cadastral_unit_id",
+            "subject_id",
+            "right_id",
+            "subject_record_id",
+            unique=True,
+            postgresql_where=sa.text("ended_at IS NULL"),
+            postgresql_nulls_not_distinct=True,
         ),
     )
 
@@ -482,7 +494,12 @@ class PropertyStateHistory(SQLModel, table=True):
     __table_args__ = (
         sa.Index("ix_property_state_history_unit", "cadastral_unit_id"),
         sa.Index("ix_property_state_history_last_request", "last_request_id"),
-        sa.Index("uq_property_state_history_open", "cadastral_unit_id", unique=True, postgresql_where=sa.text("ended_at IS NULL")),
+        sa.Index(
+            "uq_property_state_history_open",
+            "cadastral_unit_id",
+            unique=True,
+            postgresql_where=sa.text("ended_at IS NULL"),
+        ),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -519,7 +536,9 @@ class Document(SQLModel, table=True):
     file_format: Optional[str] = Field(default=None)
     file_name: str
     file_size: Optional[int] = Field(default=None)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(sa.DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(sa.DateTime(timezone=True), nullable=False)
+    )
     subject_text: Optional[str] = Field(default=None)
     requested_at: Optional[datetime] = Field(default=None, sa_column=Column(sa.DateTime(timezone=True), nullable=True))
     cadastral_unit_id: Optional[int] = Field(default=None, foreign_key="cadastral_unit.id")
@@ -587,7 +606,9 @@ class DocumentPurchase(SQLModel, table=True):
         sa_column=Column(sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
     )
     # How the access was obtained: 'admin_grant', or what aecs4u-billing fulfilled ('stripe', 'wallet').
-    source: str = Field(default="admin_grant", sa_column=Column(sa.String(32), nullable=False, server_default="admin_grant"))
+    source: str = Field(
+        default="admin_grant", sa_column=Column(sa.String(32), nullable=False, server_default="admin_grant")
+    )
     amount_cents: Optional[int] = Field(default=None, sa_column=Column(sa.Integer(), nullable=True))
     currency: Optional[str] = Field(default=None, sa_column=Column(sa.String(3), nullable=True))
     payment_ref: Optional[str] = Field(default=None, sa_column=Column(sa.String(), nullable=True))
@@ -611,7 +632,8 @@ class SubjectAccess(SQLModel, table=True):
             name="ck_subject_access_code",
         ),
         sa.ForeignKeyConstraint(
-            ["subject_type", "subject_code"], ["subject_profile.subject_type", "subject_profile.subject_code"],
+            ["subject_type", "subject_code"],
+            ["subject_profile.subject_type", "subject_profile.subject_code"],
             name="fk_subject_access_profile",
         ),
     )
@@ -642,7 +664,8 @@ class SubjectPurchase(SQLModel, table=True):
             name="ck_subject_purchase_code",
         ),
         sa.ForeignKeyConstraint(
-            ["subject_type", "subject_code"], ["subject_profile.subject_type", "subject_profile.subject_code"],
+            ["subject_type", "subject_code"],
+            ["subject_profile.subject_type", "subject_profile.subject_code"],
             name="fk_subject_purchase_profile",
         ),
         sa.CheckConstraint("status IN ('completed', 'refund_required', 'refunded')", name="ck_subject_purchase_status"),
@@ -668,7 +691,9 @@ class SubjectPurchase(SQLModel, table=True):
     currency: Optional[str] = Field(default=None, sa_column=Column(sa.String(8), nullable=True))
     payment_ref: Optional[str] = Field(default=None, sa_column=Column(sa.String(), nullable=True))
     wallet_tx_id: Optional[str] = Field(default=None, sa_column=Column(sa.String(), nullable=True))
-    status: str = Field(default="completed", sa_column=Column(sa.String(24), nullable=False, server_default="completed"))
+    status: str = Field(
+        default="completed", sa_column=Column(sa.String(24), nullable=False, server_default="completed")
+    )
     note: Optional[str] = Field(default=None, sa_column=Column(sa.Text(), nullable=True))
 
 
@@ -680,7 +705,9 @@ class WalletGiftCoupon(SQLModel, table=True):
         sa.UniqueConstraint("code_hash", name="uq_wallet_gift_coupon_code_hash"),
         sa.CheckConstraint("amount > 0", name="ck_wallet_gift_coupon_amount"),
         sa.CheckConstraint("max_redemptions > 0", name="ck_wallet_gift_coupon_max_redemptions"),
-        sa.CheckConstraint("redeemed_count >= 0 AND redeemed_count <= max_redemptions", name="ck_wallet_gift_coupon_redemptions"),
+        sa.CheckConstraint(
+            "redeemed_count >= 0 AND redeemed_count <= max_redemptions", name="ck_wallet_gift_coupon_redemptions"
+        ),
         sa.CheckConstraint("status IN ('active', 'frozen', 'revoked')", name="ck_wallet_gift_coupon_status"),
     )
 
@@ -707,10 +734,15 @@ class WalletGiftCouponRedemption(SQLModel, table=True):
     __table_args__ = (
         sa.UniqueConstraint("coupon_id", "user_id", name="uq_wallet_gift_coupon_redemption_user"),
         sa.ForeignKeyConstraint(
-            ["coupon_id"], ["wallet_gift_coupon.id"],
-            name="fk_wallet_gift_coupon_redemption_coupon_id_wallet_gift_coupon", ondelete="RESTRICT",
+            ["coupon_id"],
+            ["wallet_gift_coupon.id"],
+            name="fk_wallet_gift_coupon_redemption_coupon_id_wallet_gift_coupon",
+            ondelete="RESTRICT",
         ),
-        sa.CheckConstraint("status IN ('pending', 'completed', 'reversed', 'reversal_required')", name="ck_wallet_gift_coupon_redemption_status"),
+        sa.CheckConstraint(
+            "status IN ('pending', 'completed', 'reversed', 'reversal_required')",
+            name="ck_wallet_gift_coupon_redemption_status",
+        ),
         sa.Index("ix_wallet_gift_coupon_redemption_coupon_id", "coupon_id"),
         sa.Index("ix_wallet_gift_coupon_redemption_user_id", "user_id"),
     )
@@ -735,9 +767,7 @@ class PagoPAPaymentHistory(SQLModel, table=True):
 
     __tablename__ = "pagopa_payment_history"
     __table_args__ = (
-        sa.UniqueConstraint(
-            "user_id", "source_file", "source_row", name="uq_pagopa_history_user_source_row"
-        ),
+        sa.UniqueConstraint("user_id", "source_file", "source_row", name="uq_pagopa_history_user_source_row"),
         sa.CheckConstraint(
             "payment_status IN ('validated', 'rejected', 'unconfirmed')",
             name="ck_pagopa_history_status",
@@ -765,8 +795,12 @@ class PagoPAPaymentHistory(SQLModel, table=True):
     rejection_date_source: Optional[str] = Field(default=None, sa_column=Column(sa.String(32), nullable=True))
     office: Optional[str] = Field(default=None, sa_column=Column(sa.Text(), nullable=True))
     note: Optional[str] = Field(default=None, sa_column=Column(sa.Text(), nullable=True))
-    retry_available: bool = Field(default=False, sa_column=Column(sa.Boolean(), nullable=False, server_default=sa.false()))
-    receipt_available: bool = Field(default=False, sa_column=Column(sa.Boolean(), nullable=False, server_default=sa.false()))
+    retry_available: bool = Field(
+        default=False, sa_column=Column(sa.Boolean(), nullable=False, server_default=sa.false())
+    )
+    receipt_available: bool = Field(
+        default=False, sa_column=Column(sa.Boolean(), nullable=False, server_default=sa.false())
+    )
     source_file: str = Field(sa_column=Column(sa.String(255), nullable=False))
     source_sha256: str = Field(sa_column=Column(sa.String(64), nullable=False))
     source_row: int = Field(sa_column=Column(sa.Integer(), nullable=False))
@@ -783,7 +817,8 @@ class SubjectFavorite(SQLModel, table=True):
     __table_args__ = (
         sa.CheckConstraint("subject_type IN ('company', 'person')", name="ck_subject_favorite_type"),
         sa.ForeignKeyConstraint(
-            ["subject_type", "subject_code"], ["subject_profile.subject_type", "subject_profile.subject_code"],
+            ["subject_type", "subject_code"],
+            ["subject_profile.subject_type", "subject_profile.subject_code"],
             name="fk_subject_favorite_profile",
         ),
     )
@@ -801,9 +836,7 @@ class SubjectProfile(SQLModel, table=True):
     """Canonical identity for profile metadata that exists independently of stored SISTER documents."""
 
     __tablename__ = "subject_profile"
-    __table_args__ = (
-        sa.CheckConstraint("subject_type IN ('company', 'person')", name="ck_subject_profile_type"),
-    )
+    __table_args__ = (sa.CheckConstraint("subject_type IN ('company', 'person')", name="ck_subject_profile_type"),)
 
     subject_type: str = Field(sa_column=Column(sa.String(16), primary_key=True))
     subject_code: str = Field(sa_column=Column(sa.String(16), primary_key=True))
@@ -850,9 +883,7 @@ class SubjectHoldingProvince(SQLModel, table=True):
     """One province in which the latest successful subject search found property."""
 
     __tablename__ = "subject_holding_province"
-    __table_args__ = (
-        sa.ForeignKeyConstraint(["fiscal_code"], ["subject_holding.fiscal_code"], ondelete="CASCADE"),
-    )
+    __table_args__ = (sa.ForeignKeyConstraint(["fiscal_code"], ["subject_holding.fiscal_code"], ondelete="CASCADE"),)
 
     fiscal_code: str = Field(sa_column=Column(sa.String(16), primary_key=True))
     province: str = Field(sa_column=Column(sa.String(), primary_key=True))
@@ -865,7 +896,8 @@ class SubjectNote(SQLModel, table=True):
     __table_args__ = (
         sa.CheckConstraint("subject_type IN ('company', 'person')", name="ck_subject_note_type"),
         sa.ForeignKeyConstraint(
-            ["subject_type", "subject_code"], ["subject_profile.subject_type", "subject_profile.subject_code"],
+            ["subject_type", "subject_code"],
+            ["subject_profile.subject_type", "subject_profile.subject_code"],
             name="fk_subject_note_profile",
         ),
     )
@@ -891,7 +923,8 @@ class SubjectTag(SQLModel, table=True):
     __table_args__ = (
         sa.CheckConstraint("subject_type IN ('company', 'person')", name="ck_subject_tag_type"),
         sa.ForeignKeyConstraint(
-            ["subject_type", "subject_code"], ["subject_profile.subject_type", "subject_profile.subject_code"],
+            ["subject_type", "subject_code"],
+            ["subject_profile.subject_type", "subject_profile.subject_code"],
             name="fk_subject_tag_profile",
         ),
         sa.Index("ix_subject_tag_type_key", "subject_type", "tag_key"),
@@ -950,7 +983,9 @@ class PropertyValuationPreference(SQLModel, table=True):
     __tablename__ = "property_valuation_preference"
     __table_args__ = (
         sa.Index("ix_property_valuation_preference_asset", "asset_key"),
-        sa.ForeignKeyConstraint(["asset_key"], ["property_asset.asset_key"], name="fk_property_valuation_preference_asset"),
+        sa.ForeignKeyConstraint(
+            ["asset_key"], ["property_asset.asset_key"], name="fk_property_valuation_preference_asset"
+        ),
     )
 
     user_id: str = Field(primary_key=True)
@@ -984,9 +1019,7 @@ class ValuationCase(SQLModel, table=True):
     title: str = Field(sa_column=Column(sa.String(200), nullable=False))
     purpose: str = Field(sa_column=Column(sa.String(24), nullable=False))
     status: str = Field(default="open", sa_column=Column(sa.String(16), nullable=False, server_default="open"))
-    source_document_id: Optional[int] = Field(
-        default=None, sa_column=Column(sa.BigInteger, nullable=True)
-    )
+    source_document_id: Optional[int] = Field(default=None, sa_column=Column(sa.BigInteger, nullable=True))
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
@@ -1071,7 +1104,9 @@ class ValuationCaseScenario(SQLModel, table=True):
         ),
         sa.ForeignKeyConstraint(["case_id"], ["valuation_case.case_id"], ondelete="CASCADE"),
         sa.ForeignKeyConstraint(
-            ["source_document_id"], ["document.id"], ondelete="SET NULL",
+            ["source_document_id"],
+            ["document.id"],
+            ondelete="SET NULL",
             name="fk_valuation_case_scenario_source_document",
         ),
         sa.Index("ix_valuation_case_scenario_created", "case_id", "created_at"),
@@ -1098,7 +1133,9 @@ class PropertyAffrancationAmount(SQLModel, table=True):
     __table_args__ = (
         sa.CheckConstraint("amount >= 0", name="ck_property_affrancation_amount_nonnegative"),
         sa.Index("ix_property_affrancation_amount_asset", "asset_key"),
-        sa.ForeignKeyConstraint(["asset_key"], ["property_asset.asset_key"], name="fk_property_affrancation_amount_asset"),
+        sa.ForeignKeyConstraint(
+            ["asset_key"], ["property_asset.asset_key"], name="fk_property_affrancation_amount_asset"
+        ),
     )
 
     user_id: str = Field(primary_key=True)
@@ -1115,9 +1152,7 @@ class PropertyOmiOverride(SQLModel, table=True):
 
     __tablename__ = "property_omi_override"
     __table_args__ = (
-        sa.CheckConstraint(
-            "value_min > 0 AND value_max >= value_min", name="ck_property_omi_override_range"
-        ),
+        sa.CheckConstraint("value_min > 0 AND value_max >= value_min", name="ck_property_omi_override_range"),
         sa.Index("ix_property_omi_override_asset", "asset_key"),
         sa.ForeignKeyConstraint(["asset_key"], ["property_asset.asset_key"], name="fk_property_omi_override_asset"),
     )
@@ -1266,7 +1301,9 @@ class ActivityLog(SQLModel, table=True):
     __tablename__ = "activity_log"
 
     id: Optional[int] = Field(default=None, primary_key=True)
-    started_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(sa.DateTime(timezone=True), nullable=False))
+    started_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(sa.DateTime(timezone=True), nullable=False)
+    )
     finished_at: Optional[datetime] = Field(default=None, sa_column=Column(sa.DateTime(timezone=True), nullable=True))
     duration_ms: Optional[int] = Field(default=None)
     actor: str = Field(default="system")
@@ -1300,7 +1337,9 @@ class DocumentExtraction(SQLModel, table=True):
     workflow_id: Optional[str] = Field(default=None)
     output_path: Optional[str] = Field(default=None)
     extracted_at: Optional[datetime] = Field(default=None, sa_column=Column(sa.DateTime(timezone=True), nullable=True))
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(sa.DateTime(timezone=True), nullable=False))
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(sa.DateTime(timezone=True), nullable=False)
+    )
 
 
 class MortgageLienType(SQLModel, table=True):
@@ -1335,7 +1374,9 @@ class MortgageInspection(SQLModel, table=True):
     inspection_time: Optional[time] = Field(default=None)
     inspection_number: Optional[str] = Field(default=None)
     inspection_number_date: Optional[date] = Field(default=None)
-    inspection_started_at: Optional[datetime] = Field(default=None, sa_column=Column(sa.DateTime(timezone=False), nullable=True))  # portal local time
+    inspection_started_at: Optional[datetime] = Field(
+        default=None, sa_column=Column(sa.DateTime(timezone=False), nullable=True)
+    )  # portal local time
     requester: Optional[str] = Field(default=None)
     tax_paid_eur: Optional[int] = Field(default=None)
     page_count: Optional[int] = Field(default=None)
@@ -1539,9 +1580,7 @@ class MortgageInspectionSummarySuccessiveFormality(SQLModel, table=True):
 
     __tablename__ = "mortgage_inspection_summary_successive_formality"
     __table_args__ = (
-        sa.UniqueConstraint(
-            "formality_id", "ordinal", name="uq_mortgage_inspection_summary_successive_ordinal"
-        ),
+        sa.UniqueConstraint("formality_id", "ordinal", name="uq_mortgage_inspection_summary_successive_ordinal"),
     )
 
     id: Optional[int] = Field(default=None, sa_column=Column(sa.BigInteger(), primary_key=True))
@@ -1600,7 +1639,8 @@ class MortgageSearchFormality(SQLModel, table=True):
     id: Optional[int] = Field(default=None, sa_column=Column(sa.BigInteger(), primary_key=True))
     search_id: int = Field(
         sa_column=Column(
-            sa.BigInteger(), sa.ForeignKey("mortgage_search.id", name="fk_mortgage_search_formality_search"),
+            sa.BigInteger(),
+            sa.ForeignKey("mortgage_search.id", name="fk_mortgage_search_formality_search"),
             nullable=False,
         )
     )
@@ -1621,14 +1661,16 @@ class MortgageSearchFormality(SQLModel, table=True):
     note_document_id: Optional[int] = Field(
         default=None,
         sa_column=Column(
-            sa.BigInteger(), sa.ForeignKey("document.id", name="fk_mortgage_search_formality_note_document"),
+            sa.BigInteger(),
+            sa.ForeignKey("document.id", name="fk_mortgage_search_formality_note_document"),
             nullable=True,
         ),
     )
     title_document_id: Optional[int] = Field(
         default=None,
         sa_column=Column(
-            sa.BigInteger(), sa.ForeignKey("document.id", name="fk_mortgage_search_formality_title_document"),
+            sa.BigInteger(),
+            sa.ForeignKey("document.id", name="fk_mortgage_search_formality_title_document"),
             nullable=True,
         ),
     )
@@ -1681,7 +1723,8 @@ class MortgageSearchFlow(SQLModel, table=True):
     search_id: Optional[int] = Field(
         default=None,
         sa_column=Column(
-            sa.BigInteger(), sa.ForeignKey("mortgage_search.id", name="fk_mortgage_search_flow_search"),
+            sa.BigInteger(),
+            sa.ForeignKey("mortgage_search.id", name="fk_mortgage_search_flow_search"),
             nullable=True,
         ),
     )
@@ -1722,14 +1765,16 @@ class MortgagePaidAction(SQLModel, table=True):
     id: Optional[int] = Field(default=None, sa_column=Column(sa.BigInteger(), primary_key=True))
     flow_id: int = Field(
         sa_column=Column(
-            sa.BigInteger(), sa.ForeignKey("mortgage_search_flow.id", name="fk_mortgage_paid_action_flow"),
+            sa.BigInteger(),
+            sa.ForeignKey("mortgage_search_flow.id", name="fk_mortgage_paid_action_flow"),
             nullable=False,
         )
     )
     search_id: Optional[int] = Field(
         default=None,
         sa_column=Column(
-            sa.BigInteger(), sa.ForeignKey("mortgage_search.id", name="fk_mortgage_paid_action_search"),
+            sa.BigInteger(),
+            sa.ForeignKey("mortgage_search.id", name="fk_mortgage_paid_action_search"),
             nullable=True,
         ),
     )
@@ -1739,7 +1784,9 @@ class MortgagePaidAction(SQLModel, table=True):
     confirmed_at: datetime = Field(sa_column=Column(sa.DateTime(timezone=True), nullable=False))
     state: str = Field(default="intended", sa_column=Column(sa.String(24), nullable=False))
     token_digest: Optional[str] = Field(default=None, sa_column=Column(sa.String(64), nullable=True))
-    token_expires_at: Optional[datetime] = Field(default=None, sa_column=Column(sa.DateTime(timezone=True), nullable=True))
+    token_expires_at: Optional[datetime] = Field(
+        default=None, sa_column=Column(sa.DateTime(timezone=True), nullable=True)
+    )
     clicked_at: Optional[datetime] = Field(default=None, sa_column=Column(sa.DateTime(timezone=True), nullable=True))
     portal_request_ids: list[str] = Field(
         default_factory=list,
@@ -1767,13 +1814,15 @@ class MortgageSearchRequest(SQLModel, table=True):
     id: Optional[int] = Field(default=None, sa_column=Column(sa.BigInteger(), primary_key=True))
     search_id: int = Field(
         sa_column=Column(
-            sa.BigInteger(), sa.ForeignKey("mortgage_search.id", name="fk_mortgage_search_request_search"),
+            sa.BigInteger(),
+            sa.ForeignKey("mortgage_search.id", name="fk_mortgage_search_request_search"),
             nullable=False,
         )
     )
     formality_id: int = Field(
         sa_column=Column(
-            sa.BigInteger(), sa.ForeignKey("mortgage_search_formality.id", name="fk_mortgage_search_request_formality"),
+            sa.BigInteger(),
+            sa.ForeignKey("mortgage_search_formality.id", name="fk_mortgage_search_request_formality"),
             nullable=False,
         )
     )
@@ -1791,7 +1840,8 @@ class MortgageSearchRequest(SQLModel, table=True):
     paid_action_id: Optional[int] = Field(
         default=None,
         sa_column=Column(
-            sa.BigInteger(), sa.ForeignKey("mortgage_paid_action.id", name="fk_mortgage_search_request_paid_action"),
+            sa.BigInteger(),
+            sa.ForeignKey("mortgage_paid_action.id", name="fk_mortgage_search_request_paid_action"),
             nullable=True,
         ),
     )
@@ -1803,12 +1853,18 @@ class MortgageSearchCharge(SQLModel, table=True):
     __tablename__ = "mortgage_search_charge"
     __table_args__ = (
         sa.CheckConstraint("kind IN ('inspection', 'note', 'title')", name="ck_mortgage_search_charge_kind"),
-        sa.CheckConstraint("basis IN ('cost_page', 'receipt', 'statement_detail', 'tariff')", name="ck_mortgage_search_charge_basis"),
-        sa.CheckConstraint("quantity > 0 AND unit_amount >= 0 AND amount >= 0", name="ck_mortgage_search_charge_amounts"),
+        sa.CheckConstraint(
+            "basis IN ('cost_page', 'receipt', 'statement_detail', 'tariff')", name="ck_mortgage_search_charge_basis"
+        ),
+        sa.CheckConstraint(
+            "quantity > 0 AND unit_amount >= 0 AND amount >= 0", name="ck_mortgage_search_charge_amounts"
+        ),
         sa.UniqueConstraint("allocation_id", name="uq_mortgage_search_charge_allocation"),
         sa.ForeignKeyConstraint(
-            ["allocation_id"], ["ade_charge_allocation.id"],
-            name="fk_mortgage_search_charge_allocation_id_ade_charge_allocation", ondelete="RESTRICT",
+            ["allocation_id"],
+            ["ade_charge_allocation.id"],
+            name="fk_mortgage_search_charge_allocation_id_ade_charge_allocation",
+            ondelete="RESTRICT",
         ),
         sa.Index("ix_mortgage_search_charge_search_kind", "search_id", "kind"),
         sa.Index("ix_mortgage_search_charge_portal_request", "portal_request_id"),
@@ -1817,7 +1873,8 @@ class MortgageSearchCharge(SQLModel, table=True):
     id: Optional[int] = Field(default=None, sa_column=Column(sa.BigInteger(), primary_key=True))
     search_id: int = Field(
         sa_column=Column(
-            sa.BigInteger(), sa.ForeignKey("mortgage_search.id", name="fk_mortgage_search_charge_search"),
+            sa.BigInteger(),
+            sa.ForeignKey("mortgage_search.id", name="fk_mortgage_search_charge_search"),
             nullable=False,
         )
     )
@@ -1869,9 +1926,7 @@ class AdeStatementRow(SQLModel, table=True):
         sa.CheckConstraint("currency = 'EUR'", name="ck_ade_statement_row_currency"),
         sa.CheckConstraint("credit_amount IS NULL OR credit_amount >= 0", name="ck_ade_statement_row_credit"),
         sa.CheckConstraint("debit_amount IS NULL OR debit_amount >= 0", name="ck_ade_statement_row_debit"),
-        sa.CheckConstraint(
-            "num_nonnulls(credit_amount, debit_amount) = 1", name="ck_ade_statement_row_one_side"
-        ),
+        sa.CheckConstraint("num_nonnulls(credit_amount, debit_amount) = 1", name="ck_ade_statement_row_one_side"),
         sa.Index("ix_ade_statement_row_date", "posted_on"),
     )
 
@@ -1880,7 +1935,8 @@ class AdeStatementRow(SQLModel, table=True):
         sa_column=Column(
             sa.BigInteger(),
             sa.ForeignKey(
-                "ade_statement_import.id", name="fk_ade_statement_row_import_id_ade_statement_import",
+                "ade_statement_import.id",
+                name="fk_ade_statement_row_import_id_ade_statement_import",
                 ondelete="RESTRICT",
             ),
             nullable=False,
@@ -1897,7 +1953,9 @@ class AdeStatementRow(SQLModel, table=True):
         sa_column=Column(JSONB, nullable=False, server_default=sa.text("'{}'::jsonb")),
     )
     detail_data: Optional[dict[str, Any]] = Field(default=None, sa_column=Column(JSONB, nullable=True))
-    detail_checked_at: Optional[datetime] = Field(default=None, sa_column=Column(sa.DateTime(timezone=True), nullable=True))
+    detail_checked_at: Optional[datetime] = Field(
+        default=None, sa_column=Column(sa.DateTime(timezone=True), nullable=True)
+    )
 
 
 class AdeLedgerEntry(SQLModel, table=True):
@@ -1917,7 +1975,8 @@ class AdeLedgerEntry(SQLModel, table=True):
         sa_column=Column(
             sa.String(256),
             sa.ForeignKey(
-                "ade_statement_row.statement_key", name="fk_ade_ledger_entry_statement_key_ade_statement_row",
+                "ade_statement_row.statement_key",
+                name="fk_ade_ledger_entry_statement_key_ade_statement_row",
                 ondelete="RESTRICT",
             ),
             nullable=False,
@@ -1933,7 +1992,8 @@ class AdeLedgerEntry(SQLModel, table=True):
         sa_column=Column(
             sa.BigInteger(),
             sa.ForeignKey(
-                "pagopa_payment_history.id", name="fk_ade_ledger_entry_pagopa_payment_id_pagopa_payment_history",
+                "pagopa_payment_history.id",
+                name="fk_ade_ledger_entry_pagopa_payment_id_pagopa_payment_history",
                 ondelete="SET NULL",
             ),
             nullable=True,
@@ -1968,9 +2028,7 @@ class AdeReceipt(SQLModel, table=True):
     source_sha256: str = Field(sa_column=Column(sa.String(64), nullable=False))
     document_id: Optional[int] = Field(
         default=None,
-        sa_column=Column(
-            sa.BigInteger(), sa.ForeignKey("document.id", name="fk_ade_receipt_document"), nullable=True
-        ),
+        sa_column=Column(sa.BigInteger(), sa.ForeignKey("document.id", name="fk_ade_receipt_document"), nullable=True),
     )
     receipt_data: dict[str, Any] = Field(
         default_factory=dict,
@@ -2026,7 +2084,8 @@ class AdeChargeAllocation(SQLModel, table=True):
         sa_column=Column(
             sa.String(256),
             sa.ForeignKey(
-                "ade_statement_row.statement_key", name="fk_ade_charge_allocation_statement_key_ade_statement_row",
+                "ade_statement_row.statement_key",
+                name="fk_ade_charge_allocation_statement_key_ade_statement_row",
                 ondelete="RESTRICT",
             ),
             nullable=False,
@@ -2047,7 +2106,8 @@ class AdeChargeAllocation(SQLModel, table=True):
         sa_column=Column(
             sa.BigInteger(),
             sa.ForeignKey(
-                "ade_receipt_line.id", name="fk_ade_charge_allocation_receipt_line_id_ade_receipt_line",
+                "ade_receipt_line.id",
+                name="fk_ade_charge_allocation_receipt_line_id_ade_receipt_line",
                 ondelete="RESTRICT",
             ),
             nullable=True,
@@ -2108,8 +2168,12 @@ class CalculationSnapshotPayload(SQLModel, table=True):
     __table_args__ = (
         sa.ForeignKeyConstraint(
             ["scope_type", "scope_id", "viewer_key", "calculation_type"],
-            ["calculation_snapshot.scope_type", "calculation_snapshot.scope_id", "calculation_snapshot.viewer_key",
-             "calculation_snapshot.calculation_type"],
+            [
+                "calculation_snapshot.scope_type",
+                "calculation_snapshot.scope_id",
+                "calculation_snapshot.viewer_key",
+                "calculation_snapshot.calculation_type",
+            ],
             ondelete="CASCADE",
         ),
         {"schema": "sister_archive"},

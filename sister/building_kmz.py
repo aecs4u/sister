@@ -30,11 +30,26 @@ COLOR_ESTIMATED = "ffd9d9d9"  # light grey: height estimated
 COLOR_ROOF = "ff4a56b8"  # brick red: roof slopes of buildings with a roof override
 COLOR_ROAD = "ffa39587"  # slate: roads
 COLOR_ROAD_TARGET = "ff4fd5ff"  # amber: the street that was searched for
-ROAD_MARGIN_M = 40  # roads are fetched this much beyond the building radius, then clipped to the square around the point
+ROAD_MARGIN_M = (
+    40  # roads are fetched this much beyond the building radius, then clipped to the square around the point
+)
 # Carriageway width (m) per OSM highway class, for the viewer's ribbons (Google Earth uses the pixel width in the style).
 ROAD_WIDTH_M = {
-    "motorway": 12, "trunk": 11, "primary": 10, "secondary": 9, "tertiary": 8, "unclassified": 6, "residential": 6,
-    "living_street": 5, "service": 4, "pedestrian": 4, "track": 3, "footway": 2, "path": 2, "cycleway": 2, "steps": 2,
+    "motorway": 12,
+    "trunk": 11,
+    "primary": 10,
+    "secondary": 9,
+    "tertiary": 8,
+    "unclassified": 6,
+    "residential": 6,
+    "living_street": 5,
+    "service": 4,
+    "pedestrian": 4,
+    "track": 3,
+    "footway": 2,
+    "path": 2,
+    "cycleway": 2,
+    "steps": 2,
 }
 _SKIPPED_HIGHWAYS = "proposed|construction|bus_guideway|raceway|elevator|platform"
 
@@ -159,7 +174,9 @@ class Frame:
         return self.lng0 + x / self.kx, self.lat0 + y / 111_320
 
 
-def decompose_rectilinear(uv: list[tuple[float, float]], tol: float = 0.8) -> list[tuple[float, float, float, float]] | None:
+def decompose_rectilinear(
+    uv: list[tuple[float, float]], tol: float = 0.8
+) -> list[tuple[float, float, float, float]] | None:
     """Split an axis-aligned footprint (L, T, U, ... shapes) into rectangles (u0, u1, v0, v1), north first.
 
     Returns None when an edge is not axis-aligned or the outline is too complex for a simple gabled roof.
@@ -276,14 +293,18 @@ def plan_roofs(rects: list[tuple[float, float, float, float]], ridges: list[str]
 
 def _polygon_kml(frame: Frame, points: list[tuple[float, float, float]], extrude: bool) -> str:
     ring = [*points, points[0]]
-    coords = " ".join(f"{lon:.7f},{lat:.7f},{h:.2f}" for lon, lat, h in ((*frame.to_lonlat(u, v), h) for u, v, h in ring))
+    coords = " ".join(
+        f"{lon:.7f},{lat:.7f},{h:.2f}" for lon, lat, h in ((*frame.to_lonlat(u, v), h) for u, v, h in ring)
+    )
     return (
         f"<Polygon><extrude>{int(extrude)}</extrude><altitudeMode>relativeToGround</altitudeMode>"
         f"<outerBoundaryIs><LinearRing><coordinates>{coords}</coordinates></LinearRing></outerBoundaryIs></Polygon>"
     )
 
 
-def roofed_placemarks(element: dict, style: str, override: dict, eave: float, label: str, description: str) -> str | None:
+def roofed_placemarks(
+    element: dict, style: str, override: dict, eave: float, label: str, description: str
+) -> str | None:
     """Walls (one extruded block per wing) plus gabled roofs, or None when the footprint cannot be decomposed."""
     roof = override.get("roof") or {}
     if roof.get("type") != "gabled":
@@ -310,16 +331,14 @@ def roofed_placemarks(element: dict, style: str, override: dict, eave: float, la
         facade = json.dumps(override.get("facade") or {}, ensure_ascii=False, separators=(",", ":"))
         direction = "est-ovest (lato lungo)" if ridge == "u" else "nord-sud"
         for name, style_id, geometry, role in parts:
-            out.append(
-                f"""
+            out.append(f"""
   <Placemark>
     <name>{escape(name)}</name>
     <styleUrl>#{style_id}</styleUrl>
     <description><![CDATA[{description}<p>{wing}: {u1 - u0:.1f} × {v1 - v0:.1f} m, colmo {direction}, gronda {eave:g} m, colmo +{rise:.1f} m.</p>]]></description>
     <ExtendedData><Data name="role"><value>{role}</value></Data><Data name="floors"><value>{floors}</value></Data><Data name="facade"><value>{escape(facade)}</value></Data></ExtendedData>
     {geometry}
-  </Placemark>"""
-            )
+  </Placemark>""")
     return "".join(out)
 
 
@@ -329,7 +348,10 @@ def placemark(element: dict, near: set[int], overrides: dict[str, dict] | None =
     override = (overrides or {}).get(str(element["id"]))
     height, basis = parse_height(tags, override)
     if override:
-        tags = {**tags, **{k: v for k, v in (("building:levels", override.get("levels")), ("height", override.get("height"))) if v}}
+        tags = {
+            **tags,
+            **{k: v for k, v in (("building:levels", override.get("levels")), ("height", override.get("height"))) if v},
+        }
         if "levels" in override and "height" not in override:
             tags.pop("height", None)
     ring = " ".join(f"{p['lon']:.7f},{p['lat']:.7f},{height:.1f}" for p in geom)
@@ -338,7 +360,12 @@ def placemark(element: dict, near: set[int], overrides: dict[str, dict] | None =
     style = "near" if element["id"] in near else ("estimated" if basis == "estimated" else "tagged")
     shown = {k: v for k, v in tags.items() if k in ("building", "building:levels", "height", "roof:shape", "source")}
     rows = "".join(f"<tr><td>{escape(k)}</td><td>{escape(str(v))}</td></tr>" for k, v in shown.items())
-    basis_text = {"override": "verificata", "osm": "da OSM", "levels": f"piani × {LEVEL_HEIGHT_M:g} m", "estimated": "stimata"}[basis]
+    basis_text = {
+        "override": "verificata",
+        "osm": "da OSM",
+        "levels": f"piani × {LEVEL_HEIGHT_M:g} m",
+        "estimated": "stimata",
+    }[basis]
     note = f"<br><i>{escape(str(override['note']))}</i>" if override and override.get("note") else ""
     label = tags.get("addr:housenumber") and f"{tags.get('addr:street', '')} {tags['addr:housenumber']}".strip()
     if override and override.get("roof"):
@@ -440,9 +467,12 @@ def road_placemarks(data: dict, lat: float, lng: float, radius: int, street: str
             coords = " ".join(f"{x:.7f},{y:.7f},0" for x, y in run)
             roads += 1
             target += is_target
-            label = name or {"footway": "Percorso pedonale", "cycleway": "Pista ciclabile", "service": "Strada di servizio"}.get(kind, f"Strada ({kind})")
-            out.append(
-                f"""
+            label = name or {
+                "footway": "Percorso pedonale",
+                "cycleway": "Pista ciclabile",
+                "service": "Strada di servizio",
+            }.get(kind, f"Strada ({kind})")
+            out.append(f"""
     <Placemark>
       <name>{escape(label)}</name>
       <styleUrl>#{"road_target" if is_target else "road"}</styleUrl>
@@ -450,8 +480,7 @@ def road_placemarks(data: dict, lat: float, lng: float, radius: int, street: str
         <a href="https://www.openstreetmap.org/way/{element['id']}">OSM way {element['id']}</a>]]></description>
       <ExtendedData><Data name="width_m"><value>{width}</value></Data><Data name="kind"><value>{escape(kind)}</value></Data></ExtendedData>
       <LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>{coords}</coordinates></LineString>
-    </Placemark>"""
-            )
+    </Placemark>""")
     return "".join(out), roads, target
 
 
@@ -471,13 +500,19 @@ def build_kml(data: dict, lat: float, lng: float, name: str, nearest: int, radiu
     holding = {e["id"] for e in elements if contains_point(e["geometry"], lat, lng)}
     near = holding or {e["id"] for e in elements[:nearest]}
     highlight_note = (
-        "Arancione = l’edificio che contiene il punto dell’indirizzo" if holding
+        "Arancione = l’edificio che contiene il punto dell’indirizzo"
+        if holding
         else "Arancione = edifici più vicini al punto cercato"
     )
     styles = "".join(
         f'<Style id="{sid}"><PolyStyle><color>{c}</color><fill>1</fill><outline>1</outline></PolyStyle>'
         f"<LineStyle><color>ff404040</color><width>1</width></LineStyle></Style>"
-        for sid, c in (("near", COLOR_NEAR), ("tagged", COLOR_TAGGED), ("estimated", COLOR_ESTIMATED), ("roof", COLOR_ROOF))
+        for sid, c in (
+            ("near", COLOR_NEAR),
+            ("tagged", COLOR_TAGGED),
+            ("estimated", COLOR_ESTIMATED),
+            ("roof", COLOR_ROOF),
+        )
     ) + "".join(
         f'<Style id="{sid}"><LineStyle><color>{c}</color><width>{w}</width></LineStyle></Style>'
         for sid, c, w in (("road", COLOR_ROAD, 3), ("road_target", COLOR_ROAD_TARGET, 6))
@@ -506,9 +541,7 @@ def build_kml(data: dict, lat: float, lng: float, name: str, nearest: int, radiu
     return kml, len(elements)
 
 
-def build_kmz(
-    data: dict, lat: float, lng: float, name: str, nearest: int = 3, radius: int = 80
-) -> tuple[bytes, int]:
+def build_kmz(data: dict, lat: float, lng: float, name: str, nearest: int = 3, radius: int = 80) -> tuple[bytes, int]:
     kml, count = build_kml(data, lat, lng, name, nearest, radius)
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as kmz:

@@ -1,3 +1,4 @@
+# ruff: noqa: E402  # Environment variables must load before app modules.
 import asyncio  # noqa: F401 (used by tests via main_module.asyncio)
 import inspect
 import json
@@ -15,10 +16,12 @@ from .environment import load_environment
 
 load_environment()
 
-from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
-from fastapi.exceptions import RequestValidationError
+from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler as fastapi_http_exception_handler
-from fastapi.exception_handlers import request_validation_exception_handler as fastapi_request_validation_exception_handler
+from fastapi.exception_handlers import (
+    request_validation_exception_handler as fastapi_request_validation_exception_handler,
+)
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from rich.logging import RichHandler
@@ -47,6 +50,7 @@ from .models import (  # noqa: F401
     VisuraResponse,
     VisuraSoggettoInput,
 )
+from .provinces import province_code
 from .routes import (
     cancel_section_extraction,
     download_documents,
@@ -54,8 +58,9 @@ from .routes import (
     get_section_extraction,
     graceful_shutdown_endpoint,
     health_check,
-    ottieni_visura,
     list_section_extractions,
+    ottieni_visura,
+    resume_section_extraction,
     richiedi_elenco_immobili,
     richiedi_generic_sister,
     richiedi_intestati_immobile,
@@ -63,7 +68,6 @@ from .routes import (
     richiedi_visura,
     richiedi_visura_persona_giuridica,
     richiedi_visura_soggetto,
-    resume_section_extraction,
     visura_history,
 )
 from .services import PageLogger, VisuraService
@@ -79,7 +83,6 @@ from .territory import (
     list_municipalities,
     list_provinces,
 )
-from .provinces import province_code
 
 # ---------------------------------------------------------------------------
 # Logging
@@ -315,6 +318,7 @@ async def lifespan(app: FastAPI):
 # App + route registration
 # ---------------------------------------------------------------------------
 
+
 # The interactive API docs are served by the routes below (behind the same authentication as the web UI), not by
 # FastAPI's built-in public ones.
 async def _reuse_previous(request: Request) -> None:
@@ -378,6 +382,7 @@ async def security_txt(request: Request):
         f"Contact: {contact}\nExpires: {expires}\nPreferred-Languages: it, en\n",
         headers={"Cache-Control": "public, max-age=86400"},
     )
+
 
 # Delivery: compress HTML/JSON; exclude SSE and, where the installed Starlette supports the option, already-compressed
 # formats. Versioned theme and SISTER assets (?v=) are immutable; unversioned assets are revalidated through their ETag.
@@ -455,14 +460,14 @@ async def swagger_ui(_user=Depends(_docs_auth)):
     )
     html = html.replace(
         "    <body>",
-        '''    <body>
+        """    <body>
     <a class="sister-swagger-skip" href="#main-content">Salta alla documentazione API</a>
     <header class="sister-swagger-header">
       <nav aria-label="Navigazione SISTER"><a href="/">SISTER</a></nav>
       <div><h1>Documentazione API</h1><p>Esplora le operazioni disponibili in SISTER.</p></div>
       <button id="sister-swagger-theme" type="button" aria-pressed="false">Tema scuro</button>
     </header>
-    <main id="main-content" class="sister-swagger-main">''',
+    <main id="main-content" class="sister-swagger-main">""",
         1,
     )
     html = html.replace('    <script src="', '    </main>\n    <script src="', 1)
@@ -491,13 +496,13 @@ async def redoc_ui(_user=Depends(_docs_auth)):
     html = html.replace("<html>", '<html lang="it">', 1)
     html = html.replace(
         "<body>",
-        '''<body>
+        """<body>
     <header style="padding:1rem 2rem;background:#17324d;color:#fff">
       <a href="/" style="color:inherit">SISTER</a>
       <h1 style="margin:.75rem 0 0">Documentazione API</h1>
       <p style="margin:.25rem 0 0">Esplora le operazioni disponibili in SISTER.</p>
     </header>
-    <main id="redoc-container">''',
+    <main id="redoc-container">""",
         1,
     )
     html = html.replace("    <script", "    </main>\n    <script", 1)
@@ -635,12 +640,22 @@ def _error_request_id(request: Request) -> str:
     request_id = getattr(request.state, "request_id", None)
     return request_id if isinstance(request_id, str) and request_id else uuid4().hex[:16]
 
+
 # ---------------------------------------------------------------------------
 # Theme, static files, and web UI
 # ---------------------------------------------------------------------------
 # Pages a signed-in user may email a link to. The link only opens after the recipient signs in (the web UI fails closed), so
 # this is a whitelist of page families, not an access grant; the admin area is never shareable.
-SHAREABLE_PREFIXES = ("/documents/", "/persons/", "/companies/", "/results/", "/dossiers/", "/omi/valuation", "/valuation", "/reports/")
+SHAREABLE_PREFIXES = (
+    "/documents/",
+    "/persons/",
+    "/companies/",
+    "/results/",
+    "/dossiers/",
+    "/omi/valuation",
+    "/valuation",
+    "/reports/",
+)
 
 
 def _public_base_url() -> str:
@@ -655,7 +670,8 @@ def _public_base_url() -> str:
 
 def _authorize_report_path(user, path: str) -> bool:
     """May this signed-in user email a link to ``path``? SISTER has no per-user ownership of pages: any signed-in user
-    sees the same archive, so the path only has to be one of the shareable page families (never ``/admin``, ``/api``)."""
+    sees the same archive, so the path only has to be one of the shareable page families (never ``/admin``, ``/api``).
+    """
     return any(path == prefix.rstrip("/") or path.startswith(prefix.rstrip("/") + "/") for prefix in SHAREABLE_PREFIXES)
 
 
@@ -790,16 +806,13 @@ try:
                 return RedirectResponse(url=url, status_code=302)
 
         # Register local password authentication against the canonical users table.
-        from aecs4u_auth import set_password_verify_callback
-        from aecs4u_auth import set_user_by_id_callback
+        from aecs4u_auth import set_password_verify_callback, set_user_by_id_callback
         from aecs4u_auth.dependencies import set_user_by_username_callback
 
         from .local_users import LocalUserDirectory
 
         # Environment overrides supplement the role stored on canonical user rows.
-        _admin_usernames = {
-            name.strip().casefold() for name in os.getenv("ADMIN_USERS", "").split(",") if name.strip()
-        }
+        _admin_usernames = {name.strip().casefold() for name in os.getenv("ADMIN_USERS", "").split(",") if name.strip()}
         _local_directory = LocalUserDirectory(
             admin_usernames=_admin_usernames,
             cache_seconds=float(os.getenv("SISTER_LOCAL_USERS_CACHE_SECONDS", "30")),
@@ -866,13 +879,12 @@ try:
     from .display import register as _register_display_filters
 
     _register_display_filters(theme_setup.templates.env)
-    from .web import _is_admin as _web_is_admin
-
     from jinja2 import pass_context
     from markupsafe import Markup
 
     from .csrf import FORM_FIELD as _CSRF_FIELD
     from .csrf import token_for_request
+    from .web import _is_admin as _web_is_admin
 
     def _csrf_token(request) -> str:
         cfg = getattr(app.state, "auth_config", None)
@@ -895,8 +907,8 @@ try:
     # register get_locale, but guard against running under the wrong venv where
     # the registration might fail silently.
     if "get_locale" not in theme_setup.templates.env.globals:
-        theme_setup.templates.env.globals["get_locale"] = (
-            lambda req: getattr(getattr(req, "state", None), "locale", "it")
+        theme_setup.templates.env.globals["get_locale"] = lambda req: getattr(
+            getattr(req, "state", None), "locale", "it"
         )
 
     # Mount sister-specific static files
@@ -911,7 +923,9 @@ try:
         _auth_templates = Path(aecs4u_auth.__file__).resolve().parent / "templates"
         if _auth_templates.is_dir():
             _env = theme_setup.templates.env
-            _env.loader = ChoiceLoader([PrefixLoader({"aecs4u-auth": FileSystemLoader(str(_auth_templates))}), _env.loader])
+            _env.loader = ChoiceLoader(
+                [PrefixLoader({"aecs4u-auth": FileSystemLoader(str(_auth_templates))}), _env.loader]
+            )
     except ImportError:
         pass
 
@@ -925,10 +939,12 @@ try:
         # while exposing them to SISTER templates through a namespaced loader.
         land_registry_templates = Path(land_registry_consumer.__file__).resolve().parent / "templates"
         template_env = theme_setup.templates.env
-        template_env.loader = ChoiceLoader([
-            PrefixLoader({"land_registry": FileSystemLoader(land_registry_templates)}),
-            template_env.loader,
-        ])
+        template_env.loader = ChoiceLoader(
+            [
+                PrefixLoader({"land_registry": FileSystemLoader(land_registry_templates)}),
+                template_env.loader,
+            ]
+        )
         # The installed land_registry (0.1.4) still places a parcel without outline at the map centre, which shows
         # a Palermo parcel in Milan, and has no marker clustering. Until a release carries both, SISTER serves its
         # copy of the two files (sister/static/land_registry/, from ../land-registry) at the package's URLs;
@@ -966,7 +982,8 @@ try:
     app.mount("/outputs", StaticFiles(directory=str(_outputs_dir)), name="outputs")
 
     # Include web routes
-    from .web import _require_auth, router as web_router
+    from .web import _require_auth
+    from .web import router as web_router
 
     # Register these before the web router's /api/ui/{path} proxy.
     _mount_report_sharing(app, _require_auth)
@@ -1067,9 +1084,7 @@ async def _territory_provinces(
 @api_v1_router.get("/territorio/conservatorie", tags=["Territory"])
 async def _list_conservatorie(_: None = Depends(require_api_key_dependency)):
     offices = await list_conservatorie()
-    return _reference_response(
-        [{"conservatoria": office.name.upper(), "id": _office_id(office)} for office in offices]
-    )
+    return _reference_response([{"conservatoria": office.name.upper(), "id": _office_id(office)} for office in offices])
 
 
 @api_v1_router.get("/territorio/conservatorie/{conservatoria_or_id}", tags=["Territory"])
@@ -1105,8 +1120,7 @@ async def _conservatoria_detail(
         {
             "conservatoria": office.name.upper(),
             "comuni": [
-                {"comune": row["comune"], "codice_catastale": row["codice_catastale"]}
-                for row in municipalities
+                {"comune": row["comune"], "codice_catastale": row["codice_catastale"]} for row in municipalities
             ],
         }
     ]
@@ -1225,9 +1239,7 @@ async def _richiedi_ispezione_ipotecaria(
     service: VisuraService = Depends(get_visura_service),
     _: None = Depends(require_api_key_dependency),
 ):
-    return await richiedi_ispezione_ipotecaria(
-        request, service, force=force, reuse_cached=reuse_cached
-    )
+    return await richiedi_ispezione_ipotecaria(request, service, force=force, reuse_cached=reuse_cached)
 
 
 @api_v1_router.post("/mortgage-searches", status_code=202)
@@ -1238,7 +1250,9 @@ async def _start_mortgage_search(
 ):
     """Start the free preview stage of a guarded persona-fisica mortgage search."""
     if request.search_type != "persona_fisica" or not request.fiscal_code:
-        raise HTTPException(status_code=422, detail="The guarded flow requires tipo_ricerca=persona_fisica and codice_fiscale")
+        raise HTTPException(
+            status_code=422, detail="The guarded flow requires tipo_ricerca=persona_fisica and codice_fiscale"
+        )
     from .mortgage_flow import MortgageFlowError
 
     request_id = f"mortgage_flow_{uuid4().hex}"
@@ -1624,7 +1638,11 @@ async def _health_check(request: Request, x_api_key: Optional[str] = Header(defa
         return JSONResponse(
             payload,
             status_code=response.status_code,
-            headers={key: value for key, value in response.headers.items() if key.lower() not in {"content-length", "content-type"}},
+            headers={
+                key: value
+                for key, value in response.headers.items()
+                if key.lower() not in {"content-length", "content-type"}
+            },
         )
     if not privileged:
         return JSONResponse({"status": "unavailable"}, status_code=503)
