@@ -193,7 +193,8 @@ async def _collect_page_metadata(page: Page, step_name: str, screenshot_url: str
 
     try:
         # Extract all visible form inputs, selects, textareas
-        elements = await page.evaluate("""() => {
+        elements = await page.evaluate(
+            """() => {
             const els = [];
             const forms = document.querySelectorAll('form');
             for (const form of forms) {
@@ -239,7 +240,8 @@ async def _collect_page_metadata(page: Page, step_name: str, screenshot_url: str
                 }
             }
             return els;
-        }""")
+        }"""
+        )
         form_elements = elements or []
     except Exception as e:
         log.debug("Form element extraction failed: %s", e)

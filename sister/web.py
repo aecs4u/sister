@@ -1294,7 +1294,8 @@ async def _page_streamed_documents(
             connection.execute("PRAGMA synchronous=OFF")
             connection.execute("PRAGMA temp_store=FILE")
             connection.execute("PRAGMA cache_size=-8192")
-            connection.executescript("""
+            connection.executescript(
+                """
                 CREATE TABLE logical_groups (
                     id INTEGER PRIMARY KEY,
                     identity TEXT NOT NULL UNIQUE,
@@ -1327,7 +1328,8 @@ async def _page_streamed_documents(
                     group_id INTEGER PRIMARY KEY,
                     parent_id INTEGER NOT NULL
                 );
-                """)
+                """
+            )
 
             async for document in documents:
                 raw_count += 1
@@ -1448,13 +1450,15 @@ async def _page_streamed_documents(
                     )
                 return root
 
-            for (basename,) in connection.execute("""
+            for (basename,) in connection.execute(
+                """
                 SELECT basename
                 FROM basename_groups
                 GROUP BY basename
                 HAVING COUNT(DISTINCT extension) >= 2
                 ORDER BY basename
-                """):
+                """
+            ):
                 first_root = None
                 for (group_id,) in connection.execute(
                     "SELECT DISTINCT group_id FROM basename_groups WHERE basename = ? ORDER BY group_id",
@@ -1481,7 +1485,8 @@ async def _page_streamed_documents(
                 connection.executemany("INSERT INTO group_roots (group_id, root_id) VALUES (?, ?)", root_batch)
             connection.execute("CREATE INDEX ix_group_roots_root ON group_roots(root_id)")
 
-            connection.executescript("""
+            connection.executescript(
+                """
                 CREATE TABLE logical_documents (
                     root_id INTEGER PRIMARY KEY,
                     primary_json TEXT NOT NULL,
@@ -1490,8 +1495,10 @@ async def _page_streamed_documents(
                     first_sequence INTEGER NOT NULL,
                     search_text TEXT NOT NULL DEFAULT ''
                 );
-                """)
-            connection.execute("""
+                """
+            )
+            connection.execute(
+                """
                 WITH ranked AS (
                     SELECT
                         roots.root_id,
@@ -1519,7 +1526,8 @@ async def _page_streamed_documents(
                     GROUP_CONCAT(search_text, ' ')
                 FROM ranked
                 GROUP BY root_id
-                """)
+                """
+            )
             connection.execute(
                 "CREATE INDEX ix_logical_documents_order ON logical_documents(primary_created_at, primary_document_id)"
             )
@@ -8671,7 +8679,8 @@ async def _write_visura_cadastral_map_cache(records: list[tuple]) -> None:
                 istat_schema = os.getenv("DATABASE_ISTAT_SCHEMA", os.getenv("DATABASE_SCHEMA", "sister"))
                 municipalities = sql.SQL("{}.ft_municipalities").format(sql.Identifier(istat_schema))
                 await cursor.executemany(
-                    sql.SQL("""WITH target AS (
+                    sql.SQL(
+                        """WITH target AS (
                            SELECT numeric_code FROM {}
                            WHERE (%(code)s::text IS NOT NULL AND upper(btrim(cadastral_code)) = upper(btrim(%(code)s::text)))
                               OR (%(name)s::text IS NOT NULL
@@ -8689,7 +8698,8 @@ async def _write_visura_cadastral_map_cache(records: list[tuple]) -> None:
                        ON CONFLICT (feature_type, comune_id, section, sheet, parcel) DO UPDATE SET
                            source_reference = EXCLUDED.source_reference,
                            geom = COALESCE(EXCLUDED.geom, sister.parcel_geometry_cache.geom),
-                           checked_at = now()""").format(municipalities),
+                           checked_at = now()"""
+                    ).format(municipalities),
                     rows,
                 )
             await connection.commit()
@@ -8756,7 +8766,8 @@ async def _read_subject_map_features_from_sister_views(
         section = item["section"].upper()
         full_prefix = f"{item['municipality_code']}{section}"
         first_prefix = f"{item['municipality_code']}{section[:1]}" if section else ""
-        parcel_branches.append("""SELECT %s::integer AS parcel_index,
+        parcel_branches.append(
+            """SELECT %s::integer AS parcel_index,
                       coalesce(p.national_cadastral_reference, p.canonical_reference) AS source_reference,
                       p.geom,
                       CASE
@@ -8778,7 +8789,8 @@ async def _read_subject_map_features_from_sister_views(
                        AND (%s::text = '' OR p.municipality_code IS NULL
                             OR btrim(p.municipality_code) = '')))
                  AND upper(btrim(p.sheet)) = ANY(%s::text[])
-                 AND upper(btrim(p.parcel)) = ANY(%s::text[])""")
+                 AND upper(btrim(p.parcel)) = ANY(%s::text[])"""
+        )
         parcel_params.extend(
             [
                 index,
@@ -8872,7 +8884,8 @@ async def _read_subject_map_features_from_sister_views(
         references = sorted(reference_ranks)
         case_sql = "CASE s.sheet_reference " + " ".join("WHEN %s THEN %s::integer" for _ in references)
         case_sql += " ELSE -1 END"
-        sheet_branches.append(f"""SELECT %s::integer AS sheet_index,
+        sheet_branches.append(
+            f"""SELECT %s::integer AS sheet_index,
                        s.sheet_reference,
                        s.geom,
                        {case_sql} AS reference_rank
@@ -8883,7 +8896,8 @@ async def _read_subject_map_features_from_sister_views(
                        OR (lower(btrim(s.municipality_name)) = lower(btrim(%s::text))
                            AND upper(btrim(s.province)) = ANY(%s::text[])
                            AND (%s::text = '' OR s.municipality_code IS NULL
-                                OR btrim(s.municipality_code) = '')))""")
+                                OR btrim(s.municipality_code) = '')))"""
+        )
         sheet_params.extend([index])
         for reference in references:
             sheet_params.extend([reference, reference_ranks[reference]])

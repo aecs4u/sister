@@ -331,14 +331,16 @@ def roofed_placemarks(
         facade = json.dumps(override.get("facade") or {}, ensure_ascii=False, separators=(",", ":"))
         direction = "est-ovest (lato lungo)" if ridge == "u" else "nord-sud"
         for name, style_id, geometry, role in parts:
-            out.append(f"""
+            out.append(
+                f"""
   <Placemark>
     <name>{escape(name)}</name>
     <styleUrl>#{style_id}</styleUrl>
     <description><![CDATA[{description}<p>{wing}: {u1 - u0:.1f} × {v1 - v0:.1f} m, colmo {direction}, gronda {eave:g} m, colmo +{rise:.1f} m.</p>]]></description>
     <ExtendedData><Data name="role"><value>{role}</value></Data><Data name="floors"><value>{floors}</value></Data><Data name="facade"><value>{escape(facade)}</value></Data></ExtendedData>
     {geometry}
-  </Placemark>""")
+  </Placemark>"""
+            )
     return "".join(out)
 
 
@@ -472,7 +474,8 @@ def road_placemarks(data: dict, lat: float, lng: float, radius: int, street: str
                 "cycleway": "Pista ciclabile",
                 "service": "Strada di servizio",
             }.get(kind, f"Strada ({kind})")
-            out.append(f"""
+            out.append(
+                f"""
     <Placemark>
       <name>{escape(label)}</name>
       <styleUrl>#{"road_target" if is_target else "road"}</styleUrl>
@@ -480,7 +483,8 @@ def road_placemarks(data: dict, lat: float, lng: float, radius: int, street: str
         <a href="https://www.openstreetmap.org/way/{element['id']}">OSM way {element['id']}</a>]]></description>
       <ExtendedData><Data name="width_m"><value>{width}</value></Data><Data name="kind"><value>{escape(kind)}</value></Data></ExtendedData>
       <LineString><tessellate>1</tessellate><altitudeMode>clampToGround</altitudeMode><coordinates>{coords}</coordinates></LineString>
-    </Placemark>""")
+    </Placemark>"""
+            )
     return "".join(out), roads, target
 
 

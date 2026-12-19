@@ -430,7 +430,8 @@ async def create_request_job(request_id: str, request_type: str, payload: dict[s
     now = datetime.now(timezone.utc)
     async with _get_session_factory()() as session:
         await session.execute(
-            text("""INSERT INTO sister_request_jobs
+            text(
+                """INSERT INTO sister_request_jobs
                 (request_id, request_type, payload_json, status, error_kind, attempts,
                  side_effect_started, lease_until, created_at, updated_at)
                 VALUES (:id, :type, :payload, 'queued', NULL, 0, FALSE, NULL, :now, :now)
@@ -439,7 +440,8 @@ async def create_request_job(request_id: str, request_type: str, payload: dict[s
                     payload_json = EXCLUDED.payload_json,
                     status = 'queued', error_kind = NULL, attempts = 0,
                     side_effect_started = FALSE, lease_until = NULL,
-                    updated_at = EXCLUDED.updated_at"""),
+                    updated_at = EXCLUDED.updated_at"""
+            ),
             {
                 "id": request_id,
                 "type": request_type,
@@ -457,9 +459,11 @@ async def get_request_job(request_id: str) -> dict[str, Any] | None:
     async with _get_session_factory()() as session:
         row = (
             await session.execute(
-                text("""SELECT request_id, request_type, payload_json, status, error_kind,
+                text(
+                    """SELECT request_id, request_type, payload_json, status, error_kind,
                              attempts, side_effect_started, lease_until, created_at, updated_at
-                      FROM sister_request_jobs WHERE request_id = :id"""),
+                      FROM sister_request_jobs WHERE request_id = :id"""
+                ),
                 {"id": request_id},
             )
         ).first()
@@ -478,7 +482,8 @@ async def update_request_job(
     now = datetime.now(timezone.utc)
     async with _get_session_factory()() as session:
         result = await session.execute(
-            text("""UPDATE sister_request_jobs
+            text(
+                """UPDATE sister_request_jobs
                    SET status = CAST(:status AS VARCHAR),
                        error_kind = CASE
                            WHEN CAST(:error_kind AS VARCHAR) IS NOT NULL THEN CAST(:error_kind AS VARCHAR)
@@ -492,7 +497,8 @@ async def update_request_job(
                            ELSE NULL
                        END,
                        updated_at = :now
-                   WHERE request_id = :id"""),
+                   WHERE request_id = :id"""
+            ),
             {
                 "id": request_id,
                 "status": status,
@@ -511,13 +517,15 @@ async def claim_request_job(request_id: str, lease_seconds: int = 180) -> bool:
     now = datetime.now(timezone.utc)
     async with _get_session_factory()() as session:
         result = await session.execute(
-            text("""UPDATE sister_request_jobs
+            text(
+                """UPDATE sister_request_jobs
                    SET status = 'running', attempts = attempts + 1,
                        side_effect_started = FALSE,
                        lease_until = :now + (:lease_seconds * INTERVAL '1 second'),
                        updated_at = :now
                    WHERE request_id = :id AND status = 'queued'
-                   RETURNING request_id"""),
+                   RETURNING request_id"""
+            ),
             {"id": request_id, "lease_seconds": lease_seconds, "now": now},
         )
         await session.commit()
@@ -528,10 +536,12 @@ async def heartbeat_request_job(request_id: str, lease_seconds: int = 180) -> bo
     now = datetime.now(timezone.utc)
     async with _get_session_factory()() as session:
         result = await session.execute(
-            text("""UPDATE sister_request_jobs
+            text(
+                """UPDATE sister_request_jobs
                    SET lease_until = :now + (:lease_seconds * INTERVAL '1 second'), updated_at = :now
                    WHERE request_id = :id AND status = 'running' AND lease_until > :now
-                   RETURNING request_id"""),
+                   RETURNING request_id"""
+            ),
             {"id": request_id, "lease_seconds": lease_seconds, "now": now},
         )
         await session.commit()
@@ -540,10 +550,16 @@ async def heartbeat_request_job(request_id: str, lease_seconds: int = 180) -> bo
 
 async def list_request_jobs_for_recovery() -> list[dict[str, Any]]:
     async with _get_session_factory()() as session:
-        rows = (await session.execute(text("""SELECT request_id, request_type, payload_json, status, error_kind,
+        rows = (
+            await session.execute(
+                text(
+                    """SELECT request_id, request_type, payload_json, status, error_kind,
                              attempts, side_effect_started, lease_until, created_at, updated_at
                       FROM sister_request_jobs WHERE status IN ('queued', 'running')
-                      ORDER BY created_at, request_id"""))).fetchall()
+                      ORDER BY created_at, request_id"""
+                )
+            )
+        ).fetchall()
     return [_decode_request_job(row) for row in rows]
 
 
@@ -3086,7 +3102,8 @@ async def get_document_owner_fiscal_codes(
     if not ids and not codes:
         return {}
 
-    stmt = text("""
+    stmt = text(
+        """
         WITH selected_owners AS (
             SELECT om.document_id, mo.subject_id
             FROM ownership_mutation om
@@ -3106,7 +3123,8 @@ async def get_document_owner_fiscal_codes(
         JOIN subject s ON s.id = selected_owners.subject_id
         WHERE nullif(btrim(s.fiscal_code), '') IS NOT NULL
         ORDER BY selected_owners.document_id, s.fiscal_code
-        """)
+        """
+    )
     async with _get_session_factory()() as session:
         rows = (await session.execute(stmt, {"ids": ids, "codes": codes})).all()
 
@@ -4250,7 +4268,8 @@ async def find_subject_document_associations(fiscal_code: str) -> dict[int, dict
     normalized relationship tables.
     """
     code = fiscal_code_key(fiscal_code)
-    stmt = text("""
+    stmt = text(
+        """
         WITH owned_documents AS (
             SELECT ds.document_id
             FROM document_subject ds
@@ -4398,7 +4417,8 @@ async def find_subject_document_associations(fiscal_code: str) -> dict[int, dict
         SELECT DISTINCT document_id, relation, province_code, municipality, section, sheet, parcel, subunit
         FROM associations
         ORDER BY document_id, relation, province_code, municipality, section, sheet, parcel, subunit
-        """)
+        """
+    )
     async with _get_session_factory()() as session:
         rows = (await session.execute(stmt, {"code": code})).mappings().all()
 
@@ -5100,12 +5120,14 @@ async def get_subject_document_ids_for_fiscal_codes(fiscal_codes: Iterable[str])
     codes = sorted({normalized for code in fiscal_codes if (normalized := fiscal_code_key(code))})
     if not codes:
         return set()
-    stmt = text("""
+    stmt = text(
+        """
         SELECT DISTINCT ds.document_id
         FROM document_subject ds
         JOIN subject s ON s.id = ds.subject_id
         WHERE s.fiscal_code = ANY(CAST(:codes AS text[]))
-        """)
+        """
+    )
     async with _get_session_factory()() as session:
         rows = (await session.execute(stmt, {"codes": codes})).scalars().all()
     return {int(document_id) for document_id in rows if document_id is not None}
