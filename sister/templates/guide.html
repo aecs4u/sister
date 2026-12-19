@@ -10,7 +10,7 @@
 {% endblock %}
 
 {% block content %}
-{% call hero_section('Guida Utente SISTER', 'fa-book-open', '/', 'Dashboard', breadcrumb_parent='Dashboard', breadcrumb_current='Guida Utente') %}Guida operativa ai servizi catastali e ipotecari telematici{% endcall %}
+{% call hero_section('Guida Utente SISTER', 'fa-book-open', '/documents', 'Documenti', breadcrumb_parent='Documenti', breadcrumb_current='Guida Utente') %}Guida operativa ai servizi catastali e ipotecari telematici{% endcall %}
 
 <div class="container-fluid">
     <div class="row">
@@ -344,12 +344,13 @@
                 </div>
             </div>
 
-            {{ related_pages("Continua la consultazione", [
-                ("/forms", "Avvia una ricerca", "Apri i moduli per le query catastali e i workflow.", "fa-clipboard-list"),
+            {% set guide_related_links = [
                 ("/cheatsheet", "Scheda rapida", "Rivedi i passaggi essenziali in forma rapida.", "fa-bolt"),
                 ("/glossary", "Glossario", "Consulta i termini catastali, ipotecari e i formati.", "fa-book"),
                 ("/documents", "Documenti", "Apri e confronta i file scaricati.", "fa-folder-tree")
-            ], "Passa dalla guida generale agli strumenti pratici dell'app.") }}
+            ] %}
+            {% if request.app.state.query_catalog_usable is not sameas false %}{% set _ = guide_related_links.insert(0, ("/forms", "Avvia una ricerca", "Apri i moduli per le query catastali e i workflow.", "fa-clipboard-list")) %}{% endif %}
+            {{ related_pages("Continua la consultazione", guide_related_links, "Passa dalla guida generale agli strumenti pratici dell'app.") }}
         </div>{# /col #}
     </div>{# /row #}
 </div>

@@ -22,7 +22,7 @@
           <h2 class="h5 mb-0" id="floor-plan-input-title">Dati di input</h2>
         </div>
         <div class="card-body">
-          <p class="small text-muted">Carica la planimetria e i dati di calibrazione e degli ambienti nel formato richiesto dal workflow Ocular.</p>
+          <p class="small text-muted">Carica la planimetria e i file dei dati di calibrazione e degli ambienti.</p>
 
           <form method="post" action="{{ floor_plan_url|default(request.url.path) }}" enctype="multipart/form-data" class="row g-3">
             {{ csrf_input() }}

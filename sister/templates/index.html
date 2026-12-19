@@ -45,12 +45,14 @@
         <div class="col-md-6">
             {% call card("Azioni rapide", class="border-0 shadow-sm h-100") %}
                     <div class="d-grid gap-2">
-                        <a href="/forms" class="btn btn-primary">
+                        {% if request.app.state.query_catalog_usable is not sameas false %}<a href="/forms" class="btn btn-primary">
                             <i class="fas fa-clipboard-list me-2"></i>Invia una query
-                        </a>
+                        </a>{% else %}<p class="small text-muted mb-0">Le query non sono temporaneamente disponibili. Contatta l’assistenza.</p>{% endif %}
+                        {% if can_admin(user) %}
                         <a href="/results" class="btn btn-outline-secondary">
                             <i class="fas fa-database me-2"></i>Sfoglia i risultati
                         </a>
+                        {% endif %}
                         <a href="/documents" class="btn btn-outline-secondary">
                             <i class="fas fa-folder-tree me-2"></i>Sfoglia i documenti
                         </a>

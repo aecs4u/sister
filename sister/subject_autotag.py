@@ -256,7 +256,10 @@ async def build_plan(
 async def existing_tags() -> set[tuple[str, str, str]]:
     """``(kind, code, tag_key)`` of every tag already stored."""
     async with database._get_session_factory()() as session:
-        rows = await session.execute(text("SELECT subject_type, subject_code, tag_key FROM subject_tag"))
+        rows = await session.execute(
+            text("SELECT subject_type, subject_code, tag_key FROM subject_tag WHERE owner_user_id = :owner"),
+            {"owner": AUTOTAG_USER},
+        )
         return {(kind, code, key) for kind, code, key in rows}
 
 
@@ -291,7 +294,7 @@ async def revert_rows(rows: list[dict]) -> int:
             result = await session.execute(
                 text(
                     "DELETE FROM subject_tag WHERE subject_type = :kind AND subject_code = :code "
-                    "AND tag_key = :key AND created_by = :user"
+                    "AND tag_key = :key AND owner_user_id = :user AND created_by = :user"
                 ),
                 {"kind": row["kind"], "code": row["code"], "key": database.normalize_tag(row["tag"])[0], "user": AUTOTAG_USER},
             )

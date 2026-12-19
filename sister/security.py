@@ -55,7 +55,7 @@ _CLERK_AUTH_PATHS = ("/auth/login", "/auth/clerk/callback")
 _CLERK_SOURCES = {
     # challenges.cloudflare.com and *.protect.clerk.com serve Clerk's bot protection (scripts, calls and a frame).
     "script-src": "https://cdn.jsdelivr.net https://challenges.cloudflare.com https://*.protect.clerk.com",
-    "connect-src": "https://*.clerk.accounts.dev https://clerk-telemetry.com https://*.protect.clerk.com",
+    "connect-src": "https://*.clerk.accounts.dev https://clerk-telemetry.com https://*.protect.clerk.com https://*.client.protect.clerk.com:*",
     "img-src": "https://img.clerk.com",
     "frame-src": "https://challenges.cloudflare.com",
 }

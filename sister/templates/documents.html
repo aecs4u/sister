@@ -44,7 +44,7 @@
 
 {% block content %}
 {% set hero_actions %}
-    <a href="/dossiers" class="btn btn-outline-light"><i class="fas fa-folder-open me-2"></i>Dossier</a>
+    <a href="/dossiers" class="btn btn-outline-light"><i class="fas fa-folder-open me-2" aria-hidden="true"></i>Dossier</a>
     <a href="/documents?type=ispezione_ipotecaria" class="btn btn-outline-light"><i class="fas fa-landmark me-2" aria-hidden="true"></i>Ispezioni ipotecarie</a>
     {% if favorites_enabled %}<a href="/favorites" class="btn btn-outline-light"><i class="fas fa-heart me-2"></i>I miei preferiti</a>{% endif %}
     <a href="/documents?view=cadastral-map" class="btn btn-outline-light"><i class="fas fa-map-location-dot me-2"></i>Mappa catastale</a>
@@ -81,7 +81,7 @@
     <button type="button" data-click="exportNamed" data-args='["@this"]' class="btn btn-outline-light"><i class="fas fa-file-export me-2"></i>Esporta con nomi</button>
     <button type="button" data-click="sisterActions.print" class="btn btn-outline-light"><i class="fas fa-print me-2"></i>Stampa</button>
 {% endset %}
-{% call hero_section('Documenti', 'fa-folder-tree', '/', breadcrumb_parent='Dashboard', show_back=false, show_print=false, actions=hero_actions) %}
+{% call hero_section('Documenti', 'fa-folder-tree', '/documents', show_back=false, show_print=false, actions=hero_actions) %}
     <strong>{{ total }}</strong> {% if can_admin(user) %}{{ 'documento indicizzato' if total == 1 else 'documenti indicizzati' }}{% else %}{{ 'documento disponibile' if total == 1 else 'documenti disponibili' }}{% endif %}
     {% if document_file_count and document_file_count != total and not search_query %}<span class="opacity-75">· {{ document_file_count }} file (PDF allegati inclusi)</span>{% endif %}
 {% endcall %}
@@ -116,7 +116,10 @@
     </div>
     {% endif %}
     {% if total == 0 and not can_admin(user) and not (document_type_filter or search_query or favorites_only) %}
-    <div class="alert alert-info" role="status"><i class="fas fa-circle-info me-2" aria-hidden="true"></i>Non hai ancora documenti disponibili. Per ottenere l’accesso a un documento <a class="alert-link" href="/contact">contatta l’amministratore</a> indicando le chiavi account del tuo <a class="alert-link" href="/profile">profilo</a> e l’ID o il nome del documento.</div>
+    <div class="alert alert-info" role="status"><i class="fas fa-circle-info me-2" aria-hidden="true"></i>
+        {% if accessible_subject_count %}Non hai ancora documenti disponibili, ma hai accesso a {{ accessible_subject_count }} soggetti. <a class="alert-link" href="/persons/">Consulta persone e società</a>.
+        {% else %}Non hai ancora documenti disponibili. Per ottenere l’accesso a un documento <a class="alert-link" href="/contact">contatta l’amministratore</a> indicando le chiavi account del tuo <a class="alert-link" href="/profile">profilo</a> e l’ID o il nome del documento.{% endif %}
+    </div>
     {% endif %}
     {{ document_category_navigation(request, document_categories, document_type_filter, document_type_label) }}
     {# Only the active view is rendered (the full page was 5 MB / 58,000 nodes), so switching view is a page load:
@@ -154,8 +157,8 @@
     <div id="documents-tab-panes">
         <section id="documents-pane-{{ active_view }}" aria-labelledby="documents-tab-{{ active_view }}">
             {% if active_view == 'categories' %}
-            {% if not tree and not (document_type_filter or search_query or favorites_only) %}
-            <div class="alert alert-info"><i class="fas fa-circle-info me-2"></i>{% if can_admin(user) %}Nessun documento indicizzato.{% else %}Non hai ancora documenti disponibili. Per ottenere l’accesso a un documento <a class="alert-link" href="/contact">contatta l’amministratore</a> indicando le chiavi account del tuo <a class="alert-link" href="/profile">profilo</a> e l’ID o il nome del documento.{% endif %}</div>
+            {% if total == 0 and not (document_type_filter or search_query or favorites_only) %}
+            {% if can_admin(user) %}<div class="alert alert-info"><i class="fas fa-circle-info me-2" aria-hidden="true"></i>Nessun documento indicizzato.</div>{% endif %}
             {% else %}
             {% for g in tree %}
             {% call query_section(g) %}
@@ -185,12 +188,13 @@
     </div>
     {{ documents_pager() }}
 
-    {{ related_pages("Collegamenti correlati", [
-        ("/results", "Risultati", "Risalire dalla richiesta alla risposta salvata.", "fa-database"),
-        ("/dossiers", "Dossier", "Esplorare i payload completi delle query.", "fa-folder-open"),
-        ("/forms", "Query", "Inviare una nuova ricerca catastale.", "fa-clipboard-list"),
+    {% set document_related_links = [
+        ("/dossiers", "Dossier", "Esplorare le risposte complete disponibili per il tuo account.", "fa-folder-open"),
         ("/glossary#formati-file", "Formati e tipi", "Capire le etichette e le coppie PDF, P7M e XML.", "fa-book")
-    ]) }}
+    ] %}
+    {% if can_admin(user) %}{% set _ = document_related_links.insert(0, ("/results", "Risultati", "Risalire dalla richiesta alla risposta salvata.", "fa-database")) %}{% endif %}
+    {% if request.app.state.query_catalog_usable is not sameas false %}{% set _ = document_related_links.insert(0, ("/forms", "Query", "Inviare una nuova ricerca catastale.", "fa-clipboard-list")) %}{% endif %}
+    {{ related_pages("Collegamenti correlati", document_related_links) }}
 </div>
 {% endblock %}
 
@@ -210,6 +214,7 @@ function toggleActiveDocuments(expand) {
 }
 
 function exportNamed(btn) {
+    if (!window.confirm('Esportare i nomi dei documenti? I nomi personali saranno copiati nei nomi dei file nella cartella named. L’operazione viene registrata.')) return;
     btn.disabled = true;
     var icon = btn.querySelector('i');
     icon.className = 'fas fa-spinner fa-spin me-2';

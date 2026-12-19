@@ -12,6 +12,24 @@
   text-decoration: underline;
 }
 
+#subjects-table .tabulator-header .tabulator-header-filter input,
+#subjects-table .tabulator-header .tabulator-header-filter select {
+  min-width: 5rem;
+}
+
+/* Keep the horizontal scrollbar after the column headers and data rows, not above the table. */
+.subjects-horizontal-scroll {
+  display: none !important;
+}
+
+#subjects-table .tabulator-tableholder {
+  scrollbar-width: thin;
+}
+
+#subjects-table .tabulator-tableholder::-webkit-scrollbar {
+  height: 10px;
+}
+
 #subjects-table .subject-fav {
   line-height: 1;
   text-decoration: none;
@@ -23,9 +41,44 @@
 }
 
 .subjects-columns summary,
-.subjects-help summary {
+.subjects-help summary,
+.subjects-tags-manage summary {
   cursor: pointer;
-  min-height: 32px;
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 38px;
+}
+
+.subjects-columns > summary,
+.subjects-help > summary,
+.subjects-tags-manage > summary {
+  list-style: none;
+}
+
+.subjects-columns > summary::-webkit-details-marker,
+.subjects-help > summary::-webkit-details-marker,
+.subjects-tags-manage > summary::-webkit-details-marker {
+  display: none;
+}
+
+.subjects-columns > summary::before,
+.subjects-help > summary::before,
+.subjects-tags-manage > summary::before {
+  content: "";
+  width: .45rem;
+  height: .45rem;
+  flex: 0 0 .45rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform .12s ease-in-out;
+}
+
+.subjects-columns[open] > summary::before,
+.subjects-help[open] > summary::before,
+.subjects-tags-manage[open] > summary::before {
+  transform: rotate(45deg);
 }
 
 .subjects-help dt {

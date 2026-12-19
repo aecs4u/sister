@@ -4,11 +4,11 @@
 {% block page_title %}{{ case.case.title }}{% endblock %}
 
 {% block content %}
-{% call hero_section(case.case.title, 'fa-scale-balanced', '/valuation/cases', 'I miei fascicoli', breadcrumb_parent='Valutazioni', breadcrumb_current=case.case.title) %}
+{% call hero_section(case.case.title, 'fa-scale-balanced', '/valuation/cases', 'Fascicoli', breadcrumb_parent='Fascicoli', breadcrumb_current=case.case.title) %}
     {{ purpose_labels.get(case.case.purpose, case.case.purpose) }} · {{ status_labels.get(case.case.status, case.case.status) }}
 {% endcall %}
 
-<main class="container-fluid py-3" data-valuation-case-detail>
+<div class="container-fluid py-3" data-valuation-case-detail>
     <div class="alert alert-danger py-2 small" role="alert" data-valuation-case-action-error hidden></div>
     <div class="alert alert-warning small" role="note">
         Fascicolo indicativo, non perizia. I valori catastali sono basi fiscali. L'intervallo conclusivo è una tua ipotesi e non è calcolato da SISTER. Dati OMI, annunci e compravendite non sono archiviati finché non ne sono verificati i diritti di conservazione ed esposizione nei rapporti.
@@ -102,6 +102,6 @@
         </div>
     </section>
     {% endif %}
-</main>
+</div>
 <script src="/static/js/valuation_cases.js?v=20261215a" defer></script>
 {% endblock %}

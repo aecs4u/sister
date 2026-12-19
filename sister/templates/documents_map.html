@@ -12,7 +12,7 @@
 
 {% block content %}
 {% call hero_section('Mappa catastale', 'fa-map-location-dot', '/documents', show_back=false, show_print=false,
-                     breadcrumbs=[('Dashboard', '/'), ('Documenti', '/documents')],
+                     breadcrumbs=[('Documenti', '/documents')],
                      actions=[('/documents', 'Per tipo', 'fa-folder-tree'), ('/documents?view=map', 'Per ubicazione', 'fa-diagram-project'),
                               ('/documents?view=files', 'Per file', 'fa-file-lines')]) %}Fogli e particelle catastali · {{ total }} documenti indicizzati{% endcall %}
 

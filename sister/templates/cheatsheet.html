@@ -9,7 +9,7 @@
 {% endblock %}
 
 {% block content %}
-{% call hero_section('Scheda rapida operativa SISTER', 'fa-bolt', '/', 'Dashboard', breadcrumb_parent='Dashboard', breadcrumb_current='Scheda rapida') %}Riferimento rapido per l'uso quotidiano dei servizi catastali e ipotecari{% endcall %}
+{% call hero_section('Scheda rapida operativa SISTER', 'fa-bolt', '/documents', 'Documenti', breadcrumb_parent='Documenti', breadcrumb_current='Scheda rapida') %}Riferimento rapido per l'uso quotidiano dei servizi catastali e ipotecari{% endcall %}
 
 <div class="container-fluid">
     <div class="row g-3">
@@ -211,11 +211,12 @@
         </div>
 
     </div>{# /row #}
-    {{ related_pages("Apri gli strumenti collegati", [
-        ("/forms", "Query", "Compila una ricerca singola o un workflow.", "fa-clipboard-list"),
-        ("/results", "Risultati", "Filtra le richieste eseguite e consulta le risposte.", "fa-database"),
+    {% set cheatsheet_links = [
         ("/guide#flussi", "Guida ai flussi", "Leggi le procedure complete per le attività comuni.", "fa-book-open"),
         ("/glossary", "Glossario", "Chiarisci sigle, tipi di documento e termini catastali.", "fa-book")
-    ], "Usa questi collegamenti per passare dal promemoria all'attività o al riferimento di dettaglio.") }}
+    ] %}
+    {% if can_admin(user) %}{% set _ = cheatsheet_links.insert(0, ("/results", "Risultati", "Filtra le richieste eseguite e consulta le risposte.", "fa-database")) %}{% endif %}
+    {% if request.app.state.query_catalog_usable is not sameas false %}{% set _ = cheatsheet_links.insert(0, ("/forms", "Query", "Compila una ricerca singola o un workflow.", "fa-clipboard-list")) %}{% endif %}
+    {{ related_pages("Apri gli strumenti collegati", cheatsheet_links, "Usa questi collegamenti per passare dal promemoria all'attività o al riferimento di dettaglio.") }}
 </div>
 {% endblock %}

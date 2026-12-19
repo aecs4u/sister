@@ -40,14 +40,14 @@
    ─────────────────────────────────────────────────────────────────────────── #}
 {% macro query_section(g, expanded=True) %}
 <div class="q-section" id="q-{{ g.key }}" style="--q-color: var(--bs-{{ g.color }})">
-    <button type="button" class="q-section-header" data-bs-toggle="collapse"
+    <h2 class="h5 m-0"><button type="button" class="q-section-header" data-bs-toggle="collapse"
             data-bs-target="#q-body-{{ g.key }}" aria-expanded="{{ 'true' if expanded else 'false' }}"
             aria-controls="q-body-{{ g.key }}">
         <i class="fas {{ g.icon }} text-{{ g.color }}"></i>
         <span class="fw-semibold">{{ g.label }}</span>
         <span class="badge bg-{{ g.color }}">{{ g.count }}</span>
-        <i class="fas fa-chevron-down q-chevron ms-auto"></i>
-    </button>
+        <i class="fas fa-chevron-down q-chevron ms-auto" aria-hidden="true"></i>
+    </button></h2>
     <div class="collapse {{ 'show' if expanded else '' }}" id="q-body-{{ g.key }}">
         <div class="q-section-body">{{ caller() }}</div>
     </div>
@@ -344,9 +344,9 @@
                     {% else %}<span class="text-muted">{{ d.search_scope_label or 'Non specificato' }}</span>{% endif %}
                 </td>
                 <td data-sort-value="{{ d.tipo_catasto or '' }}">
-                    {% if d.tipo_catasto == 'E' %}<span class="badge bg-info">E</span>
-                    {% elif d.tipo_catasto == 'F' %}<span class="badge bg-success">F</span>
-                    {% elif d.tipo_catasto == 'T' %}<span class="badge bg-warning text-dark">T</span>
+                    {% if d.tipo_catasto == 'E' %}<span class="badge bg-info" title="Catasto tavolare" aria-label="Catasto tavolare">E</span>
+                    {% elif d.tipo_catasto == 'F' %}<span class="badge bg-success" title="Catasto Fabbricati" aria-label="Catasto Fabbricati">F</span>
+                    {% elif d.tipo_catasto == 'T' %}<span class="badge bg-warning text-dark" title="Catasto Terreni" aria-label="Catasto Terreni">T</span>
                     {% else %}<span class="text-muted">-</span>{% endif %}
                 </td>
                 <td class="text-muted small">{{ d.situazione_al or '-' }}</td>
@@ -365,9 +365,9 @@
                     {% else %}<span class="text-muted">-</span>{% endif %}
                 </td>
                 <td>
-                    {% if d.tipo_catasto == 'F' %}<span class="badge bg-success">F</span>
-                    {% elif d.tipo_catasto == 'T' %}<span class="badge bg-warning text-dark">T</span>
-                    {% elif d.tipo_catasto == 'E' %}<span class="badge bg-info">E</span>
+                    {% if d.tipo_catasto == 'F' %}<span class="badge bg-success" title="Catasto Fabbricati" aria-label="Catasto Fabbricati">F</span>
+                    {% elif d.tipo_catasto == 'T' %}<span class="badge bg-warning text-dark" title="Catasto Terreni" aria-label="Catasto Terreni">T</span>
+                    {% elif d.tipo_catasto == 'E' %}<span class="badge bg-info" title="Catasto tavolare" aria-label="Catasto tavolare">E</span>
                     {% else %}<span class="text-muted">-</span>{% endif %}
                 </td>
                 <td class="text-muted small">{{ d.situazione_al or '-' }}</td>

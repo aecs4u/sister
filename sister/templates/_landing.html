@@ -1,37 +1,64 @@
 {% extends "landing.html" %}
 
+{# The landing page uses only essential authentication/session cookies; see /privacy. #}
+{% block cookie_consent %}{% endblock %}
 
-{% block title %}SISTER - Servizio dati catastali{% endblock %}
+{% block title %}Sister by AECS4U — Servizio dati catastali{% endblock %}
 
 {% block extra_head %}
 {{ super() }}
 {% include "components/sister_meta_links.html" %}
+<meta name="description" content="Sister by AECS4U: consulta e organizza documenti catastali autorizzati al tuo account.">
+<link rel="canonical" href="https://sister.aecs4u.com/landing">
 {% endblock %}
 
-{% block hero_title %}<i class="fas fa-landmark me-2"></i>SISTER{% endblock %}
+{% block hero_title %}<i class="fas fa-magnifying-glass-location me-2" aria-hidden="true"></i>Sister by AECS4U{% endblock %}
 
-{% block hero_subtitle %}Estrazione automatica dei dati catastali dal portale SISTER dell'Agenzia delle Entrate.{% endblock %}
+{% block hero_subtitle %}Consulta e organizza documenti catastali resi disponibili al tuo account.<br><span class="small">Servizio indipendente di AECS4U Srl, non affiliato né approvato dall’Agenzia delle Entrate.</span>{% endblock %}
 
 {% block hero_actions %}
 <a href="/" class="btn btn-primary btn-lg me-3">
     <i class="fas fa-rocket me-2"></i>Inizia
 </a>
-<a href="/docs" class="btn btn-outline-secondary btn-lg" target="_blank">
-    <i class="fas fa-book me-2"></i>Documentazione API
+<a href="/guide" class="btn btn-outline-secondary btn-lg">
+    <i class="fas fa-book me-2"></i>Guida
 </a>
 {% endblock %}
 
 {% block hero_image %}
 <div class="hero-image">
     <div class="hero-placeholder">
-        <i class="fas fa-landmark"></i>
+        <i class="fas fa-magnifying-glass-location" aria-hidden="true"></i>
     </div>
 </div>
 {% endblock %}
 
-{% block features_subtitle %}Tutto ciò che serve per interrogare il catasto{% endblock %}
+{% block features_subtitle %}{% if request.app.state.query_catalog_usable is sameas false %}Consulta e organizza i documenti disponibili al tuo account{% else %}Tutto ciò che serve per interrogare il catasto{% endif %}{% endblock %}
 
 {% block features_content %}
+{% if request.app.state.query_catalog_usable is sameas false %}
+<div class="col-md-4">
+    <div class="feature-card">
+        <div class="feature-icon"><i class="fas fa-folder-open"></i></div>
+        <h3>Documenti autorizzati</h3>
+        <p>Consulta i documenti resi disponibili al tuo account e naviga i dati catastali estratti.</p>
+    </div>
+</div>
+<div class="col-md-4">
+    <div class="feature-card">
+        <div class="feature-icon"><i class="fas fa-users"></i></div>
+        <h3>Soggetti e immobili</h3>
+        <p>Esplora le persone, le società e gli immobili collegati ai dati che puoi consultare.</p>
+    </div>
+</div>
+<div class="col-md-4">
+    <div class="feature-card">
+        <div class="feature-icon"><i class="fas fa-scale-balanced"></i></div>
+        <h3>Fascicoli e stime</h3>
+        <p>Organizza i beni catastali nei fascicoli e consulta le stime indicative quando disponibili.</p>
+    </div>
+</div>
+{% else %}
 <div class="col-md-4">
     <div class="feature-card">
         <div class="feature-icon"><i class="fas fa-search"></i></div>
@@ -53,9 +80,11 @@
         <p>Indagini in più fasi: due diligence, verifica patrimoniale, indagine fondiaria e altro.</p>
     </div>
 </div>
+{% endif %}
 {% endblock %}
 
 {% block extra_sections %}
+{% if request.app.state.query_catalog_usable is not sameas false %}
 <section class="features-section">
     <div class="container">
         <div class="text-center mb-4">
@@ -70,7 +99,7 @@
                 ("fa-list", "Elenco", "/forms"),
                 ("fa-map-marker-alt", "Indirizzo", "/forms"),
                 ("fa-hashtag", "Partita", "/forms"),
-                ("fa-terminal", "CLI", "/docs")
+                ("fa-book-open", "Guida", "/guide")
             ] %}
             <div class="col-md-3 col-6">
                 <a href="{{ item[2] }}" class="feature-card text-center py-3 d-block text-decoration-none text-reset">
@@ -82,29 +111,40 @@
         </div>
     </div>
 </section>
+{% else %}
+<section class="container pb-4">
+    <p class="alert alert-info mb-0" role="status">Le nuove ricerche non sono temporaneamente disponibili. <a class="alert-link" href="/contact">Contatta l’assistenza</a>.</p>
+</section>
+{% endif %}
 {% endblock %}
 
 {% block cta_subtitle %}Basato sull'automazione del browser sul portale SISTER.{% endblock %}
 
 {% block cta_actions %}
 <a href="/" class="btn btn-light btn-lg">
-    <i class="fas fa-sign-in-alt me-2"></i>Accedi alla dashboard
+    <i class="fas fa-sign-in-alt me-2"></i>Accedi
 </a>
 {% endblock %}
 
 {% block footer_sections %}
 <div class="footer-section">
-    <p class="footer-title">Informazioni</p>
+    <p class="footer-title">Legale</p>
     <ul class="footer-links">
-        <li><a href="/about"><i class="fas fa-circle-info"></i>Informazioni</a></li>
-        <li><a href="/privacy"><i class="fas fa-user-shield"></i>Privacy</a></li>
+        <li><a href="/terms"><i class="fas fa-file-contract" aria-hidden="true"></i>Termini di servizio</a></li>
+        <li><a href="/privacy"><i class="fas fa-user-shield" aria-hidden="true"></i>Privacy e dati</a></li>
     </ul>
 </div>
 <div class="footer-section">
-    <p class="footer-title">Supporto</p>
+    <p class="footer-title">Informazioni</p>
     <ul class="footer-links">
-        <li><a href="/guide"><i class="fas fa-book-open"></i>Guida utente</a></li>
-        <li><a href="/docs"><i class="fas fa-code"></i>Documentazione API</a></li>
+        <li><a href="/about"><i class="fas fa-circle-info" aria-hidden="true"></i>Informazioni sul servizio</a></li>
+        <li><a href="/guide"><i class="fas fa-book-open" aria-hidden="true"></i>Guida utente</a></li>
+    </ul>
+</div>
+<div class="footer-section">
+    <p class="footer-title">Assistenza</p>
+    <ul class="footer-links">
+        <li><a href="/contact"><i class="fas fa-envelope" aria-hidden="true"></i>Contatta l'assistenza</a></li>
     </ul>
 </div>
 {% endblock %}

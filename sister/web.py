@@ -7,6 +7,7 @@ Auth: landing page is public; authenticated UI routes require authentication.
 from __future__ import annotations
 
 import asyncio
+import copy
 import functools
 import hashlib
 import json
@@ -150,7 +151,24 @@ def _subject_page_data_payload(
     category_descriptions: dict,
     prior_ownership_omi: dict | None = None,
 ) -> dict:
-    assessment = (kpis or {}).get("owner_assessment") or {}
+    assessment = dict((kpis or {}).get("owner_assessment") or {})
+    held_rights = {str(item.get("kind") or "") for item in assessment.get("rights") or []}
+    assessment_tiles = list(assessment.get("tiles") or [])
+    assessment["additional_right_tiles"] = [
+        tile
+        for tile in assessment_tiles
+        if tile.get("label") in {
+            "Piena proprietà · quota", "Usufrutto · quota", "Nuda proprietà · quota", "Enfiteusi · quota"
+        }
+        and {"Piena proprietà · quota": "full", "Usufrutto · quota": "usufruct",
+             "Nuda proprietà · quota": "bare", "Enfiteusi · quota": "enfiteusi"}.get(tile.get("label"))
+        not in held_rights
+    ]
+    assessment["tiles"] = [
+        tile
+        for tile in assessment_tiles
+        if tile not in assessment["additional_right_tiles"]
+    ]
     prior_ownership_omi = prior_ownership_omi or {}
     omi_estimates = list((kpis or {}).get("table_estimates") or [])
     omi_estimates.extend(prior_ownership_omi.get("estimates") or [])
@@ -195,6 +213,8 @@ def _subject_page_data_payload(
         )
     return {
         "omi_estimates": omi_estimates,
+        "current_table_estimate_count": len((kpis or {}).get("table_estimates") or []),
+        "prior_ownership_omi_indexes": dict(prior_ownership_omi.get("indexes") or {}),
         "omi_options": omi_options,
         "owner_assessment": assessment,
         "ownership_history": ownership_history or [],
@@ -210,6 +230,7 @@ def _subject_page_data_payload(
             ),
         },
         "manual_property_valuations": manual_assets,
+        "manual_valuation_unavailable": bool((kpis or {}).get("manual_valuation_unavailable")),
         # The case workflow only archives cadastral facts and current title rights. OMI and listing values remain
         # live page references until their retention and report-use rights have been reviewed.
         "valuation_case_assets": valuation_case_assets,
@@ -442,6 +463,7 @@ def _cache_subject_page_data(
     document_id: int | None = None,
     subject_code: str | None = None,
     subject_kind: str | None = None,
+    subject_page: int = 1,
 ) -> str:
     now = time.monotonic()
     with _SUBJECT_PAGE_DATA_CACHE_LOCK:
@@ -461,6 +483,7 @@ def _cache_subject_page_data(
             "document_id": int(document_id) if document_id is not None else None,
             "subject_code": subject_code,
             "subject_kind": subject_kind,
+            "subject_page": max(1, int(subject_page)),
             "data": data,
         }
         return key
@@ -542,13 +565,12 @@ def optional_data_degradation_summary() -> dict[str, Any]:
     }
 
 
-# The UI is authored in Italian: pin <html lang="it"> and the theme's own strings to Italian unless the visitor chose
-# a language explicitly (?lang= or the language cookie). Without this the theme follows Accept-Language.
+# The UI is authored in Italian. The language switch was removed because translated page content is not available.
 
 
 async def _pin_content_locale(request: Request) -> None:
-    if "lang" not in request.query_params and "language" not in request.cookies:
-        request.state.locale = "it"
+    # Ignore stale language query parameters and cookies so <html lang>, dates and theme strings stay truthful.
+    request.state.locale = "it"
 
 
 router = APIRouter(tags=["Web UI"], dependencies=[Depends(_pin_content_locale)])
@@ -2054,6 +2076,7 @@ def _dossiers_base() -> "Path":
 # size are checked on every scan, so changed files are parsed again immediately.
 _DOSSIER_META_CACHE: dict[str, tuple[int, int, dict]] = {}
 _DOSSIER_META_CACHE_LOCK = Lock()
+_DOSSIER_META_CACHE_MAX_ENTRIES = 2048
 
 
 def _cached_dossier_meta(path: Path, stat_result: os.stat_result) -> dict:
@@ -2077,6 +2100,8 @@ def _cached_dossier_meta(path: Path, stat_result: os.stat_result) -> dict:
 
     with _DOSSIER_META_CACHE_LOCK:
         _DOSSIER_META_CACHE[cache_key] = (*signature, meta)
+        while len(_DOSSIER_META_CACHE) > _DOSSIER_META_CACHE_MAX_ENTRIES:
+            _DOSSIER_META_CACHE.pop(next(iter(_DOSSIER_META_CACHE)))
     return dict(meta)
 
 
@@ -3163,6 +3188,16 @@ def _auth_required() -> bool:
 _auth_disabled_warned = False
 
 
+def _remember_user(request: Request, user):
+    """Keep the authenticated user on the request, so error pages raised later (e.g. a 403 from
+    ``_require_admin``) still render the signed-in header instead of a "Accedi" button."""
+    try:
+        request.state.user = user
+    except Exception:  # noqa: BLE001 - never fail authentication over this
+        pass
+    return user
+
+
 async def _require_auth(request: Request):
     """Dependency: require an authenticated user; fail closed.
 
@@ -3182,11 +3217,11 @@ async def _require_auth(request: Request):
         return _get_user(request)
 
     try:
-        return await _with_clerk_profile(request, await get_current_user(request))
+        return _remember_user(request, await _with_clerk_profile(request, await get_current_user(request)))
     except HTTPException as exc:
         session_user = _clerk_user_from_session(request) if exc.status_code == 401 else None  # never bypass a 403 block
         if session_user is not None:
-            return await _with_clerk_profile(request, session_user)
+            return _remember_user(request, await _with_clerk_profile(request, session_user))
         if not _auth_required():
             if not _auth_disabled_warned:
                 _auth_disabled_warned = True
@@ -3226,7 +3261,7 @@ async def _require_admin(request: Request, user=Depends(_require_auth)):
     from fastapi import HTTPException
 
     if not _is_admin(user):
-        raise HTTPException(status_code=403, detail="Admin role required")
+        raise HTTPException(status_code=403, detail="È necessario il ruolo di amministratore")
     return user
 
 
@@ -7447,6 +7482,8 @@ async def web_valuation_case_report(
 # ---------------------------------------------------------------------------
 
 _GEOCODE_CACHE: dict[str, dict[str, Any] | None] = {}
+_GEOCODE_CACHE_ENTRIES = 5000
+_GEOCODE_CACHE_FILE_MAX_BYTES = 10 * 1024 * 1024
 _NOMINATIM_URL = os.getenv("SISTER_NOMINATIM_URL", "https://nominatim.openstreetmap.org/search").strip()
 _GEOCODE_LOCK = asyncio.Lock()
 _GEOCODE_LAST_REQUEST_AT = 0.0
@@ -7465,6 +7502,9 @@ def _load_geocode_cache() -> None:
         return
     _geocode_cache_loaded = True
     try:
+        if _GEOCODE_CACHE_FILE.stat().st_size > _GEOCODE_CACHE_FILE_MAX_BYTES:
+            logger.warning("Geocodifica: cache su disco oltre il limite; verrà ricostruita progressivamente")
+            return
         stored = json.loads(_GEOCODE_CACHE_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return
@@ -7472,10 +7512,14 @@ def _load_geocode_cache() -> None:
         for key, value in stored.items():
             if isinstance(key, str) and (value is None or isinstance(value, dict)):
                 _GEOCODE_CACHE.setdefault(key, value)
+        while len(_GEOCODE_CACHE) > _GEOCODE_CACHE_ENTRIES:
+            _GEOCODE_CACHE.pop(next(iter(_GEOCODE_CACHE)))
 
 
 def _save_geocode_cache() -> None:
     try:
+        while len(_GEOCODE_CACHE) > _GEOCODE_CACHE_ENTRIES:
+            _GEOCODE_CACHE.pop(next(iter(_GEOCODE_CACHE)))
         _GEOCODE_CACHE_FILE.parent.mkdir(parents=True, exist_ok=True)
         tmp = _GEOCODE_CACHE_FILE.with_suffix(".tmp")
         tmp.write_text(json.dumps(_GEOCODE_CACHE, ensure_ascii=False), encoding="utf-8")
@@ -7537,6 +7581,8 @@ async def _geocode_address(query: str) -> dict[str, Any] | None:
                         "kind": rows[0].get("type", ""),
                     }
         _GEOCODE_CACHE[key] = hit
+        while len(_GEOCODE_CACHE) > _GEOCODE_CACHE_ENTRIES:
+            _GEOCODE_CACHE.pop(next(iter(_GEOCODE_CACHE)))
         _save_geocode_cache()
         return hit
 
@@ -8075,6 +8121,7 @@ async def _render_doc_from_db(
     subject_portfolio: dict | None = None,
     subject_hub: dict | None = None,
     subject_archive: dict | None = None,
+    subject_archive_url: str | None = None,
     subject_formalities: list[dict] | None = None,
     subject_favorite_enabled: bool = False,
     subject_is_favorite: bool = False,
@@ -8317,11 +8364,11 @@ async def _render_doc_from_db(
                 market_evidence["comparable_location_message"] = (
                     f"Per {parcel_reference} non è disponibile una posizione univoca né una zona OMI: la valutazione "
                     "usa le quotazioni e le compravendite di tutto il comune, quindi è meno precisa di una per zona o "
-                    "per distanza. I dati realestate_* sono organizzati per comune, zona OMI e caratteristiche "
-                    "dell'immobile e non hanno una chiave FG/PT/Sub per identificare la particella."
+                    "per distanza. Le fonti consultate distinguono comune, zona OMI e caratteristiche dell'immobile, "
+                    "ma non identificano le singole particelle catastali."
                 )
         market_evidence_intro = (
-            "Consultazione live dei dati normalizzati OpenData per i comuni delle unità catastali mostrate in questa pagina. "
+            "Dati immobiliari aggiornati per i comuni delle unità catastali mostrate in questa pagina. "
             "La stima e i comparabili sono indicativi, restano fuori dal documento salvato e non vengono inclusi nel PDF."
         )
     from .display import merge_identifiers, readable_owners, subject_for_theme
@@ -8363,9 +8410,12 @@ async def _render_doc_from_db(
         )
     if land_map_kind == "soggetto" and subject_hub:
         # every parcel of the elenco is on the map, not only the ones the visura lists
-        doc["land_registry_map"] = hub_map or doc.get("land_registry_map")
+        doc["land_registry_map"] = _hub_map_summary_for_display(
+            hub_map or doc.get("land_registry_map"), subject_hub
+        )
     complete_data_url = None
     subject_page_data_url = None
+    subject_page_data_key = None
     prior_ownership_omi = {"estimates": [], "options": {}, "indexes": {}}
     prior_ownership_map_available = False
     prior_ownership_map_url = ""
@@ -8432,6 +8482,7 @@ async def _render_doc_from_db(
             document_id=doc.get("id"),
             subject_code=subject_fiscal_code if subject_hub else None,
             subject_kind=("company" if subject_route_prefix == "/companies" else "person") if subject_hub else None,
+            subject_page=(subject_hub.get("pagination") or {}).get("page", 1) if subject_hub else 1,
         )
         subject_page_data_url = f"/subject-page-data/{subject_page_data_key}.json"
     return theme.render(
@@ -8453,12 +8504,18 @@ async def _render_doc_from_db(
         land_registry_history=land_registry_history,
         subject_fiscal_code=subject_fiscal_code,
         subject_route_prefix=subject_route_prefix,
-        subject_ownership_history_rows=await _ownership_history_for_page(subject_fiscal_code),
-        subject_tags=await _subject_tags_for_page(subject_fiscal_code, subject_route_prefix),
+        subject_ownership_history_url=(
+            f"/subject-history/{'company' if subject_route_prefix == '/companies' else 'person'}/"
+            f"{subject_fiscal_code}.html?document_id={int(doc['id'])}"
+            if subject_fiscal_code and doc.get("id")
+            else ""
+        ),
+        subject_tags=await _subject_tags_for_page(subject_fiscal_code, subject_route_prefix, user),
         subject_documents=subject_documents,
         subject_portfolio=subject_portfolio,
         subject_hub=subject_hub,
         subject_archive=subject_archive,
+        subject_archive_url=subject_archive_url,
         subject_formalities=subject_formalities or [],
         subject_formalities_admin=_is_admin(user),
         subject_favorite_enabled=subject_favorite_enabled,
@@ -8478,6 +8535,14 @@ async def _render_doc_from_db(
         document_favorites_enabled=document_favorites_enabled,
         subject_document_id=doc.get("id") if subject_fiscal_code else None,
         manual_valuation_enabled=bool(_favorite_user_key(user)),
+        subject_valuation_url=(
+            f"/subject-valuations/{subject_page_data_key}.html"
+            if subject_page_data_key and _favorite_user_key(user) else ""
+        ),
+        subject_prior_ownership_url=(
+            f"/subject-prior-ownership/{subject_page_data_key}.html"
+            if subject_page_data_key and subject_hub else ""
+        ),
         mappale_navigation=mappale_nav,
         category_descriptions=_category_descriptions_for_page(land_map_kind),
         **_land_map_layout(land_map_kind, theme),
@@ -8891,6 +8956,9 @@ def _schedule_map_refresh(doc: dict) -> None:
         or now - _MAP_REFRESH_LAST.get(document_id, -1e9) < _MAP_REFRESH_MIN_INTERVAL
     ):
         return
+    while len(_MAP_REFRESH_LAST) >= 2048:
+        oldest = min(_MAP_REFRESH_LAST, key=_MAP_REFRESH_LAST.get)
+        _MAP_REFRESH_LAST.pop(oldest, None)
     _MAP_REFRESH_INFLIGHT.add(document_id)
     _MAP_REFRESH_LAST[document_id] = now
 
@@ -8912,6 +8980,7 @@ _ADJACENT_MEMO: dict[str, tuple[float, list]] = {}
 _ADJACENT_INFLIGHT: set[str] = set()
 _ADJACENT_UNAVAILABLE: set[str] = set()
 _ADJACENT_TTL = float(os.getenv("SISTER_ADJACENT_PARCELS_SECONDS", "86400"))
+_ADJACENT_CACHE_ENTRIES = 2048
 
 
 def _adjacent_parcels_memo(reference: str, dsn: str, options: str, sql: str) -> list:
@@ -8938,9 +9007,14 @@ def _adjacent_parcels_memo(reference: str, dsn: str, options: str, sql: str) -> 
                 Exception
             ) as exc:  # noqa: BLE001 - optional data: remember the miss so it is not retried on every view
                 logger.warning("Adjacent cadastral parcels unavailable: %s", type(exc).__name__)
+                if len(_ADJACENT_UNAVAILABLE) >= _ADJACENT_CACHE_ENTRIES:
+                    _ADJACENT_UNAVAILABLE.pop()
                 _ADJACENT_UNAVAILABLE.add(reference)
                 _record_optional_data_degradation("adjacent_parcels")
             finally:
+                while len(_ADJACENT_MEMO) >= _ADJACENT_CACHE_ENTRIES:
+                    oldest = min(_ADJACENT_MEMO, key=lambda key: _ADJACENT_MEMO[key][0])
+                    _ADJACENT_MEMO.pop(oldest, None)
                 _ADJACENT_MEMO[reference] = (time.monotonic(), rows)
                 _ADJACENT_INFLIGHT.discard(reference)
 
@@ -8953,6 +9027,7 @@ def _adjacent_parcels_memo(reference: str, dsn: str, options: str, sql: str) -> 
 
 _MAP_CONTEXT_CACHE: dict[int, tuple[float, dict]] = {}
 _MAP_CONTEXT_TTL = float(os.getenv("SISTER_MAP_CONTEXT_SECONDS", "600"))
+_MAP_CONTEXT_CACHE_ENTRIES = 64
 
 
 # Labels of the documents listed by the mappale navigator. The file name wins over the stored type: some older
@@ -9124,8 +9199,9 @@ async def _google_maps_context(doc: dict, *, refresh_only: bool = False) -> dict
         return copy.deepcopy(cached[1])
     context = await _google_maps_context_uncached(doc)
     if isinstance(context, dict) and context.get("lookup_status") in {"matched", "not_found"}:
-        if len(_MAP_CONTEXT_CACHE) > 500:
-            _MAP_CONTEXT_CACHE.clear()
+        while len(_MAP_CONTEXT_CACHE) >= _MAP_CONTEXT_CACHE_ENTRIES:
+            oldest = min(_MAP_CONTEXT_CACHE, key=lambda cache_key: _MAP_CONTEXT_CACHE[cache_key][0])
+            _MAP_CONTEXT_CACHE.pop(oldest, None)
         _MAP_CONTEXT_CACHE[int(document_id)] = (time.monotonic(), copy.deepcopy(context))
     return context
 
@@ -10574,7 +10650,7 @@ async def web_document_view(request: Request, path: str, user=Depends(_require_a
     if target != base and base not in target.parents:
         from fastapi import HTTPException
 
-        raise HTTPException(status_code=403, detail="Access denied")
+        raise HTTPException(status_code=403, detail="Accesso negato")
     if not target.exists() or not target.is_file():
         from fastapi import HTTPException
 
@@ -10775,6 +10851,191 @@ async def web_subject_page_data(k: str, user=Depends(_require_auth)):
         if not await has_subject_access(_principal_keys(user), item["subject_kind"], item["subject_code"]):
             raise HTTPException(status_code=404, detail="Subject page data not available")
     return JSONResponse(jsonable_encoder(item["data"]), headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/subject-valuations/{k}.html", response_class=HTMLResponse)
+async def web_subject_valuations_fragment(request: Request, k: str, user=Depends(_require_auth)):
+    """Render editable valuation controls only when the reader reaches that section."""
+    from fastapi import HTTPException
+
+    with _SUBJECT_PAGE_DATA_CACHE_LOCK:
+        item = _SUBJECT_PAGE_DATA_CACHE.get(k)
+        if item and time.monotonic() - item["created"] > _SUBJECT_PAGE_DATA_CACHE_TTL:
+            _SUBJECT_PAGE_DATA_CACHE.pop(k, None)
+            item = None
+    if not item or item["user_key"] != _favorite_user_key(user):
+        raise HTTPException(status_code=404, detail="Dati del soggetto non disponibili")
+    if item["document_id"] is not None:
+        document = await get_document_by_id(item["document_id"])
+        if document is None:
+            raise HTTPException(status_code=404, detail="Dati del soggetto non disponibili")
+        await _require_document_access(user, item["document_id"])
+    if item["subject_code"] and not _is_admin(user):
+        from .database import has_subject_access
+
+        if not await has_subject_access(_principal_keys(user), item["subject_kind"], item["subject_code"]):
+            raise HTTPException(status_code=404, detail="Dati del soggetto non disponibili")
+    data = item["data"]
+    template = _get_theme(request).templates.env.get_template("components/subject_manual_valuations_fragment.html")
+    return HTMLResponse(
+        template.render(
+            manual_valuation_enabled=bool(_favorite_user_key(user)),
+            kpis={
+                "manual_valuation_assets": data.get("manual_property_valuations") or [],
+                "manual_valuation_unavailable": bool(data.get("manual_valuation_unavailable")),
+            },
+        ),
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@router.get("/subject-prior-ownership/{k}.html", response_class=HTMLResponse)
+async def web_subject_prior_ownership_fragment(request: Request, k: str, user=Depends(_require_auth)):
+    """Render historical property references only when the reader reaches that section."""
+    from fastapi import HTTPException
+    from .database import has_subject_access
+
+    with _SUBJECT_PAGE_DATA_CACHE_LOCK:
+        item = _SUBJECT_PAGE_DATA_CACHE.get(k)
+        if item and time.monotonic() - item["created"] > _SUBJECT_PAGE_DATA_CACHE_TTL:
+            _SUBJECT_PAGE_DATA_CACHE.pop(k, None)
+            item = None
+    if not item or item["user_key"] != _favorite_user_key(user) or not item["subject_code"]:
+        raise HTTPException(status_code=404, detail="Dati del soggetto non disponibili")
+    code = item["subject_code"]
+    kind = item["subject_kind"]
+    if item["document_id"] is not None:
+        document = await get_document_by_id(item["document_id"])
+        if document is None:
+            raise HTTPException(status_code=404, detail="Dati del soggetto non disponibili")
+        await _require_document_access(user, item["document_id"])
+    if not _is_admin(user) and not await has_subject_access(_principal_keys(user), kind, code):
+        raise HTTPException(status_code=404, detail="Dati del soggetto non disponibili")
+
+    visible_ids = await _visible_document_ids(user)
+    subject_ids, associations = await _load_subject_profile_indexes(code)
+    if visible_ids is not None:
+        subject_ids &= visible_ids
+    associations, indexed_files = await _load_subject_profile_files(
+        code, subject_ids, visible_ids, associations=associations
+    )
+    candidates = await _subject_visura_candidates(code, subject_ids, indexed_files)
+    subject_documents = _collapse_to_logical_docs(candidates)
+    profile = await _subject_query_profile(
+        code, subject_documents, indexed_files, int(item.get("subject_page") or 1),
+        allowed_document_ids=visible_ids,
+    )
+    formalities = []
+    if profile is not None and kind == "person":
+        try:
+            formalities = await get_subject_mortgage_formalities(code, include_session_timeline=False)
+            _merge_inspections_into_formalities(profile, formalities)
+        except Exception as exc:  # noqa: BLE001 - optional mortgage records do not block the rest of the profile.
+            logger.warning("Historical subject references unavailable: %s", type(exc).__name__)
+    data = item["data"]
+    count = max(0, int(data.get("current_table_estimate_count") or 0))
+    template = _get_theme(request).templates.env.get_template(
+        "components/extracted_prior_ownership_fragment.html"
+    )
+    return HTMLResponse(
+        template.render(
+            profile=profile,
+            formalities=formalities,
+            fiscal_code=code,
+            prior_ownership_omi_indexes=data.get("prior_ownership_omi_indexes") or {},
+            land_registry_kpis={"table_estimates": [None] * count},
+        ),
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
+@router.get("/subject-history/{kind}/{fiscal_code}.html", response_class=HTMLResponse)
+async def web_subject_history_fragment(
+    request: Request,
+    kind: str,
+    fiscal_code: str,
+    document_id: int | None = None,
+    user=Depends(_require_auth),
+):
+    """Load the optional subject ownership timeline after the profile's main content."""
+    from fastapi import HTTPException
+
+    code = fiscal_code.strip().upper()
+    pattern = r"\d{11}" if kind == "company" else r"[A-Z0-9]{16}" if kind == "person" else None
+    if not pattern or not re.fullmatch(pattern, code):
+        raise HTTPException(status_code=404, detail="Soggetto non trovato")
+    if document_id is not None:
+        document = await get_document_by_id(document_id)
+        if document is None or _document_subject_fiscal_code(document) != code:
+            raise HTTPException(status_code=404, detail="Soggetto non trovato")
+        await _require_document_access(user, document_id)
+    elif not _is_admin(user):
+        from .database import has_subject_access
+
+        if not await has_subject_access(_principal_keys(user), kind, code):
+            raise HTTPException(status_code=404, detail="Soggetto non trovato")
+
+    rows = await _ownership_history_for_page(code)
+    template = _get_theme(request).templates.env.get_template("catasto/_ownership_history.html")
+    html = template.render(
+        subject_ownership_history_rows=rows,
+        subject_hub=None,
+        subject_parcel_anchor=_subject_parcel_anchor,
+    )
+    return HTMLResponse(html, headers={"Cache-Control": "private, no-store"})
+
+
+@router.get("/subject-archive/{kind}/{fiscal_code}.html", response_class=HTMLResponse)
+async def web_subject_archive_fragment(
+    request: Request,
+    kind: str,
+    fiscal_code: str,
+    document_id: int | None = None,
+    page: int = 1,
+    user=Depends(_require_auth),
+):
+    """Build the exhaustive subject-document inventory only when a reader reaches it."""
+    from fastapi import HTTPException
+    from .database import has_subject_access
+
+    code = fiscal_code.strip().upper()
+    pattern = r"\d{11}" if kind == "company" else r"[A-Z0-9]{16}" if kind == "person" else None
+    if not pattern or not re.fullmatch(pattern, code):
+        raise HTTPException(status_code=404, detail="Soggetto non trovato")
+    visible_ids = await _visible_document_ids(user)
+    if document_id is not None:
+        document = await get_document_by_id(document_id)
+        if document is None or _document_subject_fiscal_code(document) != code:
+            raise HTTPException(status_code=404, detail="Soggetto non trovato")
+        await _require_document_access(user, document_id)
+    elif not _is_admin(user) and not await has_subject_access(_principal_keys(user), kind, code):
+        raise HTTPException(status_code=404, detail="Soggetto non trovato")
+
+    subject_ids, associations = await _load_subject_profile_indexes(code)
+    if visible_ids is not None:
+        subject_ids &= visible_ids
+    associations, indexed_files = await _load_subject_profile_files(
+        code, subject_ids, visible_ids, associations=associations
+    )
+    candidates = await _subject_visura_candidates(code, subject_ids, indexed_files)
+    subject_documents = _collapse_to_logical_docs(candidates)
+    subject_hub = None
+    if visible_ids is None or await has_subject_access(_principal_keys(user), kind, code):
+        subject_hub = await _subject_query_profile(
+            code, subject_documents, indexed_files, page, allowed_document_ids=visible_ids
+        )
+    archive = await _subject_document_archive(
+        code,
+        indexed_files,
+        _subject_cadastral_group_usage(subject_hub),
+        allowed_document_ids=visible_ids,
+        associations=associations,
+    )
+    template = _get_theme(request).templates.env.get_template("components/subject_document_archive_fragment.html")
+    return HTMLResponse(
+        template.render(archive=archive),
+        headers={"Cache-Control": "private, no-store"},
+    )
 
 
 @router.get("/documents/{doc_id}/complete-data.json", response_class=JSONResponse)
@@ -11950,13 +12211,21 @@ async def _json_body(request: Request) -> dict:
 
 
 def _tag_editor(user) -> str:
-    """Who is editing (the stored ``created_by``); tags are shared, but an anonymous request may not write them."""
+    """Stable owner key for this user's private subject tags."""
     from fastapi import HTTPException
 
     user_key = _favorite_user_key(user)
     if not user_key:
         raise HTTPException(status_code=401, detail="Authentication required to edit tags")
     return user_key
+
+
+def _subject_tag_owners(user) -> list[str]:
+    """Keep each user's labels private while showing system-derived classification tags to everyone."""
+    from .database import SUBJECT_TAG_SYSTEM_OWNER
+
+    user_key = _favorite_user_key(user)
+    return sorted({SUBJECT_TAG_SYSTEM_OWNER, *([user_key] if user_key else [])})
 
 
 async def _subject_tags_replace(request: Request, kind: str, fiscal_code: str, user) -> JSONResponse:
@@ -12010,7 +12279,7 @@ async def _subject_tags_bulk(request: Request, kind: str, user) -> JSONResponse:
         changed = (
             await tag_subjects(kind, codes, payload["tag"], editor)
             if action == "add"
-            else await untag_subjects(kind, codes, payload["tag"])
+            else await untag_subjects(kind, codes, payload["tag"], editor)
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
@@ -12020,19 +12289,20 @@ async def _subject_tags_bulk(request: Request, kind: str, user) -> JSONResponse:
             "action": action,
             "matched": total,
             "changed": changed,
-            "tags": await list_subject_tags(kind, allowed_codes=owned_codes),
+            "tags": await list_subject_tags(kind, allowed_codes=owned_codes, tag_owners=_subject_tag_owners(user)),
         }
     )
 
 
-async def _subject_tags_for_page(code: str | None, route_prefix: str | None) -> list[str]:
+async def _subject_tags_for_page(code: str | None, route_prefix: str | None, user=None) -> list[str]:
     """The tags shown on a profile page; never fails the page."""
     if not code or route_prefix not in ("/persons", "/companies"):
         return []
     try:
         from .database import get_subject_tags
 
-        return await get_subject_tags("company" if route_prefix == "/companies" else "person", code)
+        return await get_subject_tags("company" if route_prefix == "/companies" else "person", code,
+                                      _favorite_user_key(user))
     except Exception:  # noqa: BLE001 - an optional section
         logger.warning("Tag non disponibili per %s", code, exc_info=True)
         return []
@@ -12995,7 +13265,12 @@ async def _subject_parcel_map_data(
             data_url = _hub_data_url(profile, key)
             if prior:
                 data_url += "&prior=1"
-            _HUB_MAP_TASKS[key] = asyncio.create_task(_build_hub_map(key, parcels, data_url))
+            if _start_hub_map_build(key, parcels, data_url) is None:
+                return JSONResponse(
+                    {"detail": "Le mappe catastali sono occupate. Riprova tra qualche secondo."},
+                    status_code=503,
+                    headers={**headers, "Retry-After": "2"},
+                )
             await asyncio.sleep(0)  # let the task register its progress before the first poll
     return JSONResponse(await _hub_map_increment(key, max(0, after)), headers=headers)
 
@@ -13552,8 +13827,41 @@ async def web_documents_import(request: Request, force: bool = False, user=Depen
 
 
 @router.get("/documents/purchased", response_class=HTMLResponse)
-async def web_document_purchased(request: Request, user=Depends(_require_auth)):
+async def web_document_purchased(
+    request: Request, session_id: str | None = None, user=Depends(_require_auth)
+):
     """Where Stripe Checkout returns after a payment (the webhook grants the access)."""
+    from fastapi.responses import RedirectResponse
+
+    if not session_id or not re.fullmatch(r"cs_(?:test|live)_[A-Za-z0-9]+", session_id):
+        return RedirectResponse("/documents", status_code=303)
+    try:
+        from . import purchases_billing
+        from aecs4u_billing.config import get_billing_config
+        import stripe
+
+        billing_config = get_billing_config()
+        if not billing_config.stripe_api_key:
+            return RedirectResponse("/documents", status_code=303)
+
+        def retrieve_checkout_session():
+            stripe.api_key = billing_config.stripe_api_key
+            if billing_config.stripe_api_version:
+                stripe.api_version = billing_config.stripe_api_version
+            return stripe.checkout.Session.retrieve(session_id)
+
+        session = await run_in_threadpool(retrieve_checkout_session)
+        metadata = session.get("metadata") or {}
+        buyer_key = str(metadata.get(purchases_billing.KEY_FIELD) or "").strip()
+        if (
+            session.get("status") != "complete"
+            or session.get("payment_status") != "paid"
+            or buyer_key not in _principal_keys(user)
+        ):
+            return RedirectResponse("/documents", status_code=303)
+    except Exception as exc:  # noqa: BLE001 - a missing or unverifiable session must not show a false receipt.
+        logger.info("Checkout receipt validation unavailable: %s", type(exc).__name__)
+        return RedirectResponse("/documents", status_code=303)
     template, _heading, icon, _public = "info_purchase_done.html", "", "fa-circle-check", False
     return _get_theme(request).render(template, request, user=user, page_heading="Pagamento ricevuto", page_icon=icon)
 
@@ -14129,7 +14437,7 @@ async def web_documents(
         if target != base and base not in target.parents:
             from fastapi import HTTPException
 
-            raise HTTPException(status_code=403, detail="Access denied")
+            raise HTTPException(status_code=403, detail="Accesso negato")
         if target.is_file():
             await _require_document_path_access(user, target)
             return FileResponse(str(target), filename=target.name)
@@ -14352,6 +14660,15 @@ async def web_documents(
     if logical is not None:
         total = len(logical)
         del logical
+    accessible_subject_count = 0
+    if total == 0 and not _is_admin(user):
+        from .database import get_subject_access_codes
+
+        person_codes, company_codes = await asyncio.gather(
+            get_subject_access_codes(_principal_keys(user), "person"),
+            get_subject_access_codes(_principal_keys(user), "company"),
+        )
+        accessible_subject_count = len(set(person_codes) | set(company_codes))
     document_page_start = page_offset + 1 if page_documents else 0
     document_page_end = page_offset + len(page_documents)
     return theme.render(
@@ -14361,6 +14678,7 @@ async def web_documents(
         tree=tree,
         prop_map=prop_map,
         total=total,
+        accessible_subject_count=accessible_subject_count,
         document_file_count=document_file_count,
         active_view=active_view,
         files=page_documents,
@@ -15218,6 +15536,11 @@ def _enrich_units_from_visure(units: list[dict], ownership: list[dict]) -> None:
             unit["enriched_fields"] = filled
 
 
+_SUBJECT_HUB_CACHE: dict[tuple, tuple[float, dict]] = {}
+_SUBJECT_HUB_CACHE_SECONDS = 30
+_SUBJECT_HUB_CACHE_ENTRIES = 6
+
+
 async def _subject_query_profile(
     code: str,
     subject_documents: list[dict],
@@ -15239,6 +15562,27 @@ async def _subject_query_profile(
         return None
     latest = queries[0]
     request_id = latest["request_id"]
+    cache_key = None
+    if not exhaustive_ownership:
+        cache_inputs = {
+            "code": code,
+            "request_id": request_id,
+            "page": page,
+            "allowed": sorted(allowed_document_ids) if allowed_document_ids is not None else None,
+            "indexed": sorted(int(item["id"]) for item in indexed_files if item.get("id") is not None),
+            "subjects": [int(item["id"]) for item in subject_documents if item.get("id") is not None],
+        }
+        cache_signature = hashlib.sha256(
+            json.dumps(cache_inputs, sort_keys=True, separators=(",", ":")).encode()
+        ).hexdigest()
+        cache_key = (code, cache_signature)
+        now = time.monotonic()
+        cached = _SUBJECT_HUB_CACHE.get(cache_key)
+        if cached and now - cached[0] < _SUBJECT_HUB_CACHE_SECONDS:
+            return copy.deepcopy(cached[1])
+        for key, (created_at, _value) in list(_SUBJECT_HUB_CACHE.items()):
+            if now - created_at >= _SUBJECT_HUB_CACHE_SECONDS:
+                _SUBJECT_HUB_CACHE.pop(key, None)
     record, response, properties, owners = await asyncio.gather(
         get_result_record(request_id),
         get_response(request_id),
@@ -15485,7 +15829,7 @@ async def _subject_query_profile(
     missing = [
         missing_for(kind, label, icon) for kind, label, icon, _types in _PARCEL_DOCUMENT_KINDS if kind != "mappe"
     ]
-    return {
+    profile = {
         "code": code,
         "name": name,
         "request_id": request_id,
@@ -15529,6 +15873,12 @@ async def _subject_query_profile(
         },
         "other_queries": [{**q, "responded_at_display": _format_timestamp(q["responded_at"])} for q in queries[1:]],
     }
+    if cache_key is not None:
+        _SUBJECT_HUB_CACHE[cache_key] = (time.monotonic(), copy.deepcopy(profile))
+        while len(_SUBJECT_HUB_CACHE) > _SUBJECT_HUB_CACHE_ENTRIES:
+            oldest = min(_SUBJECT_HUB_CACHE, key=lambda key: _SUBJECT_HUB_CACHE[key][0])
+            _SUBJECT_HUB_CACHE.pop(oldest, None)
+    return profile
 
 
 _HUB_MAP_CACHE: dict[str, tuple[float, dict | None]] = {}
@@ -15540,7 +15890,7 @@ _HUB_MAP_CACHE_SECONDS = 3600
 # geometry source) helped nobody: reuse what it found for a few minutes, then try again.
 _HUB_MAP_PARTIAL: dict[str, tuple[float, dict | None]] = {}
 _HUB_MAP_PARTIAL_SECONDS = float(os.getenv("SISTER_HUB_MAP_PARTIAL_SECONDS", "300"))
-_HUB_MAP_CACHE_ENTRIES = 64
+_HUB_MAP_CACHE_ENTRIES = 2
 
 
 def _hub_map_subject_xml(parcels: list[dict]) -> dict:
@@ -15878,6 +16228,22 @@ _HUB_MAP_WAIT_SECONDS = float(
     os.getenv("SISTER_HUB_MAP_WAIT_SECONDS", "2")
 )  # how long the page waits for the whole map before it shows up as "loading" (and fills in)
 _HUB_MAP_TASKS: dict[str, asyncio.Task] = {}
+_HUB_MAP_MAX_INFLIGHT = 2
+
+
+def _start_hub_map_build(map_key: str, parcels: list[dict], data_url: str) -> asyncio.Task | None:
+    """Start at most two memory-heavy subject-map builds per process."""
+    existing = _HUB_MAP_TASKS.get(map_key)
+    if existing is not None and not existing.done():
+        return existing
+    for key, task in list(_HUB_MAP_TASKS.items()):
+        if task.done():
+            _HUB_MAP_TASKS.pop(key, None)
+    if len(_HUB_MAP_TASKS) >= _HUB_MAP_MAX_INFLIGHT:
+        return None
+    task = asyncio.create_task(_build_hub_map(map_key, parcels, data_url))
+    _HUB_MAP_TASKS[map_key] = task
+    return task
 
 
 def _hub_map_sheet_key(item: dict[str, Any]) -> tuple[str, str, str, str]:
@@ -16233,7 +16599,14 @@ async def _build_hub_map(map_key: str, parcels: list[dict], data_url: str) -> di
         progress["done"] = True
         _HUB_MAP_TASKS.pop(map_key, None)
     while len(_HUB_MAP_DATA) > _HUB_MAP_CACHE_ENTRIES:
-        _HUB_MAP_DATA.pop(next(iter(_HUB_MAP_DATA)))
+        completed_keys = [
+            key
+            for key, value in _HUB_MAP_DATA.items()
+            if key not in _HUB_MAP_TASKS or _HUB_MAP_TASKS[key].done()
+        ]
+        if not completed_keys:
+            break
+        _HUB_MAP_DATA.pop(completed_keys[0], None)
     if complete:
         if len(_HUB_MAP_CACHE) >= _HUB_MAP_CACHE_ENTRIES:
             _HUB_MAP_CACHE.pop(next(iter(_HUB_MAP_CACHE)))
@@ -16316,9 +16689,21 @@ async def _hub_parcel_map(profile: dict) -> dict | None:
         and (_HUB_MAP_DATA.get(map_key) or {}).get("done")
     ):
         return partial[1]
-    task = _HUB_MAP_TASKS.get(map_key)
+    task = _start_hub_map_build(map_key, parcels, data_url)
     if task is None:
-        task = _HUB_MAP_TASKS[map_key] = asyncio.create_task(_build_hub_map(map_key, parcels, data_url))
+        first = parcels[0]
+        return await _land_registry_map_context(
+            {
+                "sheet": first["sheet"],
+                "parcel": first["parcel"],
+                "municipality": first["municipality"],
+                "province": first["province"],
+                "data_url": data_url,
+                "listed_only": True,
+                "parcel_count": len(parcels),
+                "lookup_message": f"Mappa di {len(parcels)} particelle in attesa di disponibilità…",
+            }
+        )
     done, _pending = await asyncio.wait({task}, timeout=_HUB_MAP_WAIT_SECONDS)
     if done:
         return task.result()
@@ -16337,15 +16722,36 @@ async def _hub_parcel_map(profile: dict) -> dict | None:
     )
 
 
-_VALUATION_MAP_WAIT_SECONDS = float(os.getenv("SISTER_VALUATION_MAP_WAIT_SECONDS", "10"))
+def _hub_map_summary_for_display(map_data: dict | None, profile: dict | None) -> dict | None:
+    """Avoid presenting the first parcel's municipality as the location of a multi-comune subject map."""
+    if not map_data or not profile:
+        return map_data
+    parcels = _hub_map_parcels(profile)
+    municipalities = {str(item.get("municipality") or "").strip() for item in parcels}
+    municipalities.discard("")
+    if len(municipalities) <= 1:
+        return map_data
+    from .provinces import province_code
+
+    provinces = sorted({province_code(item.get("province")) for item in parcels} - {""})
+    summary = f"{len(municipalities)} comuni"
+    if provinces:
+        summary += " · " + ", ".join(provinces)
+    display_data = dict(map_data)
+    display_data["municipality"] = summary
+    display_data["province"] = ""
+    return display_data
+
+
+_VALUATION_MAP_WAIT_SECONDS = float(os.getenv("SISTER_VALUATION_MAP_WAIT_SECONDS", "1"))
 
 
 async def _hub_parcel_map_for_valuation(profile: dict, hub_map: dict | None) -> dict | None:
-    """The saved search's map once its background build has finished, waiting at most ``SISTER_VALUATION_MAP_WAIT_SECONDS``.
+    """The saved search's map once its background build has finished, waiting briefly for ``SISTER_VALUATION_MAP_WAIT_SECONDS``.
 
-    The page only waits a couple of seconds for the map (it then draws it progressively), but the OMI valuation is
-    computed on the server and needs the parcel positions: without them each unit falls back to the whole municipality's
-    range. Returns ``hub_map`` unchanged when there is nothing to wait for or the build is still running.
+    Parcel positions improve OMI zone selection, while a long wait holds the whole profile page open. The default is
+    one second; if the map is still building, the valuation uses the municipality range and the map continues loading
+    in the background. Returns ``hub_map`` unchanged when there is nothing to wait for or the build is still running.
     """
     if _VALUATION_MAP_WAIT_SECONDS <= 0 or not _map_is_placeholder(hub_map):
         return hub_map
@@ -16448,7 +16854,9 @@ def _it_date(iso: str | None) -> str:
 
 
 def _it_amount(value: float | None) -> str:
-    return "" if value is None else f"{value:,.0f}".replace(",", ".") + " €"
+    from .display import it_money
+
+    return it_money(value, decimals=0)
 
 
 def _short_list(joined: str, limit: int = 12) -> str:
@@ -16618,6 +17026,7 @@ async def _render_query_only_subject(
     route_prefix: str,
     subject_archive: dict | None = None,
     as_pdf: bool = False,
+    subject_archive_url: str | None = None,
     subject_favorite_enabled: bool = False,
     subject_is_favorite: bool = False,
     subject_facts: dict | None = None,
@@ -16679,6 +17088,7 @@ async def _render_query_only_subject(
         user,
         subject_code=profile["code"],
         subject_kind="company" if route_prefix == "/companies" else "person",
+        subject_page=(profile.get("pagination") or {}).get("page", 1),
     )
     return theme.render(
         "catasto/entity.html",
@@ -16687,11 +17097,14 @@ async def _render_query_only_subject(
         doc=doc,
         subject_fiscal_code=profile["code"],
         subject_route_prefix=route_prefix,
-        subject_ownership_history_rows=await _ownership_history_for_page(profile["code"]),
-        subject_tags=await _subject_tags_for_page(profile["code"], route_prefix),
+        subject_ownership_history_url=(
+            f"/subject-history/{'company' if route_prefix == '/companies' else 'person'}/{profile['code']}.html"
+        ),
+        subject_tags=await _subject_tags_for_page(profile["code"], route_prefix, user),
         subject_documents=[],
         subject_hub=profile,
         subject_archive=subject_archive,
+        subject_archive_url=subject_archive_url,
         subject_formalities=subject_formalities or [],
         subject_formalities_admin=_is_admin(user),
         subject_favorite_enabled=subject_favorite_enabled,
@@ -16705,7 +17118,11 @@ async def _render_query_only_subject(
         prior_ownership_map_available=prior_ownership_map_available,
         prior_ownership_map_url=prior_ownership_map_url,
         manual_valuation_enabled=bool(_favorite_user_key(user)),
-        land_registry_map=land_registry_map,
+        subject_valuation_url=(
+            f"/subject-valuations/{subject_page_data_key}.html" if _favorite_user_key(user) else ""
+        ),
+        subject_prior_ownership_url=f"/subject-prior-ownership/{subject_page_data_key}.html",
+        land_registry_map=_hub_map_summary_for_display(land_registry_map, profile),
         **_land_map_layout("soggetto", theme),
     )
 
@@ -16739,7 +17156,15 @@ async def _web_subject_profile(
     # The subject relation provides a canonical match for imported XML. Filenames
     # remain a fallback for older/history documents that predate typed ingestion.
     visible_document_ids = await _visible_document_ids(user)
-    subject_document_ids, subject_associations = await _load_subject_profile_indexes(normalized_code)
+    is_company = route_prefix == "/companies"
+    subject_type = "company" if is_company else "person"
+    index_load = _load_subject_profile_indexes(normalized_code)
+    facts_load = _subject_facts(normalized_code, subject_type) if not as_pdf else None
+    if facts_load is not None:
+        (subject_document_ids, subject_associations), subject_facts = await asyncio.gather(index_load, facts_load)
+    else:
+        subject_document_ids, subject_associations = await index_load
+        subject_facts = None
     if visible_document_ids is not None:
         subject_document_ids &= visible_document_ids
 
@@ -16752,8 +17177,6 @@ async def _web_subject_profile(
     candidates = await _subject_visura_candidates(normalized_code, subject_document_ids, indexed_files)
 
     subject_documents = _collapse_to_logical_docs(candidates)
-    is_company = route_prefix == "/companies"
-    subject_type = "company" if is_company else "person"
     # the saved soggetto query is the hub's skeleton; it enriches the visura layout, or stands alone without a visura
     subject_hub = None
     from .database import has_subject_access
@@ -16761,48 +17184,51 @@ async def _web_subject_profile(
     can_view_subject_archive = visible_document_ids is None or await has_subject_access(
         _principal_keys(user), subject_type, normalized_code
     )
-    subject_formalities: list[dict] = []
-    if can_view_subject_archive and not is_company:
+    async def load_subject_formalities() -> list[dict]:
+        if not can_view_subject_archive or is_company:
+            return []
         try:
-            subject_formalities = await get_subject_mortgage_formalities(
+            return await get_subject_mortgage_formalities(
                 normalized_code, include_session_timeline=not as_pdf and _is_admin(user)
             )
-        except (
-            Exception
-        ) as exc:  # noqa: BLE001 - the subject profile should remain available if an optional archive query fails.
+        except Exception as exc:  # noqa: BLE001 - optional profile data must not prevent the page opening.
             logger.warning("Subject mortgage formalities unavailable: %s", type(exc).__name__)
+            return []
 
-    if can_view_subject_archive:
-        subject_hub = await _subject_query_profile(
-            normalized_code,
-            subject_documents,
-            indexed_files,
-            1 if as_pdf else page,
-            exhaustive_ownership=as_pdf,
-            allowed_document_ids=visible_document_ids,
+    async def load_subject_hub() -> dict | None:
+        if not can_view_subject_archive:
+            return None
+        return await _subject_query_profile(
+            normalized_code, subject_documents, indexed_files, 1 if as_pdf else page,
+            exhaustive_ownership=as_pdf, allowed_document_ids=visible_document_ids,
         )
+
+    favorite_user_key = _favorite_user_key(user)
+    subject_favorite_enabled = bool(favorite_user_key)
+
+    async def load_subject_favorite() -> bool:
+        if not subject_favorite_enabled or as_pdf:
+            return False
+        from .database import is_subject_favorite
+
+        return await is_subject_favorite(favorite_user_key, subject_type, normalized_code)
+
+    subject_hub, subject_formalities, subject_is_favorite = await asyncio.gather(
+        load_subject_hub(), load_subject_formalities(), load_subject_favorite()
+    )
     if subject_hub is not None and subject_formalities and not as_pdf:  # the PDF has no formalities table
         _merge_inspections_into_formalities(subject_hub, subject_formalities)
     if subject_formalities and not as_pdf:
         _paginate_formalities(subject_formalities, list(request.query_params.multi_items()))
-    favorite_user_key = _favorite_user_key(user)
-    subject_favorite_enabled = bool(favorite_user_key)
-    subject_is_favorite = False
-    if subject_favorite_enabled and not as_pdf:
-        from .database import is_subject_favorite
-
-        subject_is_favorite = await is_subject_favorite(favorite_user_key, subject_type, normalized_code)
-    subject_facts = None if as_pdf else await _subject_facts(normalized_code, subject_type)
     if subject_hub is not None and document is not None:
         subject_hub["pagination"]["query"] = f"&document={document}"
     if subject_hub is not None and not subject_documents:
-        subject_archive = await _subject_document_archive(
-            normalized_code,
-            indexed_files,
-            _subject_cadastral_group_usage(subject_hub),
-            allowed_document_ids=visible_document_ids,
-            associations=subject_associations,
-        )
+        subject_archive = None
+        if as_pdf:
+            subject_archive = await _subject_document_archive(
+                normalized_code, indexed_files, _subject_cadastral_group_usage(subject_hub),
+                allowed_document_ids=visible_document_ids, associations=subject_associations,
+            )
         return await _render_query_only_subject(
             request,
             _get_theme(request),
@@ -16811,6 +17237,10 @@ async def _web_subject_profile(
             route_prefix,
             subject_archive,
             as_pdf,
+            subject_archive_url=(
+                f"/subject-archive/{subject_type}/{normalized_code}.html?page={page}"
+                if not as_pdf else ""
+            ),
             subject_favorite_enabled=subject_favorite_enabled,
             subject_is_favorite=subject_is_favorite,
             subject_facts=subject_facts,
@@ -16919,13 +17349,12 @@ async def _web_subject_profile(
     cadastral_group_usage = _subject_cadastral_group_usage(subject_hub)
     if subject_hub is not None and not (doc.get("xml_content") or "").strip():
         # a visura stored only as PDF has no structured data for the visura layout: show the hub (it lists the file)
-        subject_archive = await _subject_document_archive(
-            normalized_code,
-            indexed_files,
-            cadastral_group_usage,
-            allowed_document_ids=visible_document_ids,
-            associations=subject_associations,
-        )
+        subject_archive = None
+        if as_pdf:
+            subject_archive = await _subject_document_archive(
+                normalized_code, indexed_files, cadastral_group_usage,
+                allowed_document_ids=visible_document_ids, associations=subject_associations,
+            )
         return await _render_query_only_subject(
             request,
             theme,
@@ -16934,6 +17363,10 @@ async def _web_subject_profile(
             route_prefix,
             subject_archive,
             as_pdf,
+            subject_archive_url=(
+                f"/subject-archive/{subject_type}/{normalized_code}.html?document_id={selected_id}&page={page}"
+                if not as_pdf else ""
+            ),
             subject_favorite_enabled=subject_favorite_enabled,
             subject_is_favorite=subject_is_favorite,
             subject_facts=subject_facts,
@@ -16945,13 +17378,12 @@ async def _web_subject_profile(
             cadastral_group_usage.setdefault(int(source["id"]), []).append(
                 "Gruppi aggregati da una visura per soggetto provinciale"
             )
-    subject_archive = await _subject_document_archive(
-        normalized_code,
-        indexed_files,
-        cadastral_group_usage,
-        allowed_document_ids=visible_document_ids,
-        associations=subject_associations,
-    )
+    subject_archive = None
+    if as_pdf:
+        subject_archive = await _subject_document_archive(
+            normalized_code, indexed_files, cadastral_group_usage,
+            allowed_document_ids=visible_document_ids, associations=subject_associations,
+        )
     return await _render_doc_from_db(
         doc,
         request,
@@ -16964,6 +17396,10 @@ async def _web_subject_profile(
         subject_portfolio=subject_portfolio,
         subject_hub=subject_hub,
         subject_archive=subject_archive,
+        subject_archive_url=(
+            f"/subject-archive/{subject_type}/{normalized_code}.html?document_id={selected_id}&page={page}"
+            if not as_pdf else ""
+        ),
         subject_formalities=subject_formalities,
         subject_favorite_enabled=subject_favorite_enabled,
         subject_is_favorite=subject_is_favorite,
@@ -17018,10 +17454,30 @@ async def _share_subject_report(
         raise HTTPException(status_code=422, detail="Report non disponibile")
     match = re.search(r'filename="([^"]+)"', response.headers.get("content-disposition", ""))
     filename = match.group(1) if match else f"report_soggetto_{fiscal_code}.pdf"
+    started = datetime.now(timezone.utc)
     try:
         link = await share_report(pdf, filename, recipient, requested_by=str(getattr(user, "email", "") or ""))
     except DriveShareError as exc:
+        await record_activity(
+            "subjects.report.share",
+            actor=_actor(user),
+            status="error",
+            target=route_prefix.lstrip("/"),
+            params={"recipient_domain": recipient.rsplit("@", 1)[-1].lower()},
+            error="Google Drive sharing failed",
+            started_at=started,
+            client_ip=_client_ip(request),
+        )
         raise HTTPException(status_code=502, detail=str(exc)) from exc
+    await record_activity(
+        "subjects.report.share",
+        actor=_actor(user),
+        target=route_prefix.lstrip("/"),
+        params={"recipient_domain": recipient.rsplit("@", 1)[-1].lower()},
+        result={"shared": True},
+        started_at=started,
+        client_ip=_client_ip(request),
+    )
     return {"url": link, "filename": filename}
 
 
@@ -17052,9 +17508,10 @@ async def _render_subject_index(request: Request, user, kind: str, code: str = "
 
     spec = _SUBJECT_KINDS[kind]
     codes = None if _is_admin(user) else await get_subject_access_codes(_principal_keys(user), kind)
-    overview = await subject_overview(kind, allowed_codes=codes)
+    tag_owners = _subject_tag_owners(user)
+    overview = await subject_overview(kind, allowed_codes=codes, tag_owners=tag_owners)
     response = _get_theme(request).render(
-        "aecs4u_theme/subject_index.html",
+        "subject_index.html",
         request,
         user=user,
         kind=kind,
@@ -17064,7 +17521,7 @@ async def _render_subject_index(request: Request, user, kind: str, code: str = "
         error_message=error_message,
         stats=overview,
         overview={"total": overview["subjects"], "widest": overview["widest"], "max": overview["max"]},
-        subject_tags=await list_subject_tags(kind, allowed_codes=codes),
+        subject_tags=await list_subject_tags(kind, allowed_codes=codes, tag_owners=tag_owners),
         tags_editable=bool(_favorite_user_key(user)),
     )
     if error_message:
@@ -17131,6 +17588,7 @@ async def _subject_table_query(request: Request, kind: str, user, *, paged: bool
         offset=(page - 1) * size,
         favorites=favorites,
         allowed_codes=allowed_codes,
+        tag_owners=_subject_tag_owners(user),
     )
     return rows, total, size
 
@@ -17228,7 +17686,8 @@ async def web_persons_tags_json(user=Depends(_require_auth)):
 
     codes = None if _is_admin(user) else await get_subject_access_codes(_principal_keys(user), "person")
     return JSONResponse(
-        {"tags": await list_subject_tags("person", allowed_codes=codes)}, headers={"Cache-Control": "private, no-store"}
+        {"tags": await list_subject_tags("person", allowed_codes=codes, tag_owners=_subject_tag_owners(user))},
+        headers={"Cache-Control": "private, no-store"}
     )
 
 
@@ -17260,7 +17719,7 @@ async def web_companies_tags_json(user=Depends(_require_auth)):
 
     codes = None if _is_admin(user) else await get_subject_access_codes(_principal_keys(user), "company")
     return JSONResponse(
-        {"tags": await list_subject_tags("company", allowed_codes=codes)},
+        {"tags": await list_subject_tags("company", allowed_codes=codes, tag_owners=_subject_tag_owners(user))},
         headers={"Cache-Control": "private, no-store"},
     )
 
@@ -17322,19 +17781,20 @@ def _safe_dossier_path(path: str) -> "Path":
     base = _dossiers_base()
     target = (base / path).resolve()
     if not target.is_relative_to(base):
-        raise HTTPException(status_code=403, detail="Access denied")
+        raise HTTPException(status_code=403, detail="Accesso negato")
     if not target.exists() or not target.is_file():
         raise HTTPException(status_code=404, detail="Dossier not found")
     return target
 
 
 @router.get("/dossiers/view/{path:path}", response_class=HTMLResponse)
-async def web_dossier_view(request: Request, path: str, user=Depends(_require_admin)):
-    """Render a single dossier JSON via the result_detail template."""
+async def web_dossier_view(request: Request, path: str, user=Depends(_require_auth)):
+    """Render a single dossier JSON via the result_detail template (non-admins: only dossiers they may see)."""
     import json as _json
 
     theme = _get_theme(request)
     target = _safe_dossier_path(path.strip("/"))
+    _require_dossier_file_access(target, await _dossier_scope(user))
     try:
         data = _json.loads(target.read_text(encoding="utf-8", errors="ignore"))
     except Exception as exc:
@@ -17361,6 +17821,114 @@ async def web_dossier_view(request: Request, path: str, user=Depends(_require_ad
     return theme.render("result_detail.html", request, user=user, result=result, request_id=target.name)
 
 
+class _DossierScope:
+    """What one non-admin principal may see under /dossiers (admins get ``None``: everything).
+
+    A user sees the cadastral-unit dossiers of the documents they purchased, and the query-response
+    dossiers about a subject granted to them or about a parcel of one of those documents.
+    """
+
+    __slots__ = ("document_ids", "units", "unit_ids", "subject_codes", "parcels")
+
+    def __init__(self, document_ids: set[int], units: list[dict], subject_codes: set[str]):
+        self.document_ids = document_ids
+        self.units = units
+        self.unit_ids = {str(unit["id"]) for unit in units}
+        self.subject_codes = subject_codes
+        self.parcels: set[tuple[str, str, str]] = set()
+        for unit in units:
+            info = unit.get("unit") or {}
+            sheet, parcel = _dossier_token(info.get("sheet")), _dossier_token(info.get("parcel"))
+            for comune in (info.get("municipality"), str(unit["id"]).split("_", 1)[0]):
+                if _dossier_token(comune):
+                    self.parcels.add((_dossier_token(comune), sheet, parcel))
+
+
+def _dossier_error_count(groups: list[dict]) -> int:
+    return sum(
+        1
+        for group in groups
+        for subgroup in group["subgroups"]
+        for dossier in subgroup["entries"]
+        if dossier.get("ok") is False
+    )
+
+
+def _dossier_token(value: Any) -> str:
+    return " ".join(str(value or "").split()).casefold()
+
+
+async def _dossier_scope(user) -> "_DossierScope | None":
+    """Return the dossier visibility of ``user``; ``None`` means unrestricted (admin)."""
+    if _is_admin(user):
+        return None
+    from .database import get_subject_access_codes
+
+    document_ids = await _visible_document_ids(user) or set()
+    units: list[dict] = []
+    if document_ids:
+        try:
+            units = await database.list_unit_dossier_database_summaries(document_ids=document_ids)
+        except Exception as exc:  # noqa: BLE001 - fail closed: no unit dossiers rather than an error page
+            logger.warning("Unit dossiers of a user unavailable: %s", type(exc).__name__)
+    subject_codes: set[str] = set()
+    keys = _principal_keys(user)
+    if keys:
+        for kind in ("person", "company"):
+            try:
+                subject_codes |= {code.strip().upper() for code in await get_subject_access_codes(keys, kind)}
+            except Exception as exc:  # noqa: BLE001 - fail closed
+                logger.warning("Subject grants of a user unavailable: %s", type(exc).__name__)
+    return _DossierScope(set(document_ids), units, subject_codes)
+
+
+def _dossier_entry_visible(entry: dict, scope: "_DossierScope | None") -> bool:
+    """Whether a query-response dossier (index metadata) concerns something ``scope`` may see."""
+    if scope is None:
+        return True
+    values: dict[str, list[str]] = {}
+    for param in entry.get("request_params") or []:
+        if isinstance(param, dict):
+            values.setdefault(str(param.get("k")), []).append(str(param.get("v") or ""))
+    if any(code.strip().upper() in scope.subject_codes for code in values.get("CF / P.IVA", [])):
+        return True
+    return any(
+        (_dossier_token(comune), _dossier_token(sheet), _dossier_token(parcel)) in scope.parcels
+        for comune in values.get("Comune", [])
+        for sheet in values.get("Foglio", [])
+        for parcel in values.get("Particella", [])
+    )
+
+
+def _require_dossier_file_access(target: "Path", scope: "_DossierScope | None") -> None:
+    """404 (not 403: do not confirm the file exists) unless ``scope`` may see this dossier file."""
+    if scope is None:
+        return
+    from fastapi import HTTPException
+
+    try:
+        meta = _cached_dossier_meta(target, target.stat())
+    except Exception:  # noqa: BLE001 - unreadable for the index is unreadable here too
+        meta = {}
+    if not _dossier_entry_visible(meta, scope):
+        raise HTTPException(status_code=404, detail="Dossier not found")
+
+
+async def _require_unit_dossier_access(user, dossier_id: str) -> "_DossierScope | None":
+    scope = await _dossier_scope(user)
+    if scope is not None and dossier_id not in scope.unit_ids:
+        raise HTTPException(status_code=404, detail="Dossier o file non trovato")
+    return scope
+
+
+def _unit_dossier_files_for(scope: "_DossierScope | None", files: list) -> list:
+    """A non-admin sees only the SISTER documents they purchased; shared cloud/local files stay with admins."""
+    if scope is None:
+        return files
+    allowed = {f"database-document-{document_id}" for document_id in scope.document_ids}
+    return [item for item in files if isinstance(item, dict) and item.get("id") in allowed]
+
+
 def _unit_dossier_http_error(exc: Exception) -> HTTPException:
     if isinstance(exc, unit_dossiers.UnitDossierNotFound):
         return HTTPException(status_code=404, detail="Dossier o file non trovato")
@@ -17374,9 +17942,14 @@ async def web_unit_dossier(
     request: Request,
     dossier_id: str,
     view: str = Query(default=""),
-    user=Depends(_require_admin),
+    user=Depends(_require_auth),
 ):
-    """Render a cadastral-unit dossier, including a metadata-only page during storage outages."""
+    """Render a cadastral-unit dossier, including a metadata-only page during storage outages.
+
+    Non-admins open only the units of documents they purchased and see only those documents (plus their own
+    Google Drive files); the shared cloud/local files of the dossier stay with admins.
+    """
+    scope = await _require_unit_dossier_access(user, dossier_id)
     storage_available = True
     database_manifest = None
     try:
@@ -17420,6 +17993,10 @@ async def web_unit_dossier(
             manifest["surface_check"] = local_manifest["surface_check"]
     except unit_dossiers.UnitDossierError:
         pass
+
+    manifest["files"] = _unit_dossier_files_for(scope, manifest["files"])
+    if scope is not None:
+        manifest.pop("surface_check", None)
 
     try:
         from . import google_drive_oauth
@@ -17575,9 +18152,12 @@ async def web_unit_dossier_file(
     dossier_id: str,
     document_id: str,
     inline: bool = Query(default=False),
-    user=Depends(_require_admin),
+    user=Depends(_require_auth),
 ):
     """Download one listed dossier file; only previews, plans, models and PDF reports may be rendered inline."""
+    scope = await _require_unit_dossier_access(user, dossier_id)
+    if scope is not None and not _unit_dossier_files_for(scope, [{"id": document_id}]):
+        raise HTTPException(status_code=404, detail="Dossier o file non trovato")
     try:
         item, content = await unit_dossiers.load_document(dossier_id, document_id)
     except unit_dossiers.UnitDossierError as exc:
@@ -17683,20 +18263,22 @@ async def web_unit_dossier_viewer_model(dossier_id: str, user=Depends(_require_a
 
 @router.get("/dossiers", response_class=HTMLResponse)
 @router.get("/dossiers/{path:path}", response_class=HTMLResponse)
-async def web_dossiers(request: Request, path: str = "", download: str = "", user=Depends(_require_admin)):
+async def web_dossiers(request: Request, path: str = "", download: str = "", user=Depends(_require_auth)):
     """Dossiers hub — multi-step (workflow) and single-step query responses.
 
     Root lists the dossier JSON files; a file path serves the raw JSON
     (``?download=1`` forces an attachment). Use /dossiers/view/<file> for the
-    rendered view.
+    rendered view. Every signed-in user can open it; non-admins see only their own dossiers (``_dossier_scope``).
     """
     theme = _get_theme(request)
     path = path.strip("/")
     base = _dossiers_base()
+    scope = await _dossier_scope(user)
 
     # A specific file → serve raw JSON (inline, or as attachment with ?download=1)
     if path:
         target = _safe_dossier_path(path)
+        _require_dossier_file_access(target, scope)
         return FileResponse(
             str(target),
             media_type="application/json",
@@ -17705,9 +18287,23 @@ async def web_dossiers(request: Request, path: str = "", download: str = "", use
 
     # Root → list legacy query-response files and cloud-backed cadastral-unit dossiers.
     dossiers = await run_in_threadpool(_load_dossier_index, base)
+    if scope is not None:
+        dossiers = [dossier for dossier in dossiers if _dossier_entry_visible(dossier, scope)]
     groups = _build_dossier_groups(dossiers)
     unit_dossier_entries: list[dict] = []
     unit_dossier_storage_available = True
+    if scope is not None:
+        return theme.render(
+            "dossiers_index.html",
+            request,
+            user=user,
+            groups=groups,
+            total=len(dossiers),
+            n_errors=_dossier_error_count(groups),
+            unit_dossiers=[dict(entry) for entry in scope.units],
+            unit_dossier_total=len(scope.units),
+            unit_dossier_storage_available=True,
+        )
     try:
         unit_dossier_entries = await unit_dossiers.list_dossiers()
     except unit_dossiers.UnitDossierError:
@@ -17756,13 +18352,7 @@ async def web_dossiers(request: Request, path: str = "", download: str = "", use
         key=lambda entry: (str(entry.get("unit", {}).get("municipality") or "").casefold(), entry["id"]),
     )
 
-    n_errors = sum(
-        1
-        for group in groups
-        for subgroup in group["subgroups"]
-        for dossier in subgroup["entries"]
-        if dossier.get("ok") is False
-    )
+    n_errors = _dossier_error_count(groups)
 
     return theme.render(
         "dossiers_index.html",

@@ -55,6 +55,9 @@
     document.addEventListener('click', function (event) {
         var button = event.target.closest('[data-aecs4u-share]');
         if (!button) return;
+        if (button.dataset.personalData === 'true' && !window.confirm(
+            'Stai per condividere un documento catastale che può contenere dati personali. Invia il link solo a un destinatario autorizzato. Vuoi continuare?'
+        )) return;
 
         var title = button.dataset.shareTitle || document.title;
         var data = {title: title, text: title, url: window.location.href};

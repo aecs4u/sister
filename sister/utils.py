@@ -11,6 +11,7 @@ import re
 import time
 import unicodedata
 import weakref
+from collections import OrderedDict
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import TYPE_CHECKING, Any
@@ -38,7 +39,12 @@ FAST_NAV = os.getenv("SISTER_FAST_NAV", "false").strip().lower() in ("1", "true"
 ACTION_TIMEOUT_MS = int(float(os.getenv("SISTER_ACTION_TIMEOUT_SECONDS", "15")) * 1000)
 CACHE_STATIC = os.getenv("SISTER_CACHE_STATIC", "false").strip().lower() in ("1", "true", "yes", "si")
 _STATIC_URL = re.compile(r"^https://sister3\.agenziaentrate\.gov\.it/.*\.(?:css|js|png|jpe?g|gif|svg|ico|woff2?|ttf|eot)(?:\?.*)?$", re.I)
-_STATIC_CACHE: dict[str, tuple[int, dict, bytes]] = {}
+_STATIC_CACHE: OrderedDict[str, tuple[int, dict, bytes]] = OrderedDict()
+_STATIC_CACHE_LOCK = asyncio.Lock()
+_STATIC_CACHE_BYTES = 0
+_STATIC_CACHE_MAX_ENTRIES = 128
+_STATIC_CACHE_MAX_BYTES = 16 * 1024 * 1024
+_STATIC_CACHE_MAX_ASSET_BYTES = 3_000_000
 _STATIC_ROUTED: "weakref.WeakSet[Page]" = weakref.WeakSet()
 _HOP_HEADERS = {"content-encoding", "content-length", "transfer-encoding", "connection"}
 
@@ -50,7 +56,11 @@ async def _serve_static(route) -> None:
     headers. The files are the same for the whole session, so they are kept for the life of the service.
     """
     url = route.request.url
-    hit = _STATIC_CACHE.get(url)
+    global _STATIC_CACHE_BYTES
+    async with _STATIC_CACHE_LOCK:
+        hit = _STATIC_CACHE.pop(url, None)
+        if hit is not None:
+            _STATIC_CACHE[url] = hit
     if hit is not None:
         status, headers, body = hit
         await route.fulfill(status=status, headers=headers, body=body)
@@ -58,8 +68,19 @@ async def _serve_static(route) -> None:
     response = await route.fetch()
     body = await response.body()
     headers = {k: v for k, v in response.headers.items() if k.lower() not in _HOP_HEADERS}
-    if response.status == 200 and len(body) < 3_000_000:
-        _STATIC_CACHE[url] = (response.status, headers, body)
+    if response.status == 200 and len(body) <= _STATIC_CACHE_MAX_ASSET_BYTES:
+        async with _STATIC_CACHE_LOCK:
+            previous = _STATIC_CACHE.pop(url, None)
+            if previous is not None:
+                _STATIC_CACHE_BYTES -= len(previous[2])
+            _STATIC_CACHE[url] = (response.status, headers, body)
+            _STATIC_CACHE_BYTES += len(body)
+            while (
+                len(_STATIC_CACHE) > _STATIC_CACHE_MAX_ENTRIES
+                or _STATIC_CACHE_BYTES > _STATIC_CACHE_MAX_BYTES
+            ):
+                _old_url, _old_entry = _STATIC_CACHE.popitem(last=False)
+                _STATIC_CACHE_BYTES -= len(_old_entry[2])
     await route.fulfill(status=response.status, headers=headers, body=body)
 
 

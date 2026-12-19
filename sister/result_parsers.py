@@ -169,7 +169,7 @@ def parse_titolarita(value: Any) -> dict[str, str]:
     share = _SHARE.search(match.group("rest"))
     if not share:
         return {"right_type": text}
-    out = {"right_type": match.group("type").strip(), "ownership_share": share.group(1).replace(" ", "")}
+    out = {"right_type": clean_right_description(match.group("type")), "ownership_share": share.group(1).replace(" ", "")}
     note = squeeze(match.group("rest").replace(share.group(0), "", 1)).strip(" ,;-")
     if note:
         out["note"] = note
@@ -670,8 +670,11 @@ def clean_quota(value: Any) -> str:
 
 
 def clean_right_description(value: Any) -> str:
-    """``"Livellario per"`` → ``Livellario`` (the portal leaves the preposition of the quota in the description)."""
-    return re.sub(r"\s+per$", "", squeeze(value), flags=re.IGNORECASE)
+    """Normalize portal rights, including its apostrophe spelling for accented final vowels."""
+    text = re.sub(r"\s+per$", "", squeeze(value), flags=re.IGNORECASE)
+    accents = {"a": "à", "e": "è", "i": "ì", "o": "ò", "u": "ù",
+               "A": "À", "E": "È", "I": "Ì", "O": "Ò", "U": "Ù"}
+    return re.sub(r"(?<=\w)([aeiouAEIOU])'(?=$|[\s),.;:])", lambda match: accents[match.group(1)], text)
 
 
 # ---------------------------------------------------------------------------------------------------------

@@ -2941,17 +2941,27 @@ async def get_unit_dossier_database_data(dossier_id: str) -> dict | None:
     }
 
 
-async def list_unit_dossier_database_summaries() -> list[dict[str, Any]]:
-    """List cadastral identities represented by archived documents or property rows."""
+async def list_unit_dossier_database_summaries(document_ids: "Iterable[int] | None" = None) -> list[dict[str, Any]]:
+    """List cadastral identities represented by archived documents or property rows.
+
+    With ``document_ids`` (a non-admin's visible documents) only the units holding one of those documents are
+    listed, and ``file_count`` counts only them: the dossier index of a user shows nothing it cannot open.
+    """
+    allowed_documents = None if document_ids is None else {int(value) for value in document_ids}
+    if allowed_documents is not None and not allowed_documents:
+        return []
     property_counts = (
         select(Property.cadastral_unit_id.label("unit_id"), func.count(Property.id).label("property_count"))
         .where(Property.cadastral_unit_id.is_not(None))
         .group_by(Property.cadastral_unit_id)
         .subquery()
     )
+    document_filter = [Document.cadastral_unit_id.is_not(None)]
+    if allowed_documents is not None:
+        document_filter.append(Document.id.in_(sorted(allowed_documents)))
     document_counts = (
         select(Document.cadastral_unit_id.label("unit_id"), func.count(Document.id).label("file_count"))
-        .where(Document.cadastral_unit_id.is_not(None))
+        .where(*document_filter)
         .group_by(Document.cadastral_unit_id)
         .subquery()
     )
@@ -2974,6 +2984,8 @@ async def list_unit_dossier_database_summaries() -> list[dict[str, Any]]:
 
     for unit, municipality, property_count, file_count in rows:
         if not (property_count or file_count):
+            continue
+        if allowed_documents is not None and not file_count:
             continue
         registry = "FG" if unit.cadastre_type == "F" else "TF"
         qualifier = municipality.cadastral_code or unit.section or ""
@@ -3612,6 +3624,7 @@ _OWN_NAME_SQL = (
     " THEN nullif(btrim(coalesce(subj.last_name, '') || ' ' || coalesce(subj.first_name, '')), '')"
     " ELSE btrim(subj.name) END"
 )
+SUBJECT_TAG_SYSTEM_OWNER = "script:tag_subjects"
 
 
 def _subject_profile_ctes(istat: str) -> str:
@@ -3703,7 +3716,8 @@ def _subject_profile_ctes(istat: str) -> str:
         "    coalesce(reqs.searches, 0) AS searches, coalesce(docs.visure, 0) AS visure,"
         "    greatest(reqs.last_search, docs.last_doc) AS last_seen,"
         "    (SELECT array_agg(t.tag ORDER BY t.tag_key) FROM subject_tag t"
-        "      WHERE t.subject_type = :stype AND t.subject_code = c.code) AS tags"
+        "      WHERE t.subject_type = :stype AND t.subject_code = c.code"
+        "        AND t.owner_user_id = ANY(CAST(:tag_owners AS text[]))) AS tags"
         "  FROM codes c LEFT JOIN subj ON subj.code = c.code LEFT JOIN rec ON rec.code = c.code"
         "  LEFT JOIN subject_holding h ON h.fiscal_code = c.code"
         "  LEFT JOIN reqs ON reqs.code = c.code LEFT JOIN docs ON docs.code = c.code"
@@ -3762,6 +3776,7 @@ def _subject_kind_params(kind: str, code: Optional[str] = None) -> dict[str, Any
         "code": str(code).strip().upper() if code else None,
         "stype": kind,
         "codes": None,
+        "tag_owners": [SUBJECT_TAG_SYSTEM_OWNER],
     }
 
 
@@ -3935,7 +3950,7 @@ def _subject_where(
         else:
             clauses.append(
                 "EXISTS (SELECT 1 FROM subject_tag st WHERE st.subject_type = :stype AND st.subject_code = code"
-                " AND st.tag_key = :tag_key)"
+                " AND st.tag_key = :tag_key AND st.owner_user_id = ANY(CAST(:tag_owners AS text[])))"
             )
     if name_status == "missing":
         clauses.append("coalesce(btrim(name), '') = ''")
@@ -3988,6 +4003,7 @@ async def query_subject_profiles(
     offset: int = 0,
     favorites: Iterable[str] = (),
     allowed_codes: Iterable[str] | None = None,
+    tag_owners: Iterable[str] | None = None,
 ) -> tuple[list[dict[str, Any]], int]:
     """One page of the archive table and the number of rows that match (all pages).
 
@@ -3998,6 +4014,7 @@ async def query_subject_profiles(
     ``favorite`` for the codes in ``favorites``.
     """
     params = _subject_kind_params(kind)
+    params["tag_owners"] = sorted(set(tag_owners or [SUBJECT_TAG_SYSTEM_OWNER]))
     normalized_filters = dict(filters or {})
     if _number_filter_requires_positive(normalized_filters.get("live_burdens", "")):
         normalized_allowed = None if allowed_codes is None else {str(code).strip().upper() for code in allowed_codes}
@@ -4031,7 +4048,9 @@ async def query_subject_profiles(
     return profiles, int(rows[0]["total_rows"]) if rows else 0
 
 
-async def subject_overview(kind: str = "person", allowed_codes: Iterable[str] | None = None) -> dict[str, Any]:
+async def subject_overview(
+    kind: str = "person", allowed_codes: Iterable[str] | None = None, tag_owners: Iterable[str] | None = None
+) -> dict[str, Any]:
     """Aggregates over the whole archive in one pass, for the page's summary cards and column widths.
 
     ``subjects`` / ``with_visura`` / ``buildings`` / ``land`` / ``value_share`` are the card totals; ``widest`` holds the
@@ -4039,6 +4058,7 @@ async def subject_overview(kind: str = "person", allowed_codes: Iterable[str] | 
     to the widest value without loading the rows.
     """
     params = _subject_kind_params(kind)
+    params["tag_owners"] = sorted(set(tag_owners or [SUBJECT_TAG_SYSTEM_OWNER]))
     params["codes"] = None if allowed_codes is None else sorted({str(code).strip().upper() for code in allowed_codes})
     istat = postgresql.dialect().identifier_preparer.quote_schema(DATABASE_ISTAT_SCHEMA)
 
@@ -6612,7 +6632,7 @@ async def set_subject_favorite(user_id: str, subject_type: str, subject_code: st
         await session.commit()
 
 
-# --- tags: shared labels that group persons and companies -----------------------------------------------------------
+# --- tags: private user labels and system-derived subject groups ----------------------------------------------------
 
 SUBJECT_TAG_MAX_LENGTH = 40
 SUBJECT_TAGS_PER_SUBJECT = 20
@@ -6642,13 +6662,19 @@ def _subject_tag_kind(kind: str) -> str:
     return kind
 
 
-async def get_subject_tags(kind: str, code: str) -> list[str]:
-    """The tags of one person or company, in alphabetical order."""
+async def get_subject_tags(kind: str, code: str, user: Optional[str] = None) -> list[str]:
+    """One user's tags plus public system-derived tags, in alphabetical order."""
+    owners = sorted({str(user or SUBJECT_TAG_SYSTEM_OWNER), SUBJECT_TAG_SYSTEM_OWNER})
     async with _get_session_factory()() as session:
         result = await session.execute(
-            select(SubjectTag.tag)
-            .where(SubjectTag.subject_type == _subject_tag_kind(kind), SubjectTag.subject_code == code)
-            .order_by(SubjectTag.tag_key)
+            text(
+                "SELECT DISTINCT ON (tag_key) tag FROM subject_tag "
+                "WHERE subject_type = :kind AND subject_code = :code "
+                "AND owner_user_id = ANY(CAST(:owners AS text[])) "
+                "ORDER BY tag_key, (owner_user_id = :user) DESC, created_at"
+            ),
+            {"kind": _subject_tag_kind(kind), "code": code, "owners": owners,
+             "user": str(user or SUBJECT_TAG_SYSTEM_OWNER)},
         )
         return [str(tag) for tag in result.scalars()]
 
@@ -6656,7 +6682,7 @@ async def get_subject_tags(kind: str, code: str) -> list[str]:
 async def set_subject_tags(kind: str, code: str, tags: Iterable[Any], user: Optional[str] = None) -> list[str]:
     """Replace the tags of one subject with ``tags`` (case-insensitive duplicates collapse, the first spelling wins).
 
-    A tag that is already on the subject keeps its stored spelling and author. Returns the tags now stored.
+    A tag that is already in this user's set keeps its stored spelling. Other users' tags are untouched.
     """
     kind = _subject_tag_kind(kind)
     wanted: dict[str, str] = {}
@@ -6665,32 +6691,35 @@ async def set_subject_tags(kind: str, code: str, tags: Iterable[Any], user: Opti
         wanted.setdefault(key, label)
     if len(wanted) > SUBJECT_TAGS_PER_SUBJECT:
         raise ValueError(f"al massimo {SUBJECT_TAGS_PER_SUBJECT} tag per profilo")
+    owner = str(user or SUBJECT_TAG_SYSTEM_OWNER)
     async with _get_session_factory()() as session:
         if wanted:
             await _ensure_subject_profile(session, kind, code)
         await session.execute(
             text(
                 "DELETE FROM subject_tag WHERE subject_type = :kind AND subject_code = :code "
-                "AND NOT (tag_key = ANY(CAST(:keys AS text[])))"
+                "AND owner_user_id = :owner AND NOT (tag_key = ANY(CAST(:keys AS text[])))"
             ),
-            {"kind": kind, "code": code, "keys": sorted(wanted)},
+            {"kind": kind, "code": code, "owner": owner, "keys": sorted(wanted)},
         )
         for key, label in wanted.items():
             await session.execute(
                 text(
-                    "INSERT INTO subject_tag (subject_type, subject_code, tag_key, tag, created_by, created_at) "
-                    "VALUES (:kind, :code, :key, :tag, :user, :now) ON CONFLICT DO NOTHING"
+                    "INSERT INTO subject_tag (subject_type, subject_code, owner_user_id, tag_key, tag, created_by, created_at) "
+                    "VALUES (:kind, :code, :owner, :key, :tag, :user, :now) ON CONFLICT DO NOTHING"
                 ),
-                {"kind": kind, "code": code, "key": key, "tag": label, "user": user, "now": datetime.now(timezone.utc)},
+                {"kind": kind, "code": code, "owner": owner, "key": key, "tag": label,
+                 "user": user, "now": datetime.now(timezone.utc)},
             )
         await session.commit()
-    return await get_subject_tags(kind, code)
+    return await get_subject_tags(kind, code, user)
 
 
 async def tag_subjects(kind: str, codes: Iterable[str], tag: str, user: Optional[str] = None) -> int:
     """Add ``tag`` to every code (those that already have it are left alone); returns how many were newly tagged."""
     kind = _subject_tag_kind(kind)
     key, label = normalize_tag(tag)
+    owner = str(user or SUBJECT_TAG_SYSTEM_OWNER)
     codes = sorted({str(c).strip().upper() for c in codes if str(c).strip()})
     if not codes:
         return 0
@@ -6699,18 +6728,19 @@ async def tag_subjects(kind: str, codes: Iterable[str], tag: str, user: Optional
             await _ensure_subject_profile(session, kind, code)
         result = await session.execute(
             text(
-                "INSERT INTO subject_tag (subject_type, subject_code, tag_key, tag, created_by, created_at) "
-                "SELECT :kind, c, :key, :tag, :user, :now FROM unnest(CAST(:codes AS text[])) AS c "
+                "INSERT INTO subject_tag (subject_type, subject_code, owner_user_id, tag_key, tag, created_by, created_at) "
+                "SELECT :kind, c, :owner, :key, :tag, :user, :now FROM unnest(CAST(:codes AS text[])) AS c "
                 "ON CONFLICT DO NOTHING"
             ),
-            {"kind": kind, "key": key, "tag": label, "user": user, "now": datetime.now(timezone.utc), "codes": codes},
+            {"kind": kind, "owner": owner, "key": key, "tag": label, "user": user,
+             "now": datetime.now(timezone.utc), "codes": codes},
         )
         await session.commit()
         return int(result.rowcount or 0)
 
 
-async def untag_subjects(kind: str, codes: Iterable[str], tag: str) -> int:
-    """Remove ``tag`` from every code that has it; returns how many lost it."""
+async def untag_subjects(kind: str, codes: Iterable[str], tag: str, user: Optional[str] = None) -> int:
+    """Remove this user's ``tag`` from every code; other users' and system tags are unchanged."""
     kind = _subject_tag_kind(kind)
     key, _label = normalize_tag(tag)
     codes = sorted({str(c).strip().upper() for c in codes if str(c).strip()})
@@ -6719,28 +6749,32 @@ async def untag_subjects(kind: str, codes: Iterable[str], tag: str) -> int:
     async with _get_session_factory()() as session:
         result = await session.execute(
             text(
-                "DELETE FROM subject_tag WHERE subject_type = :kind AND tag_key = :key "
+                "DELETE FROM subject_tag WHERE subject_type = :kind AND tag_key = :key AND owner_user_id = :owner "
                 "AND subject_code = ANY(CAST(:codes AS text[]))"
             ),
-            {"kind": kind, "key": key, "codes": codes},
+            {"kind": kind, "key": key, "owner": str(user or SUBJECT_TAG_SYSTEM_OWNER), "codes": codes},
         )
         await session.commit()
         return int(result.rowcount or 0)
 
 
-async def list_subject_tags(kind: str, allowed_codes: Iterable[str] | None = None) -> list[dict[str, Any]]:
-    """Tags in use for one kind, optionally scoped to records owned by one account."""
+async def list_subject_tags(
+    kind: str, allowed_codes: Iterable[str] | None = None, tag_owners: Iterable[str] | None = None
+) -> list[dict[str, Any]]:
+    """Tags visible to the specified owners, optionally limited to a set of subject codes."""
     kind = _subject_tag_kind(kind)
     codes = None if allowed_codes is None else sorted({str(code).strip().upper() for code in allowed_codes})
+    owners = sorted(set(tag_owners or [SUBJECT_TAG_SYSTEM_OWNER]))
     async with _get_session_factory()() as session:
         rows = (
             await session.execute(
                 text(
                     "SELECT (array_agg(tag ORDER BY created_at))[1] AS tag, count(*) AS subjects FROM subject_tag "
-                    "WHERE subject_type = :kind AND (CAST(:codes AS text[]) IS NULL "
-                    "OR subject_code = ANY(CAST(:codes AS text[]))) GROUP BY tag_key ORDER BY count(*) DESC, tag_key"
+                    "WHERE subject_type = :kind AND owner_user_id = ANY(CAST(:owners AS text[])) "
+                    "AND (CAST(:codes AS text[]) IS NULL OR subject_code = ANY(CAST(:codes AS text[]))) "
+                    "GROUP BY tag_key ORDER BY count(*) DESC, tag_key"
                 ),
-                {"kind": kind, "codes": codes},
+                {"kind": kind, "codes": codes, "owners": owners},
             )
         ).all()
     return [{"tag": str(tag), "count": int(count)} for tag, count in rows]

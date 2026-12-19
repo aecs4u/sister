@@ -158,3 +158,4 @@ a.mappale-sub:focus-visible { outline: 2px solid var(--bs-success); outline-offs
 .visura-history-by-aspect tr.visura-aspect-start > * { border-top: 2px solid var(--bs-border-color); }
 .visura-history-by-aspect th[scope="rowgroup"] { background: var(--bs-tertiary-bg); }
 .visura-history-periods > summary { cursor: pointer; }
+.subject-omi-unavailable .document-land-map-kpis > article:first-child { display: none; }

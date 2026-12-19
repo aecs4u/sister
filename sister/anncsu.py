@@ -28,6 +28,7 @@ WHERE a.cadastral_code = $1 AND upper(a.street) = $2 AND a.civic_number = ANY($3
 LIMIT 20
 """
 _CACHE: dict[tuple[str, str], dict | None] = {}
+_CACHE_MAX_ENTRIES = 1000
 _RETRY_AT = 0.0  # after a connection failure the database is not tried again for a while
 _RETRY_SECONDS = 60.0
 
@@ -108,4 +109,6 @@ async def anncsu_position(municipality_code: str, address: str, *, timeout: floa
         numbers = [str(number) for number in sorted({row["civic_number"] for row in rows})]
         hit = {"lat": latitude, "lng": longitude, "label": f"{rows[0]['odonimo']} {'-'.join(numbers)}"}
     _CACHE[key] = hit
+    while len(_CACHE) > _CACHE_MAX_ENTRIES:
+        _CACHE.pop(next(iter(_CACHE)))
     return hit

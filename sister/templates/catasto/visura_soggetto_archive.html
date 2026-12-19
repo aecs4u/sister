@@ -114,8 +114,10 @@
 {% block content %}
 {# ── Hero ───────────────────────────────────────────────────────────────── #}
 {% set _hero_title = (_sogg.Cognome ~ ' ' ~ (_sogg.Nome or ''))|trim if _sogg.Cognome else (doc.oggetto or ('Visura Soggetto ' ~ _variant_label)) %}
-{% call hero_section(_hero_title, 'fa-building' if _query_only and subject_route_prefix == '/companies' else 'fa-user', documents_url|default('/documents'), 'Documenti',
-                     breadcrumb_parent='Documenti', breadcrumb_current='Visura Soggetto',
+{% set _archive_parent = 'Persone' if subject_route_prefix|default('') == '/persons' else ('Società' if subject_route_prefix|default('') == '/companies' else 'Documenti') %}
+{% set _archive_parent_url = '/persons/' if subject_route_prefix|default('') == '/persons' else ('/companies/' if subject_route_prefix|default('') == '/companies' else '/documents') %}
+{% call hero_section(_hero_title, 'fa-building' if _query_only and subject_route_prefix == '/companies' else 'fa-user', _archive_parent_url, _archive_parent,
+                     breadcrumb_parent=_archive_parent, breadcrumb_current='Visura Soggetto',
                      extra_class='page-hero-soggetto', actions=subject_report_actions|default(none)) %}
 {% if _query_only %}
 Visura soggetto — elenco immobili dalla ricerca per soggetto{% if doc.tipo_catasto %} — Catasto {{ doc.tipo_catasto }}{% endif %}{% if doc.queried_at %} — {{ doc.queried_at }}{% endif %}

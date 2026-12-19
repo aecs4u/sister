@@ -78,7 +78,7 @@ async def _cached(key: tuple, producer):
         return hit[1]
     value = await producer()
     if value is not None:
-        if len(_cache) > 512:
+        if len(_cache) >= 512:
             _cache.pop(next(iter(_cache)))
         _cache[key] = (time.monotonic(), value)
     return value

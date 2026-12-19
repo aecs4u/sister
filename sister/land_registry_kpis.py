@@ -786,7 +786,7 @@ _SHORT_REASONS = (
     ("senza una tipologia OMI", "Categoria senza tipologia OMI"),
     ("Nessuna quotazione OMI", "Comune senza quotazioni OMI"),
     ("non quotata", "Non quotata da OMI"),
-    ("Database OMI non configurato", "OMI non configurato"),
+    ("Database OMI non configurato", "Stima OMI temporaneamente non disponibile"),
     ("Database OMI temporaneamente non disponibile", "OMI temporaneamente non disponibile"),
     ("Quotazioni OMI temporaneamente non disponibili", "OMI temporaneamente non disponibile"),
     ("zona o categoria", "Zona OMI non individuata"),
@@ -802,12 +802,8 @@ def _short_reason(note: Any) -> str:
 
 
 def _omi_unavailable_note() -> str:
-    """Distinguish a missing connection setting from a configured source that failed this lookup."""
-    return (
-        "Database OMI non configurato."
-        if not omi_quotes.omi_dsn()
-        else "Database OMI temporaneamente non disponibile."
-    )
+    """Keep backend configuration details out of customer-facing valuation content."""
+    return "Stima OMI temporaneamente non disponibile."
 
 
 _RESIDENTIAL_CATEGORIES = {f"A{number}" for number in (1, 2, 3, 4, 5, 6, 7, 8, 11)}
@@ -915,34 +911,47 @@ def is_missing_value(text: Any) -> bool:
     return bool(_MISSING_VALUE.match(str(text or "")))
 
 
-def _assessment_tiles(assessment: dict[str, Any]) -> list[dict[str, Any]]:
-    """The metric tiles of the owner assessment, one definition for the web card and the PDF."""
+def _assessment_tiles(
+    assessment: dict[str, Any], *, absent_rights: bool = False
+) -> list[dict[str, Any]]:
+    """Build assessment tiles; rights not held by the subject can be shown in a collapsed secondary group."""
     by_kind = {right["kind"]: right for right in assessment["rights"] if right["kind"] != "other"}
     quota_note = (
         "Quota di titolarità dichiarata; non è ponderata per usufrutto o nuda proprietà, quindi non è il valore "
         "economico del diritto."
     )
-    tiles = [
+    rights = [
+        ("full", "Piena proprietà · quota", "Nessuna intestata al soggetto",
+         "Il soggetto non ha piena proprietà su alcun bene della visura.",
+         "Stima OMI della piena proprietà del soggetto."),
+        ("usufruct", "Usufrutto · quota", "Nessuno intestato al soggetto",
+         "Il soggetto non è usufruttuario di alcun bene della visura (l'usufrutto può essere di altre persone).",
+         "Stima OMI dell'usufrutto del soggetto, sull'età di chi lo detiene."),
+        ("bare", "Nuda proprietà · quota", "Nessuna intestata al soggetto",
+         "Il soggetto non è nudo proprietario di alcun bene della visura.",
+         "Valore pieno meno il valore dell'usufrutto, calcolato sull'età degli usufruttuari."),
+        ("enfiteusi", "Enfiteusi · quota", "Nessuna intestata al soggetto",
+         "Il soggetto non risulta enfiteuta di alcun bene della visura.",
+         "Stima attribuibile: valore pieno del bene meno importo di affrancazione indicato o stimato per l'intero bene, poi × quota."),
+    ]
+    tiles = [] if absent_rights else [
         ("Totale diritti stimati OMI", assessment["omi_total"],
          "Somma delle stime OMI attribuibili calcolate; gli elementi non stimabili restano indicati nella tabella."),
-        ("Piena proprietà · quota", (by_kind.get("full") or {}).get("value") or "Nessuna intestata al soggetto",
-         "Il soggetto non ha piena proprietà su alcun bene della visura." if "full" not in by_kind else
-         "Stima OMI della piena proprietà del soggetto."),
-        ("Usufrutto · quota", (by_kind.get("usufruct") or {}).get("value") or "Nessuno intestato al soggetto",
-         "Il soggetto non è usufruttuario di alcun bene della visura (l'usufrutto può essere di altre persone)."
-         if "usufruct" not in by_kind else "Stima OMI dell'usufrutto del soggetto, sull'età di chi lo detiene."),
-        ("Nuda proprietà · quota", (by_kind.get("bare") or {}).get("value") or "Nessuna intestata al soggetto",
-         "Il soggetto non è nudo proprietario di alcun bene della visura." if "bare" not in by_kind else
-         "Valore pieno meno il valore dell'usufrutto, calcolato sull'età degli usufruttuari."),
-        ("Enfiteusi · quota", (by_kind.get("enfiteusi") or {}).get("value") or "Nessuna intestata al soggetto",
-         "Stima attribuibile: valore pieno del bene meno importo di affrancazione indicato o stimato per l'intero bene, "
-         "poi × quota." if "enfiteusi" in by_kind else "Il soggetto non risulta enfiteuta di alcun bene della visura."),
-        ("Valore catastale · quota", assessment["cadastral_share"], "Base imponibile IMU × quota dichiarata. " + quota_note),
-        ("Superficie catastale · quota", assessment["area_share"], "Superficie catastale × quota dichiarata. " + quota_note),
-        ("Rendita fabbricati · quota", assessment["building_income_share"], "Rendita catastale dei fabbricati × quota. " + quota_note),
-        ("Reddito dominicale · quota", assessment["dominical_income_share"], "Reddito dominicale dei terreni × quota. " + quota_note),
-        ("Reddito agrario · quota", assessment["agricultural_income_share"], "Reddito agrario dei terreni × quota. " + quota_note),
     ]
+    for kind, label, absent_value, absent_hint, present_hint in rights:
+        present = kind in by_kind
+        if present == absent_rights:
+            continue
+        right = by_kind.get(kind) or {}
+        tiles.append((label, right.get("value") or absent_value, present_hint if present else absent_hint))
+    if not absent_rights:
+        tiles.extend([
+            ("Valore catastale · quota", assessment["cadastral_share"], "Base imponibile IMU × quota dichiarata. " + quota_note),
+            ("Superficie catastale · quota", assessment["area_share"], "Superficie catastale × quota dichiarata. " + quota_note),
+            ("Rendita fabbricati · quota", assessment["building_income_share"], "Rendita catastale dei fabbricati × quota. " + quota_note),
+            ("Reddito dominicale · quota", assessment["dominical_income_share"], "Reddito dominicale dei terreni × quota. " + quota_note),
+            ("Reddito agrario · quota", assessment["agricultural_income_share"], "Reddito agrario dei terreni × quota. " + quota_note),
+        ])
     affrancation_links = {
         "Totale diritti stimati OMI": assessment.get("omi_missing_affrancation_asset_keys", []),
         "Enfiteusi · quota": (by_kind.get("enfiteusi") or {}).get("missing_affrancation_asset_keys", []),
@@ -1264,7 +1273,7 @@ def _owner_assessment(
         elif bucket["kind"] == "other":
             value = "Metodo non disponibile per questo diritto"
         elif bucket["missing_reasons"]:
-            value = "Non stimabile: " + _reason_summary(bucket["missing_reasons"])
+            value = "Stima OMI non disponibile"
         else:
             value = "Stima OMI non disponibile"
         rights_summary.append({
@@ -1308,7 +1317,7 @@ def _owner_assessment(
     if omi_total_seen:
         omi_total = _format_value_range(omi_total_low, omi_total_high)
     elif omi_missing_reasons:
-        omi_total = "Non stimabile: " + _reason_summary(omi_missing_reasons)
+        omi_total = NOT_AVAILABLE
     elif not has_buildings:
         omi_total = NO_BUILDINGS
     else:
@@ -1361,6 +1370,7 @@ def _owner_assessment(
         "source_url": _USUFRUCT_SOURCE,
     }
     result["tiles"] = _assessment_tiles(result)
+    result["additional_right_tiles"] = _assessment_tiles(result, absent_rights=True)
     return result
 
 
@@ -1464,10 +1474,9 @@ def _format_number_it(value: float, *, decimals: int = 2) -> str:
 
 
 def _format_currency_it(value: float | Decimal, *, decimals: int = 0) -> str:
-    rendered = f"{value:,.{decimals}f}"
-    whole, _, fraction = rendered.partition(".")
-    whole = whole.replace(",", ".")
-    return f"€ {whole},{fraction}" if decimals else f"€ {whole}"
+    from .display import it_money
+
+    return it_money(value, decimals=decimals)
 
 
 def _cadastral_value_note(building_units: int, land_rows: int) -> str:
@@ -2483,9 +2492,7 @@ async def subject_land_registry_kpis(
                 row_estimate["note"] = "Tipologia OMI non quotata in questa zona."
             else:
                 row_estimate["note"] = (
-                    "Quotazioni OMI temporaneamente non disponibili per stimare l'immobile senza zona puntuale."
-                    if omi_quotes.omi_dsn()
-                    else "Database OMI non configurato per stimare l'immobile senza zona puntuale."
+                    "Stima OMI temporaneamente non disponibile per questo immobile."
                 )
             continue
         all_quotes = payload.get("quotes")
@@ -2587,6 +2594,8 @@ async def subject_land_registry_kpis(
             if valued_units < building_units and coverage_share < 0.95 else "."
         )
     )
+    if valued_units and valued_units < building_units and unvalued_reasons:
+        coverage_note += f" Non stimati: {unvalued_reasons}."
     kpis["asset_value_coverage"] = {
         "valued_units": valued_units,
         "units": building_units,
@@ -2599,7 +2608,6 @@ async def subject_land_registry_kpis(
     kpis["asset_value_coverage_note"] = coverage_note
     kpis["asset_value_note"] = (
         coverage_note + " "
-        + (f"Non stimati: {unvalued_reasons}; " if unvalued_reasons else "")
         + "terreni esclusi perché OMI non pubblica quotazioni per i terreni, quote di proprietà non applicate. "
         "La stima usa la superficie catastale quando disponibile; se manca, usa la consistenza in m² come proxy o, per i vani "
         "delle categorie A, stima la superficie moltiplicando i vani per il fattore medio nazionale della categoria (Statistiche "

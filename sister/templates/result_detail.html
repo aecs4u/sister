@@ -201,7 +201,7 @@
   {% if result.kind != 'dossier' and result.status in ('failed', 'error', 'no_match') %}
   <div class="d-flex flex-wrap gap-2 mb-4 no-print">
     {% if result.request_type %}<a class="btn btn-outline-secondary btn-sm" href="/results?request_type={{ result.request_type|urlencode }}&amp;status={{ result.status|urlencode }}"><i class="fas fa-list me-1" aria-hidden="true"></i>Altre richieste dello stesso tipo e stato</a>{% endif %}
-    <a class="btn btn-outline-primary btn-sm" href="/forms"><i class="fas fa-clipboard-list me-1" aria-hidden="true"></i>Invia una nuova richiesta</a>
+    {% if request.app.state.query_catalog_usable is not sameas false %}<a class="btn btn-outline-primary btn-sm" href="/forms"><i class="fas fa-clipboard-list me-1" aria-hidden="true"></i>Invia una nuova richiesta</a>{% endif %}
   </div>
   {% endif %}
 
@@ -487,9 +487,8 @@
   {{ related_pages("Collegamenti correlati", [
       ("/results", "Tutti i risultati", "Torna all'elenco filtrato delle richieste eseguite.", "fa-database"),
       ("/documents", "Documenti", "Consulta i file scaricati associati alle risposte.", "fa-folder-tree"),
-      ("/dossiers", "Dossier", "Consulta i dati completi delle richieste salvate.", "fa-folder-open"),
-      ("/forms", "Invia un'altra richiesta", "Apri i moduli per una singola richiesta o un workflow.", "fa-clipboard-list")
-  ]) }}
+      ("/dossiers", "Dossier", "Consulta i dati completi delle richieste salvate.", "fa-folder-open")
+  ] + ([ ("/forms", "Invia un'altra richiesta", "Apri i moduli per una singola richiesta o un workflow.", "fa-clipboard-list") ] if request.app.state.query_catalog_usable is not sameas false else [])) }}
 
   {% else %}
   <div class="alert alert-warning">
@@ -1205,7 +1204,7 @@
 
             var parts = [];
             if (queued)        parts.push('<span class="badge bg-success me-1">' + queued + ' accodate</span>');
-            if (cached)        parts.push('<span class="badge bg-secondary me-1">' + cached + ' già in cache</span>');
+            if (cached)        parts.push('<span class="badge bg-secondary me-1">' + cached + ' già disponibile</span>');
             if (failed.length) parts.push('<span class="badge bg-danger me-1">' + failed.length + ' errori</span>');
             resultWrap.classList.remove('d-none');
             resultMsg.innerHTML = '<div class="d-flex flex-wrap gap-1 mb-2">' + parts.join('') + '</div>';

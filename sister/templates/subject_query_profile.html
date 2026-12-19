@@ -10,7 +10,7 @@
 <div class="container-fluid pt-4">
   <nav aria-label="breadcrumb" class="mb-3">
     <ol class="breadcrumb mb-0">
-      <li class="breadcrumb-item"><a href="/">Dashboard</a></li>
+      <li class="breadcrumb-item"><a href="/documents">Documenti</a></li>
       <li class="breadcrumb-item"><a href="{{ route_prefix }}/">{{ 'Aziende' if is_company else 'Persone' }}</a></li>
       <li class="breadcrumb-item active" aria-current="page">{{ profile.code }}</li>
     </ol>
@@ -23,6 +23,6 @@
     </div>
   </div>
 </div>
-{{ summary(profile, route_prefix) }}
-{{ parcels(profile) }}
+{{ summary(profile, route_prefix, user=user, query_catalog_usable=request.app.state.query_catalog_usable is not sameas false) }}
+{{ parcels(profile, user=user) }}
 {% endblock %}

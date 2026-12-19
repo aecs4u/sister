@@ -5,12 +5,18 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .passwords import hash_password, is_hashed_password, verify_local_password
 
 logger = logging.getLogger("sister")
+
+# Login identifiers can be attacker-controlled, including misses. A TTL alone does not bound
+# this cache because untouched expired entries otherwise remain resident indefinitely.
+_USER_LOOKUP_CACHE_MAX_ENTRIES = 2048
+_USER_LOOKUP_CACHE_MAX_KEY_LENGTH = 320
 
 
 def parse_users_file(path: Path) -> dict[str, tuple[str, str]]:
@@ -44,7 +50,7 @@ class LocalUserDirectory:
     def __init__(self, admin_usernames: set[str] | None = None, cache_seconds: float = 30.0) -> None:
         self.admin_usernames = {name.strip().casefold() for name in (admin_usernames or set()) if name.strip()}
         self.cache_seconds = cache_seconds
-        self._cache: dict[str, tuple[float, object | None]] = {}
+        self._cache: OrderedDict[str, tuple[float, object | None]] = OrderedDict()
         self._dummy_hash: str | None = None
 
     @staticmethod
@@ -91,11 +97,29 @@ class LocalUserDirectory:
         key = self._key(identifier)
         if not key:
             return None
+        # Very long user input should not occupy a permanent cache slot. Keep the lookup semantics
+        # unchanged; only skip caching the result for an oversized identifier.
+        cacheable = len(key) <= _USER_LOOKUP_CACHE_MAX_KEY_LENGTH
         now = time.monotonic()
-        cached = self._cache.get(key)
+        cached = self._cache.get(key) if cacheable else None
         if cached is not None and now - cached[0] < self.cache_seconds:
+            self._cache.move_to_end(key)
             return cached[1]
+        if cached is not None:
+            self._cache.pop(key, None)
         user = await self._find(identifier)
+        if not cacheable:
+            return user
+        # Opportunistically reclaim expired misses/hits before evicting a live entry.
+        expired = [
+            cached_key
+            for cached_key, (created_at, _cached_user) in self._cache.items()
+            if now - created_at >= self.cache_seconds
+        ]
+        for cached_key in expired:
+            self._cache.pop(cached_key, None)
+        while len(self._cache) >= _USER_LOOKUP_CACHE_MAX_ENTRIES:
+            self._cache.popitem(last=False)
         self._cache[key] = (now, user)
         return user
 

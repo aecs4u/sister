@@ -885,11 +885,7 @@ class SubjectNote(SQLModel, table=True):
 
 
 class SubjectTag(SQLModel, table=True):
-    """A shared label that groups person and company profiles (any signed-in user sees and edits the same tags).
-
-    ``tag_key`` is the casefolded tag, so "Politici" and "politici" are one tag; ``tag`` keeps the spelling of the
-    first user who wrote it. Several tags per subject, several subjects per tag.
-    """
+    """A private user label or a system-derived label attached to a person/company profile."""
 
     __tablename__ = "subject_tag"
     __table_args__ = (
@@ -899,10 +895,12 @@ class SubjectTag(SQLModel, table=True):
             name="fk_subject_tag_profile",
         ),
         sa.Index("ix_subject_tag_type_key", "subject_type", "tag_key"),
+        sa.Index("ix_subject_tag_owner", "owner_user_id", "subject_type", "tag_key"),
     )
 
     subject_type: str = Field(sa_column=Column(sa.String(16), primary_key=True))
     subject_code: str = Field(sa_column=Column(sa.String(16), primary_key=True))
+    owner_user_id: str = Field(sa_column=Column(sa.String(), primary_key=True))
     tag_key: str = Field(sa_column=Column(sa.String(40), primary_key=True))
     tag: str = Field(sa_column=Column(sa.String(40), nullable=False))
     created_by: Optional[str] = Field(default=None, sa_column=Column(sa.String(), nullable=True))

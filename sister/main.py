@@ -16,7 +16,9 @@ from .environment import load_environment
 load_environment()
 
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.exception_handlers import http_exception_handler as fastapi_http_exception_handler
+from fastapi.exception_handlers import request_validation_exception_handler as fastapi_request_validation_exception_handler
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 from rich.logging import RichHandler
@@ -239,6 +241,39 @@ async def _ensure_chrome_cdp() -> None:
 async def lifespan(app: FastAPI):
     global visura_service
     await init_db()
+    is_production = os.getenv("ENVIRONMENT", "development").strip().lower() == "production"
+    app.state.query_catalog_usable = False if is_production else None
+    if is_production:
+        try:
+            from .omi_quotes import omi_dsn
+
+            if not omi_dsn():
+                logger.error(
+                    "Stime OMI non disponibili: configurare OMI_POSTGRES_DSN o il DSN catastale/statistico di produzione"
+                )
+        except Exception as exc:  # noqa: BLE001 - optional valuation diagnostics must not block startup
+            logger.warning("Preflight OMI di produzione non riuscito: %s", type(exc).__name__)
+        try:
+            from . import purchases_billing
+            from .web import _query_product_prices
+
+            query_prices = await _query_product_prices()
+            has_visura_price = bool(query_prices) and any(
+                path == "/visura" or path.startswith("/visura/") for path in query_prices
+            )
+            app.state.query_catalog_usable = bool(
+                has_visura_price
+                and purchases_billing.wallet_backend() != "none"
+                and (os.getenv("SISTER_LINK_SECRET") or os.getenv("SECRET_KEY"))
+            )
+            if not has_visura_price:
+                logger.error("Query disabilitate: listino di produzione assente o senza prodotti /visura*")
+            if purchases_billing.wallet_backend() == "none":
+                logger.error("Query disabilitate: backend del portafoglio non configurato")
+            if not (os.getenv("SISTER_LINK_SECRET") or os.getenv("SECRET_KEY")):
+                logger.error("Consultazione dei risultati disabilitata: SISTER_LINK_SECRET/SECRET_KEY assente")
+        except Exception as exc:  # noqa: BLE001 - diagnostics must never prevent service startup
+            logger.warning("Preflight query di produzione non riuscito: %s", type(exc).__name__)
     _directory = getattr(app.state, "local_user_directory", None)
     if _directory is not None:
         # Offer the table's accounts (not only the file's) in the admin purchase form.
@@ -290,7 +325,7 @@ async def _reuse_previous(request: Request) -> None:
 
 
 app = FastAPI(
-    title="SISTER - Cadastral Data Service",
+    title="Sister by AECS4U - Cadastral Data Service",
     lifespan=lifespan,
     docs_url=None,
     redoc_url=None,
@@ -305,8 +340,24 @@ api_v1_router = APIRouter(prefix="/api/v1")
 
 @app.get("/robots.txt", include_in_schema=False)
 async def robots_txt():
-    """Keep this authenticated application and its user data out of search indexes."""
-    return PlainTextResponse("User-agent: *\nDisallow: /\n")
+    """Keep authenticated routes out of search indexes while allowing the public service landing page."""
+    return PlainTextResponse(
+        "User-agent: *\nDisallow: /\nAllow: /landing\nSitemap: https://sister.aecs4u.com/sitemap.xml\n",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
+
+
+@app.get("/sitemap.xml", include_in_schema=False)
+async def sitemap_xml():
+    """Index only the public landing page; authenticated routes and account data stay private."""
+    return PlainTextResponse(
+        '<?xml version="1.0" encoding="UTF-8"?>\n'
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'
+        "<url><loc>https://sister.aecs4u.com/landing</loc></url>"
+        "</urlset>\n",
+        media_type="application/xml",
+        headers={"Cache-Control": "public, max-age=86400"},
+    )
 
 
 @app.get("/favicon.ico", include_in_schema=False)
@@ -329,7 +380,7 @@ async def security_txt(request: Request):
     )
 
 # Delivery: compress HTML/JSON; exclude SSE and, where the installed Starlette supports the option, already-compressed
-# formats. Versioned theme assets (?v=) are immutable; SISTER's own static files are revalidated through their ETag.
+# formats. Versioned theme and SISTER assets (?v=) are immutable; unversioned assets are revalidated through their ETag.
 from starlette.middleware.base import BaseHTTPMiddleware  # noqa: E402
 from starlette.middleware.gzip import DEFAULT_EXCLUDED_CONTENT_TYPES, GZipMiddleware  # noqa: E402
 
@@ -362,7 +413,10 @@ class StaticCacheMiddleware(BaseHTTPMiddleware):
                 versioned_theme_asset = cache_busted and request.url.path.startswith(
                     ("/static/aecs4u-theme/", "/static/aecs4u-auth/")
                 )
-                long_lived = versioned_vendor or versioned_theme_asset
+                versioned_sister_asset = cache_busted and not request.url.path.startswith(
+                    ("/static/vendor/", "/static/aecs4u-theme/", "/static/aecs4u-auth/")
+                )
+                long_lived = versioned_vendor or versioned_theme_asset or versioned_sister_asset
                 # Unversioned files (sister.css, sister_forms.js...) are revalidated via ETag so edits show up at once.
                 response.headers.setdefault(
                     "Cache-Control", "public, max-age=31536000, immutable" if long_lived else "no-cache"
@@ -432,7 +486,30 @@ async def swagger_ui(_user=Depends(_docs_auth)):
 async def redoc_ui(_user=Depends(_docs_auth)):
     from fastapi.openapi.docs import get_redoc_html
 
-    return get_redoc_html(openapi_url="/openapi.json", title=f"{app.title} - ReDoc")
+    response = get_redoc_html(openapi_url="/openapi.json", title=f"{app.title} - ReDoc")
+    html = response.body.decode("utf-8")
+    html = html.replace("<html>", '<html lang="it">', 1)
+    html = html.replace(
+        "<body>",
+        '''<body>
+    <header style="padding:1rem 2rem;background:#17324d;color:#fff">
+      <a href="/" style="color:inherit">SISTER</a>
+      <h1 style="margin:.75rem 0 0">Documentazione API</h1>
+      <p style="margin:.25rem 0 0">Esplora le operazioni disponibili in SISTER.</p>
+    </header>
+    <main id="redoc-container">''',
+        1,
+    )
+    html = html.replace("    <script", "    </main>\n    <script", 1)
+    return HTMLResponse(
+        content=html,
+        status_code=response.status_code,
+        headers={
+            key: value
+            for key, value in response.headers.items()
+            if key.lower() not in {"content-length", "content-type"}
+        },
+    )
 
 
 @app.exception_handler(StarletteHTTPException)
@@ -466,12 +543,20 @@ async def _http_exception_handler(request: Request, exc: StarletteHTTPException)
             status_code=500,
             headers={"X-Request-ID": request_id, "Cache-Control": "no-store"},
         )
-    if wants_html and theme is not None and exc.status_code in (401, 403, 404):
+    if wants_html and theme is not None and 400 <= exc.status_code < 600:
         try:
+            user = getattr(request.state, "user", None)
+            if user is None and exc.status_code in (403, 404):
+                try:
+                    from .web import _optional_user
+
+                    user = await _optional_user(request)
+                except Exception:  # an auth outage must not prevent a useful error page
+                    user = None
             response = theme.render(
                 "error.html",
                 request,
-                user=getattr(request.state, "user", None),
+                user=user,
                 status_code=exc.status_code,
                 detail=exc.detail if isinstance(exc.detail, str) else "",
             )
@@ -480,6 +565,37 @@ async def _http_exception_handler(request: Request, exc: StarletteHTTPException)
         except Exception:  # never let the error page itself fail the request
             logger.exception("Rendering error.html failed")
     return await fastapi_http_exception_handler(request, exc)
+
+
+@app.exception_handler(RequestValidationError)
+async def _validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Render browser form validation failures with the app shell; preserve JSON for API clients."""
+    wants_html = "text/html" in request.headers.get("accept", "") and not request.url.path.startswith(
+        ("/auth", "/api", "/health")
+    )
+    theme = getattr(request.app.state, "theme_setup", None)
+    if wants_html and theme is not None:
+        try:
+            user = getattr(request.state, "user", None)
+            if user is None:
+                try:
+                    from .web import _optional_user
+
+                    user = await _optional_user(request)
+                except Exception:  # an auth outage must not prevent a useful error page
+                    user = None
+            response = theme.render(
+                "error.html",
+                request,
+                user=user,
+                status_code=422,
+                detail="",
+            )
+            response.status_code = 422
+            return response
+        except Exception:  # never let the error page itself fail the request
+            logger.exception("Rendering validation error page failed")
+    return await fastapi_request_validation_exception_handler(request, exc)
 
 
 @app.exception_handler(Exception)
@@ -555,7 +671,7 @@ def _mount_report_sharing(app: FastAPI, auth_dependency) -> bool:
         from aecs4u_email import create_report_sharing_router
 
         accepted = inspect.signature(create_report_sharing_router).parameters
-        options: dict = {"auth_dependency": auth_dependency, "app_name": "SISTER"}
+        options: dict = {"auth_dependency": auth_dependency, "app_name": "Sister by AECS4U"}
         if "public_base_url" in accepted:
             options["public_base_url"] = _public_base_url
         if "authorize_report_path" in accepted:
@@ -593,7 +709,7 @@ try:
         _clerk_configured = bool(_clerk_publishable_key.strip() and os.getenv("CLERK_SECRET_KEY", "").strip())
         auth_config = AuthConfig(
             AECS4U_SITE_ID="sister",
-            AECS4U_SITE_NAME="SISTER",
+            AECS4U_SITE_NAME="Sister by AECS4U",
             AUTH_MODE="clerk_and_local" if _clerk_configured else "local",
             CLERK_AFTER_SIGN_IN_URL="/",
             CLERK_AFTER_SIGN_UP_URL="/",
@@ -726,9 +842,9 @@ try:
             raise RuntimeError("Authentication setup failed; refusing startup") from e
         logger.warning("Errore configurazione auth: %s", e)
 
-    # --- Theme setup --- read the theme settings from env and provide SISTER's default logo.
+    # --- Theme setup --- read the theme settings from env and provide Sister by AECS4U's logo.
     theme_config = ThemeConfig()
-    theme_config.site_name = "Sister"
+    theme_config.site_name = "Sister · AECS4U"
     # Self-hosted vendor assets (sister/static/vendor): no render-blocking third-party CDN requests for the core UI.
     theme_config.bootstrap_css_url = "/static/vendor/bootstrap-5.3.2/css/bootstrap.min.css"
     theme_config.bootstrap_css_integrity = ""
@@ -738,9 +854,9 @@ try:
     theme_config.fontawesome_css_integrity = ""
     theme_config.fonts_css_url = "/static/vendor/fonts/fonts.css"  # Inter + Lexend, self-hosted
     if not theme_config.site_logo:
-        theme_config.site_logo = "/static/images/sister-logo.svg"
+        theme_config.site_logo = "/static/images/sister-logo.svg?v=20261219-brand"
     if not theme_config.favicon:
-        theme_config.favicon = "/static/icons/favicon.ico"
+        theme_config.favicon = "/static/icons/favicon.ico?v=20261219-brand"
     theme_setup = setup_theme(
         app,
         config=theme_config,
@@ -822,8 +938,9 @@ try:
         def _land_registry_override(name: str, media_type: str):
             path = _static_dir / "land_registry" / name
 
-            async def serve():
-                return FileResponse(path, media_type=media_type, headers={"Cache-Control": "no-cache"})
+            async def serve(request: Request):
+                cache_control = "public, max-age=31536000, immutable" if request.query_params.get("v") else "no-cache"
+                return FileResponse(path, media_type=media_type, headers={"Cache-Control": cache_control})
 
             return serve
 
@@ -1426,21 +1543,91 @@ async def _health_is_privileged(request: Request, x_api_key: Optional[str]) -> b
         return False
 
 
+def _process_resource_usage() -> dict[str, int | None]:
+    """Return best-effort process and container resource counters for privileged health checks."""
+    usage: dict[str, int | None] = {
+        "process_rss_bytes": None,
+        "process_peak_rss_bytes": None,
+        "process_user_cpu_microseconds": None,
+        "process_system_cpu_microseconds": None,
+        "container_used_bytes": None,
+        "container_limit_bytes": None,
+        "container_oom_events": None,
+        "container_oom_kill_events": None,
+        "container_memory_fail_count": None,
+    }
+    try:
+        for line in Path("/proc/self/status").read_text().splitlines():
+            if line.startswith("VmRSS:"):
+                usage["process_rss_bytes"] = int(line.split()[1]) * 1024
+                break
+    except (OSError, ValueError, IndexError):
+        pass
+    try:
+        import resource
+
+        # Linux reports ru_maxrss in KiB; the service runs on Linux in production.
+        stats = resource.getrusage(resource.RUSAGE_SELF)
+        usage["process_peak_rss_bytes"] = int(stats.ru_maxrss) * 1024
+        usage["process_user_cpu_microseconds"] = int(stats.ru_utime * 1_000_000)
+        usage["process_system_cpu_microseconds"] = int(stats.ru_stime * 1_000_000)
+    except (ImportError, OSError, ValueError):
+        pass
+
+    for key, candidates in {
+        "container_used_bytes": ("/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory/memory.usage_in_bytes"),
+        "container_limit_bytes": ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"),
+    }.items():
+        for path in candidates:
+            try:
+                value = Path(path).read_text().strip()
+                if value != "max":
+                    usage[key] = int(value)
+                    break
+            except (OSError, ValueError):
+                continue
+    # cgroup v2 reports OOM activity separately from the memory limit; cgroup v1 exposes failcnt.
+    try:
+        events = {}
+        for line in Path("/sys/fs/cgroup/memory.events").read_text().splitlines():
+            name, value = line.split(maxsplit=1)
+            events[name] = int(value)
+        usage["container_oom_events"] = events.get("oom")
+        usage["container_oom_kill_events"] = events.get("oom_kill")
+    except (OSError, ValueError):
+        for path in ("/sys/fs/cgroup/memory/memory.failcnt", "/sys/fs/cgroup/memory.failcnt"):
+            try:
+                usage["container_memory_fail_count"] = int(Path(path).read_text().strip())
+                break
+            except (OSError, ValueError):
+                continue
+    return usage
+
+
+@app.api_route("/health/live", methods=["GET", "HEAD"], include_in_schema=False)
+async def _health_liveness():
+    """Minimal process liveness used by Cloud Run while optional browser services are absent."""
+    return JSONResponse({"status": "ok"})
+
+
 @app.api_route("/health", methods=["GET", "HEAD"])
 async def _health_check(request: Request, x_api_key: Optional[str] = Header(default=None, alias="X-API-Key")):
+    """Sanitized readiness for public callers; component and resource details require an API key or admin session."""
     privileged = await _health_is_privileged(request, x_api_key)
     if visura_service is not None:
         response = await health_check(visura_service)
-        if privileged:
-            return response
-        try:
-            payload = response if isinstance(response, dict) else json.loads(response.body)
-            status = payload.get("status", "degraded")
-        except (ValueError, TypeError, AttributeError):
-            status = "degraded"
-        return JSONResponse({"status": status})
+        payload = json.loads(response.body)
+        if not privileged:
+            healthy = response.status_code == 200 and payload.get("status") == "ok"
+            return JSONResponse({"status": "ok" if healthy else "unavailable"}, status_code=200 if healthy else 503)
+        payload["resource_usage"] = _process_resource_usage()
+        return JSONResponse(
+            payload,
+            status_code=response.status_code,
+            headers={key: value for key, value in response.headers.items() if key.lower() not in {"content-length", "content-type"}},
+        )
     if not privileged:
-        return JSONResponse({"status": "degraded"})
+        return JSONResponse({"status": "unavailable"}, status_code=503)
     db_stats = await count_responses()
     return JSONResponse(
         {
@@ -1451,7 +1638,9 @@ async def _health_check(request: Request, x_api_key: Optional[str] = Header(defa
             "queue_size": 0,
             "pending_requests": 0,
             "database": db_stats,
-        }
+            "resource_usage": _process_resource_usage(),
+        },
+        status_code=503,
     )
 
 

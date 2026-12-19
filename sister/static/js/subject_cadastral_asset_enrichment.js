@@ -100,18 +100,35 @@
         }
         var metricRow = document.createElement('div');
         metricRow.className = 'row row-cols-2 row-cols-md-3 g-2 mb-2';
-        (assessment.tiles || []).forEach(function (metric) {
-            var column = document.createElement('div');
-            column.className = 'col';
-            var tile = document.createElement('div');
-            tile.className = 'h-100 rounded border bg-light px-2 py-2';
-            textNode(tile, 'div', 'small text-muted', metric.label || '');
-            textNode(tile, 'div', metric.missing ? 'small text-muted' : 'fw-semibold small', metric.value || '');
-            tile.title = metric.hint || '';
-            column.appendChild(tile);
-            metricRow.appendChild(column);
-        });
+        function appendMetricTiles(target, metrics) {
+            (metrics || []).forEach(function (metric) {
+                var column = document.createElement('div');
+                column.className = 'col';
+                var tile = document.createElement('div');
+                tile.className = 'h-100 rounded border bg-light px-2 py-2';
+                textNode(tile, 'div', 'small text-muted', metric.label || '');
+                textNode(tile, 'div', metric.missing ? 'small text-muted' : 'fw-semibold small', metric.value || '');
+                tile.title = metric.hint || '';
+                column.appendChild(tile);
+                target.appendChild(column);
+            });
+        }
+        appendMetricTiles(metricRow, assessment.tiles);
         section.appendChild(metricRow);
+        var additionalRights = assessment.additional_right_tiles || [];
+        if (additionalRights.length) {
+            var additional = document.createElement('details');
+            additional.className = 'small mt-2';
+            var summary = document.createElement('summary');
+            summary.className = 'text-muted py-1';
+            summary.textContent = 'Mostra i diritti non presenti (' + additionalRights.length + ')';
+            additional.appendChild(summary);
+            var additionalRow = document.createElement('div');
+            additionalRow.className = 'row row-cols-2 row-cols-md-3 g-2 mt-1';
+            appendMetricTiles(additionalRow, additionalRights);
+            additional.appendChild(additionalRow);
+            section.appendChild(additional);
+        }
 
         if ((assessment.rights || []).length) {
             var wrap = document.createElement('div');
@@ -133,7 +150,6 @@
                 var details = (right.assets || 0) + ' ' + (right.assets === 1 ? labels.asset : labels.assets) + ' · ' + (right.shares || labels.missingShare);
                 if (right.unvalued_assets) {
                     details += ' · ' + labels.estimateOn + ' ' + (right.valued_assets || 0) + ' ' + labels.of + ' ' + right.assets;
-                    if (right.unvalued_reasons && right.valued_assets) details += ' · ' + labels.unvalued + ' ' + right.unvalued_reasons;
                 }
                 textNode(row, 'td', '', details);
                 var value = textNode(row, 'td', isMissingValue(right.value) ? 'text-muted small' : 'text-nowrap', right.value || labels.unavailable);

@@ -14,8 +14,8 @@
 
 {% block content %}
 {# ── Hero ───────────────────────────────────────────────────────────────── #}
-{% call hero_section('Dossier', 'fa-folder-open', '/', 'Dashboard',
-                     breadcrumb_parent='Dashboard', breadcrumb_current='Dossier',
+{% call hero_section('Dossier', 'fa-folder-open', '/documents', 'Documenti',
+                     breadcrumb_parent='Documenti', breadcrumb_current='Dossier',
                      extra_btn_url='/documents', extra_btn_label='Documenti', extra_btn_icon='fa-folder-tree') %}
 <strong>{{ total }}</strong> dossier query — <em>single-step</em> e <em>workflow multi-step</em>
 <span class="d-block mt-1"><strong>{{ unit_dossier_total }}</strong> dossier catastali</span>
@@ -164,12 +164,13 @@
     {% endfor %}
 
     {% endif %}
-    {{ related_pages("Collegamenti correlati", [
-        ("/results", "Risultati", "Cercare richieste eseguite e aprire le risposte.", "fa-database"),
+    {% set dossier_related_links = [
         ("/documents", "Documenti", "Consultare i file ufficiali associati alle risposte.", "fa-folder-tree"),
-        ("/forms", "Query", "Avviare una nuova ricerca o un workflow.", "fa-clipboard-list"),
         ("/glossary#dossier", "Glossario dossier", "Vedere la differenza tra dossier e documento.", "fa-book")
-    ]) }}
+    ] %}
+    {% if can_admin(user) %}{% set _ = dossier_related_links.insert(0, ("/results", "Risultati", "Cercare richieste eseguite e aprire le risposte.", "fa-database")) %}{% endif %}
+    {% if request.app.state.query_catalog_usable is not sameas false %}{% set _ = dossier_related_links.insert(1, ("/forms", "Query", "Avviare una nuova ricerca o un workflow.", "fa-clipboard-list")) %}{% endif %}
+    {{ related_pages("Collegamenti correlati", dossier_related_links) }}
 </div>
 {% endblock %}
 

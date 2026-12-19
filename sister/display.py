@@ -53,15 +53,15 @@ def it_date(value: Any, with_time: bool = True) -> str:
     return out
 
 
-def it_money(value: Any) -> str:
-    """Number -> ``€ 52.000,00`` (Italian grouping); ``None``/empty -> en dash."""
+def it_money(value: Any, decimals: int = 2) -> str:
+    """Number -> Italian euro display with consistent symbol placement and grouping."""
     if value in (None, ""):
         return _PLACEHOLDER
     try:
         number = float(value)
     except (TypeError, ValueError):
         return str(value)
-    text = f"{number:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    text = f"{number:,.{max(0, min(6, int(decimals)))}f}".replace(",", "X").replace(".", ",").replace("X", ".")
     return f"€ {text}"
 
 

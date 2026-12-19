@@ -1,14 +1,14 @@
 {% extends "_base.html" %}
 {% from "components/hero.html" import hero_section %}
 
-{% block page_title %}I miei fascicoli di valutazione{% endblock %}
+{% block page_title %}Fascicoli{% endblock %}
 
 {% block content %}
-{% call hero_section('I miei fascicoli di valutazione', 'fa-folder-open', '/', 'Dashboard', breadcrumb_parent='Valutazioni', breadcrumb_current='I miei fascicoli') %}
+{% call hero_section('Fascicoli', 'fa-folder-open', '/documents', 'Documenti', breadcrumb_parent='Documenti', breadcrumb_current='Fascicoli') %}
     Fascicoli privati con dati catastali, diritti, scenari e rapporti PDF.
 {% endcall %}
 
-<main class="container-fluid py-3">
+<div class="container-fluid py-3">
     <div class="alert alert-info small" role="note">
         I fascicoli conservano i dati catastali e le ipotesi che inserisci. Le quotazioni OMI, i prezzi richiesti e i dati di compravendita non sono archiviati o inclusi nei rapporti finché non ne sono verificati i diritti d'uso.
     </div>
@@ -40,5 +40,5 @@
         </div>
     </div>
     {% endif %}
-</main>
+</div>
 {% endblock %}

@@ -10,6 +10,7 @@
 {% from "components/subject_favorites.html" import subject_favorite_button %}
 {% from "_doc_macros.html" import document_favorite_action, optional_data_notice %}
 {% from "components/subject_notes.html" import subject_note_panel %}
+{% from "components/subject_manual_valuations.html" import manual_property_valuation_panel with context %}
 {% from "land_registry/components/document_parcel_map.html" import document_parcel_map_assets, document_parcel_map %}
 {% from "catasto/_mappale_nav.html" import mappale_nav %}
 
@@ -19,6 +20,10 @@
 {% set prior_ownership_map_available = prior_ownership_map_available|default(false) %}
 {% set prior_ownership_map_url = prior_ownership_map_url|default('', true) %}
 {% set subject_document_id = subject_document_id|default(none) %}
+{% set subject_ownership_history_url = subject_ownership_history_url|default('', true) %}
+{% set subject_archive_url = subject_archive_url|default('', true) %}
+{% set subject_valuation_url = subject_valuation_url|default('', true) %}
+{% set subject_prior_ownership_url = subject_prior_ownership_url|default('', true) %}
 {% set subject_portfolio = subject_portfolio|default(none) %}
 {% set complete_subject_report = (subject_fiscal_code|length > 0) or (doc and doc.query_only|default(false, true)) %}
 {% if complete_subject_report %}
@@ -29,17 +34,63 @@
 {% set pdf_url = '' %}
 {% endif %}
 {% set report_share_title = ('Report completo del soggetto ' ~ subject_fiscal_code) if complete_subject_report else (doc.oggetto or doc.filename or 'Visura catastale') %}
+{% macro lazy_subject_ownership_history(url) -%}
+{% if url %}
+<section class="container-fluid py-3" data-subject-history-lazy data-url="{{ url }}" aria-labelledby="ownership-history-loading-title">
+  <div class="card border-0 shadow-sm">
+    <div class="card-header bg-white">
+      <h2 id="ownership-history-loading-title" class="h5 mb-0"><i class="fas fa-history me-1 text-warning" aria-hidden="true"></i>Variazioni di proprietà</h2>
+      <p class="small text-muted mb-0 mt-1">La cronologia dettagliata viene caricata quando raggiungi questa sezione.</p>
+    </div>
+    <div class="card-body" data-subject-history-content aria-live="polite"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Preparazione della cronologia…</div>
+  </div>
+</section>
+{% endif %}
+{%- endmacro %}
+{% macro lazy_subject_document_archive(url, archive) -%}
+{% if url %}
+<section class="container-fluid py-3" data-subject-archive-lazy data-url="{{ url }}" aria-labelledby="subject-document-archive-loading-title">
+  <div class="card border-0 shadow-sm">
+    <div class="card-body">
+      <h2 id="subject-document-archive-loading-title" class="h5 mb-1"><i class="fas fa-box-archive me-2" aria-hidden="true"></i>Tutti i documenti del soggetto e degli immobili</h2>
+      <p class="small text-muted mb-0" data-subject-archive-content aria-live="polite">L’inventario completo viene caricato quando raggiungi questa sezione.</p>
+    </div>
+  </div>
+</section>
+{% else %}{{ subject_document_archive(archive) }}{% endif %}
+{%- endmacro %}
+{% macro lazy_subject_manual_valuations(url, kpis) -%}
+{% if url %}
+<section class="container-fluid py-3" data-subject-valuations-lazy data-url="{{ url }}" aria-labelledby="subject-valuations-loading-title">
+  <div class="card border-0 shadow-sm"><div class="card-body">
+    <h2 class="h5 mb-1" id="subject-valuations-loading-title"><i class="fas fa-hand-holding-dollar text-success me-2" aria-hidden="true"></i>Valori personalizzati, stime esterne e affrancazione</h2>
+    <p class="small text-muted mb-0" data-subject-valuations-content aria-live="polite">Gli strumenti vengono caricati quando raggiungi questa sezione.</p>
+  </div></div>
+</section>
+{% else %}{{ manual_property_valuation_panel(kpis) }}{% endif %}
+{%- endmacro %}
+{% macro lazy_subject_prior_ownership(url) -%}
+{% if url %}
+<section class="container-fluid py-3" data-subject-prior-ownership-lazy data-url="{{ url }}" aria-labelledby="subject-prior-ownership-loading-title">
+  <div class="card border-0 shadow-sm"><div class="card-body">
+    <h2 class="h5 mb-1" id="subject-prior-ownership-loading-title"><i class="fas fa-clock-rotate-left text-info me-2" aria-hidden="true"></i>Immobili precedentemente posseduti</h2>
+    <p class="small text-muted mb-0" data-subject-prior-ownership-content aria-live="polite">Le note e i riferimenti storici vengono caricati quando raggiungi questa sezione.</p>
+  </div></div>
+</section>
+{% endif %}
+{%- endmacro %}
 {% if pdf_url %}
 {% set subject_report_actions %}
 <a href="{{ pdf_url }}" class="btn btn-outline-light" data-document-pdf="true" title="{{ 'Scarica il report completo del soggetto in PDF' if complete_subject_report else 'Scarica la visura in PDF (A4 orizzontale)' }}">
     <i class="fas fa-file-pdf me-2" aria-hidden="true"></i>{{ 'Report completo' if complete_subject_report else 'PDF' }}
 </a>
-<button type="button" class="btn btn-outline-light" data-aecs4u-share="native" data-share-title="{{ report_share_title }}" title="Condividi il link del report sui social">
-    <i class="fas fa-share-nodes me-2" aria-hidden="true"></i>Social
-</button>
-<button type="button" class="btn btn-outline-light" data-aecs4u-share="email" data-share-title="{{ report_share_title }}"{% if subject_fiscal_code %} data-drive-share-url="{{ subject_route_prefix }}/{{ subject_fiscal_code }}/pdf/share{% if subject_document_id %}?document={{ subject_document_id }}{% endif %}"{% endif %} title="{{ 'Salva il report su Google Drive, condividilo con il destinatario e invia il link da Gmail' if complete_subject_report else 'Invia il link del report via email' }}">
+{% if not complete_subject_report %}
+<button type="button" class="btn btn-outline-light" data-aecs4u-share="email" data-personal-data="true" data-share-title="{{ report_share_title }}"{% if subject_fiscal_code %} data-drive-share-url="{{ subject_route_prefix }}/{{ subject_fiscal_code }}/pdf/share{% if subject_document_id %}?document={{ subject_document_id }}{% endif %}"{% endif %} title="{{ 'Salva il report su Google Drive, condividilo con il destinatario e invia il link da Gmail' if complete_subject_report else 'Invia il link del report via email' }}">
     <i class="fas fa-envelope me-2" aria-hidden="true"></i>Invia email
 </button>
+{% else %}
+<span class="small text-white-50">Il report personale richiede l’accesso all’account.</span>
+{% endif %}
 {% endset %}
 {% else %}
 {% set subject_report_actions = none %}
@@ -54,6 +105,16 @@
     'description_unmapped': 'Le particelle senza geometria catastale hanno un marcatore indicativo solo se è disponibile un indirizzo civico geocodificato. Senza una posizione attendibile, il riferimento è elencato sotto la mappa senza marcatore. Il punto del comune serve solo a inquadrare la mappa e non indica la particella.',
     'map_layers': {'streets': 'Stradale', 'satellite': 'Satellite', 'terrain': 'Rilievo', 'cadastral': 'Confini catastali', 'parcel': 'Particella'}
 } %}
+{% macro subject_cadastral_asset_kpis(kpis) -%}
+{% set _omi_temporarily_unavailable = kpis and kpis.building_units and kpis.asset_value == 'Non disponibile' %}
+<div class="subject-cadastral-kpis{% if _omi_temporarily_unavailable %} subject-omi-unavailable{% endif %}">
+    {{ cadastral_asset_kpis(kpis,
+        labels={'agricultural_income': 'Reddito agrario'},
+        omi_valuation_url='/valuation#stima-omi',
+        cadastral_valuation_url='/valuation#valore-catastale') }}
+</div>
+{% if _omi_temporarily_unavailable %}<p class="small text-muted mb-3" role="note">Stima OMI temporaneamente non disponibile.</p>{% endif %}
+{%- endmacro %}
 {# the subject's saved soggetto query (web._subject_query_profile), when there is one: its elenco immobili completes the groups of the
    visura layout (web._subject_tree_with_elenco); here its coverage summary and the parcels something is archived for #}
 {% set subject_hub = subject_hub|default(none) %}
@@ -61,6 +122,7 @@
 {% set subject_formalities = subject_formalities|default([], true) %}
 {% set deferred_property_map = namespace(markup='') %}
 {% set land_registry_kpis_display = land_registry_kpis|default(none) %}
+{% set omi_estimate_available = land_registry_kpis_display and land_registry_kpis_display.asset_value != 'Non disponibile' %}
 {% if land_registry_kpis_display and land_registry_kpis_display.asset_value_note and land_registry_kpis_display.asset_value_note|length > 320 %}
 {# the long method text is shortened, but how much of the portfolio the estimate covers stays on the card #}
 {% set land_registry_kpis_display = dict(land_registry_kpis, asset_value_note=(land_registry_kpis.asset_value_coverage_note ~ ' ' if land_registry_kpis.asset_value_coverage_note else '') ~ 'Per metodo, ipotesi e limiti consulta «Come si calcola».' if land_registry_kpis.asset_value_coverage_note else 'Stima OMI indicativa; per metodo, ipotesi e limiti consulta «Come si calcola».') %}
@@ -132,266 +194,6 @@
 {%- endmacro %}
 
 {# `doc.xml_parsed` comes from DocumentContent; subject_hub/formalities carry extraction rows loaded from SISTER PostgreSQL before render. This template only presents those persisted records. #}
-{% macro extracted_prior_ownership_group(profile, formalities, fiscal_code) -%}
-{% if profile and fiscal_code %}
-{% set candidates = namespace(items=[], ids=[]) %}
-{% for document in profile.subject_inspections|default([], true) %}
-{% set document_id = document.id|default('', true)|string %}
-{% if document_id and document_id not in candidates.ids %}
-{% set candidates.ids = candidates.ids + [document_id] %}
-{% set candidates.items = candidates.items + [document] %}
-{% endif %}
-{% endfor %}
-{% for search in formalities|default([], true) %}
-{% for item in search.formalities|default([], true) %}
-{% for entry in item.archive_documents|default([], true) %}
-{% set document = entry.document|default({}, true) %}
-{% set document_id = document.id|default('', true)|string %}
-{% if document_id and document_id not in candidates.ids %}
-{% set candidates.ids = candidates.ids + [document_id] %}
-{% set candidates.items = candidates.items + [document] %}
-{% endif %}
-{% endfor %}
-{% endfor %}
-{% endfor %}
-{% set history = namespace(items=[]) %}
-{% for document in candidates.items %}
-{% set extraction = document.extraction|default({}, true) %}
-{% set subject_is_contro = namespace(value=false) %}
-{% for party in extraction.parties|default([], true) %}
-{% if party.role|default('', true)|lower == 'contro' and party.fiscal_code|default('', true)|upper == fiscal_code|upper %}
-{% set subject_is_contro.value = true %}
-{% endif %}
-{% endfor %}
-{% if subject_is_contro.value and extraction.kind_label|default('') == 'Nota di trascrizione' and extraction.properties|default([], true)|length %}
-{% set history.items = history.items + [document] %}
-{% endif %}
-{% endfor %}
-{% if history.items %}
-{% set rows = namespace(items=[]) %}
-{% for document in history.items %}
-{% for property in document.extraction.properties %}
-{% set cadastre = 'F' if (property.cadastre_type or '')|lower in ('f', 'fabbricati') else 'T' if (property.cadastre_type or '')|lower in ('t', 'terreni') else (property.cadastre_type or '') %}
-{% set sheet = property.sheet|string if property.sheet is not none else '' %}
-{% set rows.items = rows.items + [{'group': (property.municipality or 'Comune non indicato') ~ '|' ~ cadastre ~ '|' ~ sheet.zfill(5), 'municipality': property.municipality or 'Comune non indicato', 'code': property.municipality_code, 'cadastre': cadastre, 'sheet': sheet, 'property': property, 'document': document, 'extraction': document.extraction}] %}
-{% endfor %}
-{% endfor %}
-<section class="container-fluid py-3 visura-groups" aria-labelledby="extracted-prior-ownership-heading" data-extracted-prior-ownership>
-    <h2 class="h4 mb-2" id="extracted-prior-ownership-heading"><i class="fas fa-clock-rotate-left text-info me-2" aria-hidden="true"></i>Immobili precedentemente posseduti</h2>
-    <p class="small text-muted">Riferimenti estratti dalle note di trascrizione in cui il soggetto risulta tra le parti «contro». Sono dati storici riportati negli atti e non indicano la titolarità catastale attuale. Il classamento proviene dall'ultima ricerca salvata, quando disponibile.</p>
-    {% for group in rows.items|groupby('group') %}
-    {% set first = group.list[0] %}
-    {% set doc_ids = group.list|map(attribute='document.id')|unique|list %}
-    {% set prior_omi_index = (prior_ownership_omi_indexes|default({}, true)).get(group.grouper) %}
-    {% set current_omi_group_count = land_registry_kpis.table_estimates|length if land_registry_kpis is defined and land_registry_kpis else 0 %}
-    <details class="visura-group" data-extracted-prior-ownership-group="{{ group.grouper }}"{% if loop.first %} open{% endif %}>
-        <summary class="visura-group-summary">
-            <h3 class="h5 mb-0">
-                <i class="fas fa-map-marker-alt me-1 text-info" aria-hidden="true"></i>{{ first.municipality }}
-                {% if first.code %}<span class="small text-muted font-monospace ms-1" title="Codice catastale del comune">{{ first.code }}</span>{% endif %}
-                {% if first.cadastre %}<span class="badge bg-secondary ms-2" title="Catasto {{ 'Fabbricati' if first.cadastre == 'F' else 'Terreni' if first.cadastre == 'T' else first.cadastre }}">{{ first.cadastre }}</span>{% endif %}
-                <span class="badge bg-light text-dark border ms-1">{{ group.list|length }} immobili</span>
-                {% if first.sheet %}<span class="badge bg-light text-dark border ms-1" title="Foglio {{ first.sheet }}">Fg {{ first.sheet }}</span>{% endif %}
-                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" title="Dati storici dalle note di trascrizione">Posseduto in passato</span>
-            </h3>
-        </summary>
-        <div class="visura-group-body">
-            <div class="mb-1 small text-muted fw-semibold">
-                {{ 'Fabbricati (Catasto Fabbricati)' if first.cadastre == 'F' else 'Terreni (Catasto Terreni)' if first.cadastre == 'T' else 'Immobili' }} <span class="badge bg-secondary">{{ group.list|length }}</span>
-            </div>
-            <div class="imm-tables" data-extracted-prior-ownership-tables{% if prior_omi_index is not none %} data-visura-group-tables data-visura-group-index="{{ current_omi_group_count + prior_omi_index }}"{% endif %}>
-            <div data-cadastral-table-kind="{{ 'buildings' if first.cadastre == 'F' else 'lands' }}">
-            <p class="cat-table-scroll-hint small text-muted text-end mb-1">Scorri orizzontalmente per vedere tutte le colonne.</p>
-            <div class="cat-table-wrap mb-3" role="region" tabindex="0" aria-label="Immobili precedentemente posseduti a {{ first.municipality }}, foglio {{ first.sheet or '—' }}: tabella scorrevole orizzontalmente">
-                {% if first.cadastre == 'F' %}
-                <table class="cat-compact-table" id="prior-ownership-{{ loop.index }}">
-                    <caption class="visually-hidden">Fabbricati precedentemente posseduti, estratti dalle note di trascrizione</caption>
-                    <thead><tr>
-                        <th>Indirizzo</th><th>Comune</th><th>Fog.</th><th>Part.</th><th>Sub.</th><th>Zona</th>
-                        <th>Cat.</th><th>Descrizione categoria</th><th>Classe</th><th>Consistenza</th><th>Reddito</th><th>Partita</th>
-                    </tr></thead>
-                    <tbody>
-                    {% for row in group.list|sort(attribute='extraction.title_date', reverse=true) %}
-                    {% set property = row.property %}
-                    {% set current = property.get('current') or {} %}
-                    {% set category = current.get('category') or property.category %}
-                    <tr>
-                        <td>{{ property.address or '—' }}<a class="d-block small" href="/documents/{{ row.document.id }}" data-extracted-prior-ownership-document="{{ row.document.id }}">Nota {{ row.extraction.registration or ('Doc. ' ~ row.document.id) }}</a></td>
-                        <td>{{ row.municipality }}</td>
-                        <td class="font-monospace">{{ property.sheet if property.sheet is not none else '—' }}</td>
-                        <td class="font-monospace">{{ property.parcel if property.parcel is not none else '—' }}</td>
-                        <td class="font-monospace">{{ property.subunit if property.subunit is not none else '—' }}</td>
-                        <td>{{ current.get('zone') or '—' }}</td>
-                        <td><span class="cat-categoria">{% if category %}{{ category if '/' in category else (category[:1] ~ '/' ~ category[1:]) }}{% else %}—{% endif %}</span></td>
-                        <td class="small">{{ (category_description(category) if category_description is defined else '') or property.nature|default('—', true)|capitalize }}</td>
-                        <td>{{ current.get('cadastral_class') or '—' }}</td>
-                        <td class="text-nowrap">{% if current.get('consistency') %}{{ current.get('consistency') }}{% elif property.room_count %}{{ property.room_count }} vani{% elif property.area_sqm %}{{ property.area_sqm }} m²{% else %}—{% endif %}</td>
-                        <td class="text-nowrap">{{ current.get('income')|it_money if current.get('income') is not none else '—' }}</td>
-                        <td class="font-monospace small text-muted">{{ current.get('partita') or '—' }}</td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-                {% else %}
-                <table class="cat-compact-table" id="prior-ownership-{{ loop.index }}">
-                    <caption class="visually-hidden">Terreni precedentemente posseduti, estratti dalle note di trascrizione</caption>
-                    <thead><tr>
-                        <th>Comune</th><th>Fg.</th><th>Part.</th><th>Qualità</th><th>Classe</th><th>Superficie</th>
-                        <th>Reddito dom.</th><th>Reddito agr.</th><th>Partita</th>
-                    </tr></thead>
-                    <tbody>
-                    {% for row in group.list|sort(attribute='extraction.title_date', reverse=true) %}
-                    {% set property = row.property %}
-                    {% set current = property.get('current') or {} %}
-                    <tr>
-                        <td>{{ row.municipality }}<a class="d-block small" href="/documents/{{ row.document.id }}" data-extracted-prior-ownership-document="{{ row.document.id }}">Nota {{ row.extraction.registration or ('Doc. ' ~ row.document.id) }}</a></td>
-                        <td class="font-monospace">{{ property.sheet if property.sheet is not none else '—' }}</td>
-                        <td class="font-monospace">{{ property.parcel if property.parcel is not none else '—' }}</td>
-                        <td>{{ property.nature or property.category or '—' }}</td>
-                        <td>{{ current.get('cadastral_class') or '—' }}</td>
-                        <td>{% if property.area_sqm %}{{ property.area_sqm }} m²{% else %}{{ current.get('consistency') or '—' }}{% endif %}</td>
-                        <td class="text-nowrap">{{ current.get('dominical_income')|it_money if current.get('dominical_income') is not none else (current.get('income')|it_money if current.get('income') is not none else '—') }}</td>
-                        <td class="text-nowrap">{{ current.get('agricultural_income')|it_money if current.get('agricultural_income') is not none else '—' }}</td>
-                        <td class="font-monospace small text-muted">{{ current.get('partita') or '—' }}</td>
-                    </tr>
-                    {% endfor %}
-                    </tbody>
-                </table>
-                {% endif %}
-            </div>
-            </div>
-            </div>
-            <div class="card border-0 shadow-sm mb-4">
-                <div class="card-header bg-transparent border-bottom py-2 px-3">
-                    <h4 class="h6 mb-0 text-muted"><i class="fas fa-history me-2" aria-hidden="true"></i>Cessioni
-                        <span class="badge bg-info ms-2" style="font-size:.65rem">{{ doc_ids|length }} {{ 'nota' if doc_ids|length == 1 else 'note' }}</span>
-                    </h4>
-                </div>
-                <div class="card-body py-3 px-3">
-                    <div class="ownership-timeline" style="--tl-color: #17a2b8" aria-label="Cronologia delle cessioni">
-                        {% for doc_id in doc_ids %}
-                        {% set row = (group.list|selectattr('document.id', 'equalto', doc_id)|first) %}
-                        {% set extraction = row.extraction %}
-                        {% set act = ((extraction.title_description or extraction.title_type or 'Atto') ~ (' del ' ~ extraction.title_date if extraction.title_date else '') ~ (' · Rep. ' ~ extraction.title_repertory_number if extraction.title_repertory_number else '') ~ (' · ' ~ extraction.title_notary if extraction.title_notary else '')) %}
-                        <div class="tl-node">
-                            <div class="tl-dot"></div>
-                            <div class="tl-card">
-                                <div class="tl-header">
-                                    <span class="badge bg-light text-dark border" style="font-size:.68rem">#{{ loop.revindex }}</span>
-                                    {% if extraction.registration %}<span class="badge bg-light text-dark border" style="font-size:.68rem">{{ extraction.registration }}</span>{% endif %}
-                                    <span class="tl-desc" title="{{ act }}">{{ act }}</span>
-                                    <span class="tl-date-tag">{{ extraction.title_date }}</span>
-                                    <i class="fas fa-chevron-down tl-chevron"></i>
-                                </div>
-                                <div class="tl-body d-none">
-                                    {% for party in extraction.parties|default([], true) %}
-                                    {% set ceding = party.role == 'Contro' %}
-                                    <div class="tl-owner-row {{ 'tl-owner-ended' if ceding else 'tl-owner-active' }}">
-                                        <div class="row align-items-center g-1">
-                                            <div class="col-md-5">
-                                                <span class="tl-owner-name">{{ party.name }}</span>
-                                                <span class="badge {{ 'bg-secondary' if ceding else 'bg-success' }} ms-1" style="font-size:.63rem">{{ 'Cedente' if ceding else 'Acquirente' }}</span>
-                                                {% if party.fiscal_code %}<div class="tl-owner-cf">{{ party.fiscal_code }}</div>{% endif %}
-                                            </div>
-                                            <div class="col-md-4">{% if party.right %}<span class="badge bg-secondary me-1">{{ party.right|replace('_', ' ')|capitalize }}</span>{% endif %}</div>
-                                            <div class="col-md-3 text-end">{% if party.share %}<span class="badge bg-info tl-owner-share"><i class="fas fa-chart-pie me-1"></i> per {{ party.share }}</span>{% endif %}</div>
-                                        </div>
-                                    </div>
-                                    {% endfor %}
-                                </div>
-                            </div>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-            </div>
-        </div>
-    </details>
-    {% endfor %}
-</section>
-{% endif %}
-{% endif %}
-{%- endmacro %}
-
-{% macro manual_property_valuation_panel(kpis) -%}
-{% if manual_valuation_enabled and kpis and kpis.manual_valuation_unavailable %}
-<div class="alert alert-warning py-2 small" role="status" aria-live="polite">
-    Le valutazioni personalizzate non sono disponibili al momento; le stime ufficiali restano visibili.
-</div>
-{% endif %}
-{% if manual_valuation_enabled and kpis and kpis.manual_valuation_assets %}
-<section class="card border-0 shadow-sm mb-4" aria-labelledby="manual-property-valuations-heading" data-manual-property-valuations-root>
-    <div class="card-body">
-        <h2 class="h5" id="manual-property-valuations-heading"><i class="fas fa-hand-holding-dollar text-success me-2" aria-hidden="true"></i>Valori personalizzati, stime esterne e affrancazione</h2>
-        <p class="small text-muted">Puoi personalizzare la fascia OMI per singolo fabbricato, inserire valori rilevati su portali immobiliari e scegliere la fonte preferita per ciascun bene. Per l'enfiteusi puoi correggere e salvare l'importo di affrancazione stimato. Le modifiche sono private del tuo account e indicative; la fascia OMI originale resta visibile separatamente.</p>
-        <div class="alert alert-danger py-2 small" role="alert" data-manual-valuation-error hidden></div>
-        <div class="d-flex flex-wrap align-items-center gap-2 mb-3" data-valuation-case-selector>
-            <button type="button" class="btn btn-sm btn-outline-primary" data-valuation-case-open disabled>
-                <i class="fas fa-folder-plus me-1" aria-hidden="true"></i>Crea fascicolo con i beni selezionati
-            </button>
-            <span class="small text-muted" data-valuation-case-count>0 beni selezionati</span>
-            <span class="small text-muted">Il fascicolo salva dati catastali, diritti e scenari. Le quotazioni OMI e i prezzi degli annunci restano qui finché non ne sono verificati i diritti di conservazione e uso nei rapporti.</span>
-        </div>
-        <dialog class="valuation-case-dialog border-0 rounded shadow-lg" data-valuation-case-dialog aria-labelledby="valuation-case-dialog-title">
-            <form class="p-3" data-valuation-case-create-form>
-                <h2 class="h5 mb-3" id="valuation-case-dialog-title">Nuovo fascicolo di valutazione</h2>
-                <div class="alert alert-danger py-2 small" role="alert" data-valuation-case-error hidden></div>
-                <p class="small text-muted">I beni, le superfici disponibili, il valore catastale e i diritti provengono dalla visura selezionata. L'intervallo conclusivo è inserito da te; SISTER non lo calcola.</p>
-                <div class="mb-3">
-                    <label class="form-label" for="valuation-case-title">Titolo</label>
-                    <input class="form-control" id="valuation-case-title" name="title" maxlength="200" required value="Fascicolo di valutazione">
-                </div>
-                <div class="row g-3 mb-3">
-                    <div class="col-12 col-md-7">
-                        <label class="form-label" for="valuation-case-purpose">Finalità</label>
-                        <select class="form-select" id="valuation-case-purpose" name="purpose" required>
-                            <option value="sale">Vendita</option>
-                            <option value="purchase">Acquisto</option>
-                            <option value="portfolio">Patrimonio / portafoglio</option>
-                            <option value="credit">Credito</option>
-                            <option value="tax">Finalità fiscale</option>
-                            <option value="other" selected>Altro</option>
-                        </select>
-                    </div>
-                    <div class="col-12 col-md-5">
-                        <label class="form-label" for="valuation-case-reference-date">Data di riferimento</label>
-                        <input class="form-control" id="valuation-case-reference-date" name="reference_date" type="date" required>
-                    </div>
-                </div>
-                <div class="mb-3">
-                    <label class="form-label" for="valuation-case-scenario-title">Primo scenario</label>
-                    <input class="form-control" id="valuation-case-scenario-title" name="scenario_title" maxlength="120" required value="Base">
-                </div>
-                <fieldset class="border rounded p-3 mb-3">
-                    <legend class="float-none w-auto px-1 fs-6">Intervallo conclusivo inserito dall'utente (facoltativo)</legend>
-                    <div class="row g-2">
-                        <div class="col-6">
-                            <label class="form-label small" for="valuation-case-conclusion-min">Minimo (€)</label>
-                            <input class="form-control" id="valuation-case-conclusion-min" name="conclusion_min" type="number" min="0.01" step="0.01">
-                        </div>
-                        <div class="col-6">
-                            <label class="form-label small" for="valuation-case-conclusion-max">Massimo (€)</label>
-                            <input class="form-control" id="valuation-case-conclusion-max" name="conclusion_max" type="number" min="0.01" step="0.01">
-                        </div>
-                    </div>
-                </fieldset>
-                <div class="mb-3">
-                    <label class="form-label" for="valuation-case-assumptions">Assunzioni e note</label>
-                    <textarea class="form-control" id="valuation-case-assumptions" name="assumptions" rows="3" maxlength="5000"></textarea>
-                </div>
-                <div class="small mb-3" data-valuation-case-selection-list aria-live="polite"></div>
-                <div class="d-flex justify-content-end gap-2">
-                    <button class="btn btn-outline-secondary" type="button" data-valuation-case-close>Annulla</button>
-                    <button class="btn btn-primary" type="submit" data-valuation-case-submit>Crea fascicolo</button>
-                </div>
-            </form>
-        </dialog>
-        <div class="row g-3" data-manual-property-valuation-items></div>
-    </div>
-</section>
-{% endif %}
-{%- endmacro %}
-
 {% macro central_omi_summary(kpis) -%}
 {% if kpis and kpis.asset_value_central %}
 <section class="card border-0 shadow-sm mt-3" aria-labelledby="central-omi-heading">
@@ -446,10 +248,15 @@
 
 {% macro document_property_valuation(kpis) -%}
 {% if kpis %}
+{% set _omi_available = kpis.asset_value != 'Non disponibile' %}
 {% set _imu_card = land_map_kind == 'fabbricati' and (kpis.imu_annual|default({}, true)).get('amount') is not none %}
 {% set _col = 'col-lg-4' if _imu_card else 'col-lg-6' %}
 <section class="container-fluid py-3" aria-label="Valori OMI, catastale e IMU della visura">
+    {% if not _omi_available and kpis.building_units %}
+    <p class="small text-muted mb-2" role="note">Stima OMI temporaneamente non disponibile.</p>
+    {% endif %}
     <div class="row g-3">
+        {% if _omi_available %}
         <div class="col-12 {{ _col }}">
             <article class="card border-0 shadow-sm h-100">
                 <div class="card-body py-3">
@@ -460,6 +267,7 @@
                 </div>
             </article>
         </div>
+        {% endif %}
         <div class="col-12 {{ _col }}">
             <article class="card border-0 shadow-sm h-100">
                 <div class="card-body py-3">
@@ -543,10 +351,10 @@
                                 <td>{{ row.label }}</td>
                                 <td class="text-end">{{ row.valued_assets }}</td>
                                 <td class="text-end">
-                                    <span class="{% if row.valued_assets %}text-nowrap{% else %}small text-muted{% endif %}">{{ row.value }}</span>
-                                    {% if row.unvalued_assets %}
+                                    <span class="{% if row.valued_assets %}text-nowrap{% else %}small text-muted{% endif %}">{{ row.value if omi_estimate_available else 'Non disponibile' }}</span>
+                                    {% if row.unvalued_assets and omi_estimate_available %}
                                     <small class="d-block text-muted">
-                                        {% if row.valued_assets %}{{ row.unvalued_assets }} elementi senza stima: {{ row.unvalued_reasons }}{% else %}{{ row.unvalued_reasons }}{% endif %}
+                                        {{ row.unvalued_assets }} {{ 'elementi senza stima' if row.valued_assets else 'elementi non stimabili' }}
                                     </small>
                                     {% endif %}
                                 </td>
@@ -578,10 +386,10 @@
                             <td class="text-nowrap">{{ row.quote }}</td>
                             <td class="text-nowrap">{{ row.ownership_percentage }}</td>
                             <td class="text-end">
-                                <span class="{% if row.valued_assets %}text-nowrap{% else %}small text-muted{% endif %}">{{ row.value }}</span>
-                                {% if row.unvalued_assets %}
+                                <span class="{% if row.valued_assets %}text-nowrap{% else %}small text-muted{% endif %}">{{ row.value if omi_estimate_available else 'Non disponibile' }}</span>
+                                {% if row.unvalued_assets and omi_estimate_available %}
                                 <small class="d-block text-muted">
-                                    {% if row.valued_assets %}{{ row.unvalued_assets }} elementi senza stima: {{ row.unvalued_reasons }}{% else %}{{ row.unvalued_reasons }}{% endif %}
+                                    {{ row.unvalued_assets }} {{ 'elementi senza stima' if row.valued_assets else 'elementi non stimabili' }}
                                 </small>
                                 {% endif %}
                             </td>
@@ -598,9 +406,7 @@
 </div>
 {% if kpis_in_main and land_registry_kpis %}
 <div class="document-land-map-kpis-main mb-4">
-    {{ cadastral_asset_kpis(land_registry_kpis_display,
-        omi_valuation_url='/valuation#stima-omi',
-        cadastral_valuation_url='/valuation#valore-catastale') }}
+    {{ subject_cadastral_asset_kpis(land_registry_kpis_display) }}
     {{ central_omi_summary(land_registry_kpis) }}
     {{ market_valuation_summary(land_registry_kpis) }}
     {{ adjusted_omi_summary(land_registry_kpis) }}
@@ -616,7 +422,7 @@
 {% block extra_css %}
 {{ super() }}
 {{ document_parcel_map_assets(land_registry_map, include_layout=land_map_slot == 'sidecar' and land_registry_kpis) }}
-<link rel="stylesheet" href="/static/css/pages/document_visura.css?v=20261218a">
+<link rel="stylesheet" href="/static/css/pages/document_visura.css?v=20261219a">
 <link rel="stylesheet" href="/static/css/pages/subject_notes.css?v=20261029a">
 {% endblock %}
 
@@ -628,7 +434,7 @@
         {% if doc and doc.id %}{{ document_favorite_action(doc.id, doc.is_favorite|default(false), doc.favorites_enabled|default(false)) }}{% endif %}
         {% if pdf_url and not complete_subject_report %}
         <a href="{{ pdf_url }}" class="btn btn-outline-primary" data-document-pdf="true" title="Scarica la visura in PDF (A4 orizzontale)"><i class="fas fa-file-pdf me-2" aria-hidden="true"></i>PDF</a>
-        <button type="button" class="btn btn-outline-primary" data-aecs4u-share="email" data-share-title="{{ report_share_title }}" title="Invia il link della visura via email"><i class="fas fa-envelope me-2" aria-hidden="true"></i>Invia email</button>
+        {% if not complete_subject_report %}<button type="button" class="btn btn-outline-primary" data-aecs4u-share="email" data-personal-data="true" data-share-title="{{ report_share_title }}" title="Invia il link della visura via email"><i class="fas fa-envelope me-2" aria-hidden="true"></i>Invia email</button>{% endif %}
         {% endif %}
     </div>
 </div>
@@ -638,9 +444,9 @@
     <div class="document-land-map-content">
         {% if subject_portfolio and not subject_documents %}{{ subject_portfolio_summary(subject_portfolio) }}{% endif %}
         {{ super() }}
-        {{ extracted_prior_ownership_group(subject_hub, subject_formalities, subject_fiscal_code) }}
-        {% if land_map_kind == 'soggetto' %}{{ manual_property_valuation_panel(land_registry_kpis) }}{% endif %}
-        {{ subject_document_archive(subject_archive) }}
+        {{ lazy_subject_prior_ownership(subject_prior_ownership_url) }}
+        {% if land_map_kind == 'soggetto' %}{{ lazy_subject_manual_valuations(subject_valuation_url, land_registry_kpis) }}{% endif %}
+        {{ lazy_subject_document_archive(subject_archive_url, subject_archive) }}
         {{ subject_formalities_panel(
             subject_formalities, subject_fiscal_code, subject_route_prefix,
             subject_formalities_admin|default(false),
@@ -648,14 +454,12 @@
             (request.query_params.get('formalities_download_error', '') if request is defined else ''),
             (request.query_params.get('formalities_blocked') if request is defined else none)
         ) }}
-        {% if subject_ownership_history_rows %}{% include "catasto/_ownership_history.html" %}{% endif %}
+        {{ lazy_subject_ownership_history(subject_ownership_history_url) }}
         {% if subject_documents %}{{ subject_visure_list(subject_documents, subject_fiscal_code, subject_route_prefix, subject_document_id, subject_portfolio) }}{% endif %}
     </div>
     <aside class="document-land-map-aside" aria-label="{{ 'Indicatori e mappa delle particelle del soggetto' if land_registry_map else 'Indicatori del patrimonio catastale' }}">
         {% if not kpis_in_main %}
-        {{ cadastral_asset_kpis(land_registry_kpis_display,
-            omi_valuation_url='/valuation#stima-omi',
-            cadastral_valuation_url='/valuation#valore-catastale') }}
+        {{ subject_cadastral_asset_kpis(land_registry_kpis_display) }}
         {{ central_omi_summary(land_registry_kpis) }}
         {{ market_valuation_summary(land_registry_kpis) }}
         {{ adjusted_omi_summary(land_registry_kpis) }}
@@ -668,9 +472,9 @@
 {% else %}
 {% if subject_portfolio and not subject_documents %}{{ subject_portfolio_summary(subject_portfolio) }}{% endif %}
 {{ super() }}
-{{ extracted_prior_ownership_group(subject_hub, subject_formalities, subject_fiscal_code) }}
-{% if land_map_kind == 'soggetto' %}{{ manual_property_valuation_panel(land_registry_kpis) }}{% endif %}
-{{ subject_document_archive(subject_archive) }}
+{{ lazy_subject_prior_ownership(subject_prior_ownership_url) }}
+{% if land_map_kind == 'soggetto' %}{{ lazy_subject_manual_valuations(subject_valuation_url, land_registry_kpis) }}{% endif %}
+{{ lazy_subject_document_archive(subject_archive_url, subject_archive) }}
 {{ subject_formalities_panel(
     subject_formalities, subject_fiscal_code, subject_route_prefix,
     subject_formalities_admin|default(false),
@@ -678,7 +482,7 @@
     (request.query_params.get('formalities_download_error', '') if request is defined else ''),
     (request.query_params.get('formalities_blocked') if request is defined else none)
 ) }}
-{% if subject_ownership_history_rows %}{% include "catasto/_ownership_history.html" %}{% endif %}
+{{ lazy_subject_ownership_history(subject_ownership_history_url) }}
 {% if land_map_slot == 'content' %}
 <div class="container-fluid py-3">
     {{ prior_ownership_map_toggle() }}
@@ -701,11 +505,11 @@
 {% if document_provenance %}
 <section class="container-fluid pt-2 pb-3 no-print" aria-label="Provenienza e file originale">
     <p class="small text-muted mb-0">
-        <strong>Dati XML:</strong>
+        <strong>Dati estratti:</strong>
         {% if document_provenance.xml_source %}
-        dal P7M archiviato, doc <a href="/documents/{{ document_provenance.xml_source.id }}/download"><strong>{{ document_provenance.xml_source.id }}</strong></a> (contenuto identico al record di questa scheda).
+        dal file firmato P7M archiviato <a href="/documents/{{ document_provenance.xml_source.id }}/download"><strong>#{{ document_provenance.xml_source.id }}</strong></a> (dati identici a quelli mostrati qui).
         {% else %}
-        contenuto archiviato del documento {{ doc.id }}.
+        dal documento archiviato {{ doc.id }}.
         {% endif %}
         <strong>File PDF archiviato:</strong> <span class="font-monospace">{{ doc.filename }}</span>{% if document_provenance.filename_date %} · data nel nome file: {{ document_provenance.filename_date }}{% endif %}.
         <a href="/documents/{{ doc.id }}/view">Visualizza originale</a> ·
@@ -734,6 +538,7 @@
 <script src="/static/js/subject_favorites.js?v=20261113a" defer></script>
 <script src="/static/js/subject_notes.js?v=20261113a" defer></script>
 {% endif %}
+{% if subject_ownership_history_url %}<script src="/static/js/subject_ownership_history.js?v=20261219d" defer></script>{% endif %}
 {{ cadastral_table_scripts() }}
 {% if subject_page_data_url %}<span hidden data-subject-page-json-url="{{ subject_page_data_url }}"></span>{% endif %}
 {% if category_descriptions|default(none) %}<script type="application/json" nonce="{{ csp_nonce }}" data-category-descriptions>{{ category_descriptions|tojson }}</script>{% endif %}
@@ -741,18 +546,18 @@
 {% if land_registry_map and land_registry_map.available %}
 <script src="/static/vendor/leaflet/leaflet.js" data-document-map-script defer></script>
 <script src="/land-registry/static/consumer-map.js" data-document-map-script defer></script>
-<script src="/land-registry/static/document_parcel_map.js?v=20261116-prior-ownership" data-document-map-script defer></script>
+<script src="/land-registry/static/document_parcel_map.js?v=20261219-bounded-map-builds" data-document-map-script defer></script>
 <script src="/static/js/document_parcel_map_errors.js?v=20261113a" defer></script>
 {% endif %}
 {# PDF export: the page's own print layout rendered by headless Chromium (/documents/<id>/pdf). #}
 {# The PDF/share controls are server-rendered in the hero; this file only handles click behavior. #}
-{% if pdf_url %}<script src="/static/js/document_share.js?v=20261109a" defer></script>{% endif %}
+{% if pdf_url %}<script src="/static/js/document_share.js?v=20261219-share-confirm" defer></script>{% endif %}
 {% if complete_data_url or land_map_kind == 'soggetto' %}<script src="/static/js/subject_visura_page.js?v=20261209a" defer></script>{% endif %}
 {% if land_map_kind == 'soggetto' %}
 <script src="/static/js/visura_global_filter.js?v=20261027a" defer></script>
 <script src="/static/js/document_visura.js?v=20261027a" defer></script>
 {% if land_registry_kpis or land_registry_history %}
-<script src="/static/js/subject_cadastral_asset_enrichment.js?v=20261116b" defer></script>
+<script src="/static/js/subject_cadastral_asset_enrichment.js?v=20261219b" defer></script>
 {% endif %}
 {% if manual_valuation_enabled %}
 <script src="/static/js/manual_property_valuations.js?v=20261215a" defer></script>

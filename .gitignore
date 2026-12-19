@@ -61,6 +61,7 @@ original_file.pdf
 # App icons are source assets (the deployed image needs them: apple-touch-icon.png was missing in production)
 !sister/static/icons/*.png
 !sister/static/images/*.png
+!sister/static/vendor/leaflet/images/*.png
 # Cropped source plan sheets served through the protected cadastral dossier route
 !sister/dossier_assets/RA_FG103_PT1714/*.png
 

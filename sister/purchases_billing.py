@@ -197,6 +197,8 @@ async def start_document_checkout(request: Any, user_key: str, email: str | None
         request,
         CreateCheckoutRequest(
             price_id=os.environ["SISTER_DOCUMENT_PRICE_ID"].strip(),
+            success_url="/documents/purchased?session_id={CHECKOUT_SESSION_ID}",
+            cancel_url="/documents",
             mode="payment",
             quantity=1,
             customer_email=email,

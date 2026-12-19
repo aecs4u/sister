@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title desc">
-  <title id="title">SISTER</title>
-  <desc id="desc">A cadastral map with a highlighted location marker.</desc>
+  <title id="title">Sister by AECS4U</title>
+  <desc id="desc">Independent cadastral data service by AECS4U.</desc>
   <defs>
     <linearGradient id="background" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
       <stop stop-color="#1b3b58"/>

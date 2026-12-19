@@ -5,25 +5,33 @@
    sister_login_clerk.js (the widget), configured through data attributes. #}
 {% extends "aecs4u-auth/auth/login.html" %}
 
-{% block auth_extra_head %}{% include "components/sister_meta_links.html" %}{% endblock %}
-{% block auth_page_title %}Accesso — SISTER{% endblock %}
-{% block auth_title %}Accedi a SISTER{% endblock %}
-{% block auth_subtitle %}Servizio per l'estrazione di dati catastali{% endblock %}
+{% block auth_extra_head %}{% include "components/sister_meta_links.html" %}<link rel="stylesheet" href="/static/css/pages/auth_login.css?v=20261219b">{% endblock %}
+{% block auth_page_title %}Accesso — Sister by AECS4U{% endblock %}
+{% block auth_title %}Accedi a Sister by AECS4U{% endblock %}
+{% block auth_subtitle %}Consulta i documenti catastali autorizzati al tuo account{% endblock %}
+
+{% block auth_header %}
+<div class="text-center mb-4">
+    <a href="/" class="d-inline-block mb-3">
+        <img src="/static/images/sister-logo.svg?v=20261219-brand" alt="Sister by AECS4U" height="64" width="64">
+    </a>
+    <h1 class="fw-bold fs-3 text-body">{{ self.auth_title() }}</h1>
+    <p class="text-body-secondary small mt-1 mb-0">{{ self.auth_subtitle() }}</p>
+    <p class="small text-body-secondary mt-2 mb-0">Non affiliato né approvato dall’Agenzia delle Entrate.</p>
+</div>
+{% endblock %}
 
 {% block auth_card %}
-<div class="card shadow-sm">
-    <div class="card-body p-4">
-        <div id="message" role="alert" aria-live="polite"></div>
-        {% if clerk_enabled %}
+<div class="sister-auth-panel">
+    <div id="message" role="alert" aria-live="polite"></div>
+    {% if clerk_enabled %}
         <div id="clerk-sign-in" style="min-height:200px; display:flex; align-items:flex-start; justify-content:center;"></div>
         <div id="clerk-status" class="text-center text-body-secondary small mb-2" role="status">
             <i class="fas fa-spinner fa-spin me-1" aria-hidden="true"></i>Caricamento accesso Google…
         </div>
-        <div class="d-flex align-items-center gap-3 my-3" aria-hidden="true">
-            <hr class="flex-grow-1"><span class="text-body-secondary small">oppure accedi con email</span><hr class="flex-grow-1">
-        </div>
-        {% endif %}
-        <noscript><div class="alert alert-warning">JavaScript è necessario per accedere.</div></noscript>
+    {% endif %}
+    {% if clerk_enabled %}<details class="mb-3"><summary class="text-center small text-body-secondary py-2">Accesso amministratore con email e password</summary><div class="pt-3">{% endif %}
+    <noscript><div class="alert alert-warning">JavaScript è necessario per accedere.</div></noscript>
         {# method=post: without JavaScript the credentials still never end up in the URL #}
         <form id="loginForm" method="post" action="/auth/login" novalidate>
             <input type="hidden" name="next" value="{{ next_url }}">
@@ -58,19 +66,20 @@
                 </span>
             </button>
         </form>
-    </div>
+    {% if clerk_enabled %}</div></details>{% endif %}
+    <p class="small text-body-secondary mt-3 mb-0">Per richiedere l’accesso, contatta l’amministratore.</p>
 </div>
 {% endblock %}
 
 {% block auth_footer %}
-<div class="text-center mt-3 small text-body-secondary">
+<div class="sister-auth-footer text-center mt-3 small text-body-secondary">
     <p class="mb-1">
         Continuando, accetti i nostri
-        <a href="/terms" class="text-primary text-decoration-none">Termini di servizio</a>
+        <a href="/terms" class="text-primary">Termini di servizio</a>
         e la nostra
-        <a href="/privacy" class="text-primary text-decoration-none">Privacy Policy</a>
+        <a href="/privacy" class="text-primary">Informativa sulla privacy</a>
     </p>
-    <a href="/landing" class="text-decoration-none">Informazioni su SISTER</a>
+    <a href="/landing">Informazioni su Sister by AECS4U</a>
 </div>
 {% endblock %}
 
@@ -86,6 +95,6 @@
         src="https://cdn.jsdelivr.net/npm/@clerk/clerk-js@5/dist/clerk.browser.js"></script>
 <div id="sisterLoginClerk" hidden data-next-url="{{ next_url }}" data-callback-url="/auth/clerk/callback"
      data-session-url="/auth/clerk/session"></div>
-<script src="/static/js/sister_login_clerk.js?v=20261119a" defer></script>
+<script src="/static/js/sister_login_clerk.js?v=20261219d" defer></script>
 {% endif %}
 {% endblock %}

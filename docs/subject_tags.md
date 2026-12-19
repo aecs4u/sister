@@ -1,7 +1,8 @@
 # Tags of persons and companies
 
-Tags group the profiles of `/persons` and `/companies`. They are **shared** (every signed-in user sees and edits the same
-ones, unlike favorites), stored in `subject_tag` (migration `20261127_subject_tags`), one row per subject, kind and tag.
+Tags group the profiles of `/persons` and `/companies`. User-created tags are private to the signed-in user; automatic
+system-derived tags are shared and read-only. They are stored in `subject_tag` (migration `20261219_user_scoped_subject_tags`),
+one row per subject, kind, owner and tag.
 Identity is the casefolded tag (`Politici` = `politici`); the spelling first written is the one shown. At most 40 characters,
 20 per subject.
 

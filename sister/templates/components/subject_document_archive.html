@@ -8,16 +8,16 @@
       <div class="d-flex flex-wrap align-items-start gap-2 mb-3">
         <div>
           <h2 class="h5 mb-1" id="subject-document-archive-heading">
-            <i class="fas fa-box-archive me-2" aria-hidden="true"></i>Tutti i documenti del soggetto e degli immobili
+            <i class="fas fa-box-archive me-2" aria-hidden="true"></i>Documenti collegati al soggetto e ai suoi immobili
           </h2>
           <p class="small text-muted mb-0">
-            Inventario completo ricavato dai collegamenti al soggetto, dalle titolarità, dalle ispezioni ipotecarie
+            Inventario ricavato dai collegamenti al soggetto, dalle titolarità, dalle ispezioni ipotecarie
             e da tutti gli immobili presenti nelle ricerche salvate, incluse quelle precedenti.
           </p>
         </div>
         <div class="d-flex flex-wrap gap-1 ms-auto" aria-label="Conteggi documenti">
           <span class="badge text-bg-primary">{{ archive.document_count }} {{ 'documento logico' if archive.document_count == 1 else 'documenti logici' }}</span>
-          <span class="badge text-bg-secondary">{{ archive.file_count }} record/file DB</span>
+          <span class="badge text-bg-secondary">{{ archive.file_count }} {{ 'file archiviati' if archive.file_count != 1 else 'file archiviato' }}</span>
           <span class="badge text-bg-success">{{ archive.available_file_count }} disponibili</span>
         </div>
       </div>
@@ -25,8 +25,8 @@
       {% if archive.missing_file_count %}
       <div class="alert alert-warning py-2 small" role="status">
         <i class="fas fa-triangle-exclamation me-1" aria-hidden="true"></i>
-        {{ archive.missing_file_count }} {{ 'record conserva' if archive.missing_file_count == 1 else 'record conservano' }}
-        metadati o storia nel database, ma il file originale non è presente nell'archivio su disco.
+        {{ archive.missing_file_count }} {{ 'documento mantiene' if archive.missing_file_count == 1 else 'documenti mantengono' }}
+        i dati storici, ma il file originale non è disponibile.
       </div>
       {% endif %}
 
@@ -54,7 +54,7 @@
                       <th scope="col">Immobile</th>
                       <th scope="col">Data / tipo</th>
                       <th scope="col">Dati usati nei gruppi catastali</th>
-                      <th scope="col">File nel database</th>
+                      <th scope="col">File originali</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -129,7 +129,7 @@
         {% endfor %}
       </div>
       {% else %}
-      <p class="text-muted mb-0">Nessun documento collegato al soggetto o ai suoi immobili è presente nel database.</p>
+      <p class="text-muted mb-0">Nessun documento collegato risulta in questo inventario. La cronologia delle proprietà e gli atti storici disponibili sono mostrati nella sezione dedicata.</p>
       {% endif %}
     </div>
   </div>

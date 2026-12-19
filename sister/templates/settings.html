@@ -1,18 +1,36 @@
-{% extends "account/settings.html" %}
-{# The shared settings page extends the theme shell directly: add SISTER's own stylesheet and helpers to it. #}
-{% block extra_head %}
-{{ super() }}
-{% include "components/sister_meta_links.html" %}
-{% endblock %}
-{% block extra_css %}
-{{ super() }}
-<meta name="csrf-token" content="{{ csrf_token(request) }}">
-<link rel="stylesheet" href="/static/css/sister.css?v=20261030e">
-{% endblock %}
-{% block extra_js %}
-{{ super() }}
-<script src="/static/js/sister_font_preload.js?v=20261030a" defer></script>
-<script src="/static/js/sister_csrf.js?v=20261009a" defer></script>
-<script src="/static/js/sister_a11y.js?v=20261109a" defer></script>
-<script src="/static/js/sister_enhance.js?v=20261109a" defer></script>
+{% extends "_base.html" %}
+{% from "components/hero.html" import hero_section %}
+
+{% block page_title %}Impostazioni{% endblock %}
+
+{% block content %}
+{% call hero_section('Impostazioni', 'fa-sliders', '/documents', 'Documenti', breadcrumb_current='Impostazioni') %}
+    Gestisci il tuo account e consulta le informazioni sul servizio.
+{% endcall %}
+
+<div class="container-fluid pb-4">
+    <div class="row g-3">
+        <div class="col-12 col-lg-6">
+            <section class="card h-100" aria-labelledby="account-settings-heading">
+                <div class="card-body">
+                    <h2 class="h5" id="account-settings-heading">Account</h2>
+                    <p class="text-body-secondary">I dati e le chiavi del tuo account sono disponibili nella pagina Profilo.</p>
+                    <a class="btn btn-primary" href="/profile"><i class="fas fa-user me-2" aria-hidden="true"></i>Apri il profilo</a>
+                </div>
+            </section>
+        </div>
+        <div class="col-12 col-lg-6">
+            <section class="card h-100" aria-labelledby="privacy-settings-heading">
+                <div class="card-body">
+                    <h2 class="h5" id="privacy-settings-heading">Privacy e assistenza</h2>
+                    <p class="text-body-secondary">Consulta come vengono trattati i dati o contatta l’assistenza per una richiesta sul tuo account.</p>
+                    <div class="d-flex flex-wrap gap-2">
+                        <a class="btn btn-outline-primary" href="/privacy">Informativa privacy</a>
+                        <a class="btn btn-outline-secondary" href="/contact">Contatta l’assistenza</a>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </div>
+</div>
 {% endblock %}

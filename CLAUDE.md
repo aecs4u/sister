@@ -29,7 +29,7 @@ SISTER is a FastAPI service + Typer CLI for automated cadastral data extraction 
     `<route>/index.csv` the whole filtered list. Tabulator runs in remote mode; sort, filters, search and ranking links live in the URL
     (`?q=&sort=&dir=&f_<field>=`, e.g. `?f_land=%3E5&sort=cadastral_value_share&dir=desc`), the shown columns are remembered per browser,
     under 768 px it renders cards (server-paged), ★ toggles `PUT <route>/<code>/favorite`. **Tags** (`subject_tag`, migration `20261127_subject_tags`)
-    group subjects: shared by every signed-in user (favorites are per user), identity = casefolded `tag_key`, max 40 characters, 20 per subject.
+    group subjects: private to their owner (favorites are also per user); only system-derived automatic tags are shared. Identity = casefolded `tag_key`, max 40 characters, 20 per subject.
     `tags` is a `text[]` column of the `p` CTE; the table filters with `?tag=<tag>` (`-` = no tag; also searched by `q`), the Tag column's chips set
     that filter, its pencil does `PUT <route>/<code>/tags` (`{"tags": [...]}` replaces the list; same editor on the profile page,
     `catasto/_subject_tags.html`), and "Gestisci i tag dei risultati" does `POST <route>/tags/bulk?<same query>` (`{"action","tag","expected"}`:
@@ -179,6 +179,10 @@ uv run sister build dossier-graph --seed <CF|PIVA>
   without a local PostgreSQL; never touches the app schema). All remaining failures/errors are roadmap features absent from `sister/`:
   browser dispatch (12), client contract (5), ontology (3), workflows (3), request jobs (9), section-extraction jobs (16),
   `no_match` result status (4), and 4 test files importing missing helpers (`find_best_option_matches`, `_run_with_network_json`, `_request_job_outcome`).
+- `/dossiers` is open to every signed-in user with per-user contents (`web._dossier_scope`): admins see all; others see the unit
+  dossiers of documents they purchased (only those documents + their own Drive files; shared cloud/local files stay admin-only) and
+  query-response dossiers about a granted subject or a parcel of their documents. Detail/file routes answer 404 outside the scope;
+  the 3D viewer routes stay admin-only.
 - The interactive API docs (`/docs`, `/redoc`, `/openapi.json`) require sign-in like the web UI (`main._docs_auth`); `/health` stays public.
 - Saved results are kept in the database indefinitely. `RESPONSE_TTL_SECONDS` (6 h) only governs the in-memory cache; deleting
   database rows is opt-in via `DB_RETENTION_SECONDS` (default 0 = never). (It used to reuse the cache TTL, which silently purged

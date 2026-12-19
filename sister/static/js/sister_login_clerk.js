@@ -37,6 +37,17 @@
     });
   }
 
+  function italianLocalization() {
+    // clerk-js is loaded directly from jsDelivr, so load the matching Clerk v5 locale the same way.
+    // Keep login usable if this optional community translation CDN is unavailable.
+    return Promise.race([
+      import('https://cdn.jsdelivr.net/npm/@clerk/localizations@3.37.11/it-IT/+esm')
+        .then(function (module) { return module.itIT || null; })
+        .catch(function () { return null; }),
+      new Promise(function (resolve) { window.setTimeout(function () { resolve(null); }, 2000); }),
+    ]);
+  }
+
   function showSignedIn(Clerk) {
     var user = Clerk.user;
     var who = user.fullName || (user.primaryEmailAddress && user.primaryEmailAddress.emailAddress) || '';
@@ -60,7 +71,20 @@
 
   waitForGlobals(120, 100).then(function (globals) {
     if (!globals) return say('text-warning', 'Accesso con Google non disponibile — usa email e password');
-    return Promise.resolve(globals.Clerk.load({ ui: { ClerkUI: globals.ClerkUI } }))
+    return italianLocalization().then(function (itIT) {
+      var localization = Object.assign({}, itIT || {});
+      localization.signIn = Object.assign({}, localization.signIn || {}, {
+        start: Object.assign({}, (localization.signIn || {}).start || {}, {
+          title: 'Accedi a Sister by AECS4U', subtitle: 'Bentornato!'
+        })
+      });
+      localization.formButtonPrimary = 'Continua';
+      localization.socialButtonsBlockButton = 'Continua con {{provider|titleize}}';
+      return globals.Clerk.load({
+        ui: { ClerkUI: globals.ClerkUI },
+        localization: localization,
+      });
+    })
       .then(function () {
         var Clerk = globals.Clerk;
         if (Clerk.user) {
@@ -79,6 +103,23 @@
         }
         statusEl.style.display = 'none';
         return Clerk.mountSignIn(mountEl, {
+          // SISTER accounts require an administrator to grant access. Self-service sign-up would
+          // create an account that can reach no subjects or paid queries, so keep the Clerk
+          // sign-in surface focused on existing accounts.
+          appearance: {
+            options: {
+              elevation: 'flush',
+              termsPageUrl: '/terms',
+              privacyPageUrl: '/privacy',
+            },
+            elements: {
+              // Sister already provides its own single, independent-service identity above the widget.
+              logoBox: { display: 'none' },
+              logoImage: { display: 'none' },
+              footerAction: { display: 'none' },
+              footerActionLink: { display: 'none' },
+            },
+          },
           fallbackRedirectUrl: callbackUrl + '?next=' + encodeURIComponent(nextUrl),
         });
       });

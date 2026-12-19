@@ -128,14 +128,14 @@
 {% endmacro %}
 
 {# Coverage cards + the subject's own visure/ispezioni. `embedded`: inside a visura page, which has its own document nav. #}
-{% macro summary(profile, route_prefix, embedded=false) %}
+{% macro summary(profile, route_prefix, embedded=false, user=none, query_catalog_usable=true) %}
 {% set t = profile.totals %}
 <section class="container-fluid py-3" aria-label="Riepilogo archivio del soggetto">
   <div class="card border-0 shadow-sm"><div class="card-body">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
       <h2 class="h5 mb-0"><i class="fas fa-folder-tree me-2" aria-hidden="true"></i>Archivio del soggetto</h2>
       <span class="small text-muted">dalla ricerca per soggetto del {{ profile.responded_at_display or profile.requested_at_display or '-' }} (catasto {{ profile.tipo_catasto or '-' }})</span>
-      <a class="btn btn-outline-primary btn-sm" href="/results/{{ profile.request_id }}"><i class="fas fa-table-list me-1" aria-hidden="true"></i>Risultato completo</a>
+      {% if can_admin(user) %}<a class="btn btn-outline-primary btn-sm" href="/results/{{ profile.request_id }}"><i class="fas fa-table-list me-1" aria-hidden="true"></i>Risultato completo</a>{% endif %}
     </div>
     <div class="row g-3">
       <div class="col-6 col-md-4 col-xl"><div class="border rounded p-2 h-100"><div class="small text-muted">Immobili</div>
@@ -150,8 +150,8 @@
         <div class="fs-5">{{ t.with_ispezioni }}/{{ t.parcels }}</div><div class="small text-muted">particelle coperte</div></div></div>
       <div class="col-6 col-md-4 col-xl"><div class="border rounded p-2 h-100"><div class="small text-muted">Ispezioni catastali</div>
         <div class="fs-5">{{ t.with_ispezioni_catastali }}/{{ t.parcels }}</div><div class="small text-muted">particelle coperte</div></div></div>
-      <div class="col-6 col-md-4 col-xl"><div class="border rounded p-2 h-100"><div class="small text-muted">Mappe</div>
-        <div class="fs-5">{{ t.with_map }}/{{ t.parcels }}</div><div class="small text-muted">documenti o geometrie in cache</div></div></div>
+      <div class="col-6 col-md-4 col-xl"><div class="border rounded p-2 h-100"><div class="small text-muted">Riferimenti cartografici</div>
+        <div class="fs-5">{{ t.with_map }}/{{ t.parcels }}</div><div class="small text-muted">particelle con file mappa, geometria catastale o richiesta archiviata</div></div></div>
     </div>
 
     {# provinces of the search: what the portal listed per province (fabbricati / terreni) #}
@@ -176,7 +176,7 @@
     {% if profile.missing %}
     <div class="mt-3">
       <div class="small text-muted mb-1"><i class="fas fa-list-check me-1" aria-hidden="true"></i>Ancora da richiedere
-        <a class="ms-2" href="/forms">vai alle Query</a></div>
+        {% if query_catalog_usable %}<a class="ms-2" href="/forms">vai alle Query</a>{% else %}<span class="ms-2">contatta l’assistenza per richiedere questi documenti</span>{% endif %}</div>
       {% for m in profile.missing %}
       <details class="mb-1">
         <summary class="small">
@@ -197,14 +197,16 @@
     </div>
     {% endif %}
 
-    {% if profile.other_queries %}
+    {% if profile.other_queries and can_admin(user) %}
     <details class="mt-3">
       <summary class="small"><i class="fas fa-clock-rotate-left me-1" aria-hidden="true"></i>Altre ricerche per questo soggetto ({{ profile.other_queries|length }})</summary>
       <ul class="list-unstyled small mb-0 mt-1 ms-3">
         {% for q in profile.other_queries %}
+        {% if can_admin(user) %}
         <li><a href="/results/{{ q.request_id }}"><code>{{ q.request_id }}</code></a>
           · catasto {{ q.tipo_catasto or '-' }} · {{ q.total_results if q.total_results is not none else '-' }} risultati
           · {{ q.responded_at_display or '-' }}</li>
+        {% endif %}
         {% endfor %}
       </ul>
     </details>
@@ -227,7 +229,7 @@
           {% endfor %}
         </ul>
         {% else %}
-        <p class="text-muted mb-0">Nessuna visura per soggetto archiviata: esiste solo la ricerca. Richiedila dalla pagina <a href="/forms">Query</a>.</p>
+        <p class="text-muted mb-0">Nessuna visura per soggetto archiviata: esiste solo la ricerca.{% if query_catalog_usable %} Richiedila dalla pagina <a href="/forms">Query</a>.{% else %} Contatta l’assistenza per richiederla.{% endif %}</p>
         {% endif %}
       </div>
       {% endif %}
@@ -277,7 +279,7 @@
 {% endmacro %}
 
 {# Province → comune → parcel tree with the units and the documents/maps stored for each parcel. #}
-{% macro parcels(profile) %}
+{% macro parcels(profile, user=none) %}
 <section class="container-fluid py-3" id="immobili" aria-label="Immobili per particella">
   {% if profile.provinces %}
   <div class="card border-0 shadow-sm mb-3"><div class="card-body">
@@ -311,7 +313,7 @@
     <h3 class="accordion-header" id="{{ cid }}-head">
       <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#{{ cid }}"
               aria-expanded="false" aria-controls="{{ cid }}">
-        <strong>{{ comune.name }}</strong>
+        <strong>{{ comune.name|title|replace(' E ', ' e ') }}</strong>
         <span class="text-muted ms-1">({{ prov.province }})</span>
         <span class="badge text-bg-secondary ms-2">{{ comune.total }} particelle</span>
         {% if comune.total > comune.parcels|length %}<span class="small text-muted ms-2">({{ comune.parcels|length }} in questa pagina)</span>{% endif %}
@@ -441,15 +443,15 @@
             <div class="small text-muted mb-1"><i class="fas {{ icon }} me-1" aria-hidden="true"></i>{{ label }}</div>
             <div class="d-flex flex-wrap gap-1">
               {% for d in parcel.documents.get(kind, []) %}{{ doc_chip(d) }}{% endfor %}
-              {% for item in parcel_requests.get(kind, []) %}
+              {% for item in parcel_requests.get(kind, []) if can_admin(user) %}
               <a class="badge text-bg-light border text-decoration-none fw-normal text-start" href="/results/{{ item.request_id }}"
                  title="{{ item.label }}{% if item.date %} · {{ item.date }}{% endif %}{% if item.total_results is not none %} · {{ item.total_results }} risultati{% endif %}">
                 <i class="fas fa-arrow-up-right-from-square me-1" aria-hidden="true"></i>{{ item.label }}{% if item.date %} · {{ item.date }}{% endif %}
                 {% if item.total_results is not none %}<span class="text-muted">· {{ item.total_results }} risultati</span>{% endif %}
               </a>
               {% endfor %}
-              {% if kind == 'mappe' and parcel.has_map %}<span class="badge text-bg-success fw-normal" title="Geometria catastale della particella in cache locale"><i class="fas fa-draw-polygon me-1" aria-hidden="true"></i>geometria in cache</span>{% endif %}
-              {% if not parcel.documents.get(kind, []) and not parcel_requests.get(kind, []) and not (kind == 'mappe' and parcel.has_map) %}<span class="small text-muted">non archiviata</span>{% endif %}
+              {% if kind == 'mappe' and parcel.has_map %}<span class="badge text-bg-success fw-normal" title="Geometria catastale disponibile per questa particella"><i class="fas fa-draw-polygon me-1" aria-hidden="true"></i>geometria disponibile</span>{% endif %}
+              {% if not parcel.documents.get(kind, []) and (not parcel_requests.get(kind, []) or not can_admin(user)) and not (kind == 'mappe' and parcel.has_map) %}<span class="small text-muted">non archiviata</span>{% endif %}
             </div>
           </div>
           {% endif %}
@@ -507,7 +509,7 @@
     <h3 class="accordion-header" id="{{ cid }}-head">
       <button class="accordion-button{% if not comune_open %} collapsed{% endif %}" type="button" data-bs-toggle="collapse" data-bs-target="#{{ cid }}"
               aria-expanded="{{ 'true' if comune_open else 'false' }}" aria-controls="{{ cid }}">
-        <strong>{{ comune.name }}</strong>
+        <strong>{{ comune.name|title|replace(' E ', ' e ') }}</strong>
         <span class="text-muted ms-1">({{ prov.province }})</span>
         <span class="badge text-bg-secondary ms-2">{{ comune.total }} particelle</span>
         {% if comune.total > comune.parcels|length %}<span class="small text-muted ms-2">({{ comune.parcels|length }} in questa pagina)</span>{% endif %}
@@ -665,15 +667,15 @@
             <div class="small text-muted mb-1"><i class="fas {{ icon }} me-1" aria-hidden="true"></i>{{ label }}</div>
             <div class="d-flex flex-wrap gap-1">
               {% for d in parcel.documents.get(kind, []) %}{{ doc_chip(d) }}{% endfor %}
-              {% for item in parcel_requests.get(kind, []) %}
+              {% for item in parcel_requests.get(kind, []) if can_admin(user) %}
               <a class="badge text-bg-light border text-decoration-none fw-normal text-start" href="/results/{{ item.request_id }}"
                  title="{{ item.label }}{% if item.date %} · {{ item.date }}{% endif %}{% if item.total_results is not none %} · {{ item.total_results }} risultati{% endif %}">
                 <i class="fas fa-arrow-up-right-from-square me-1" aria-hidden="true"></i>{{ item.label }}{% if item.date %} · {{ item.date }}{% endif %}
                 {% if item.total_results is not none %}<span class="text-muted">· {{ item.total_results }} risultati</span>{% endif %}
               </a>
               {% endfor %}
-              {% if kind == 'mappe' and parcel.has_map %}<span class="badge text-bg-success fw-normal" title="Geometria catastale della particella in cache locale"><i class="fas fa-draw-polygon me-1" aria-hidden="true"></i>geometria in cache</span>{% endif %}
-              {% if not parcel.documents.get(kind, []) and not parcel_requests.get(kind, []) and not (kind == 'mappe' and parcel.has_map) %}<span class="small text-muted">non archiviata</span>{% endif %}
+              {% if kind == 'mappe' and parcel.has_map %}<span class="badge text-bg-success fw-normal" title="Geometria catastale disponibile per questa particella"><i class="fas fa-draw-polygon me-1" aria-hidden="true"></i>geometria disponibile</span>{% endif %}
+              {% if not parcel.documents.get(kind, []) and (not parcel_requests.get(kind, []) or not can_admin(user)) and not (kind == 'mappe' and parcel.has_map) %}<span class="small text-muted">non archiviata</span>{% endif %}
             </div>
           </div>
           {% endif %}

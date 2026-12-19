@@ -1,0 +1,5 @@
+{% from "components/extracted_prior_ownership.html" import extracted_prior_ownership_group with context %}
+{% set panel = extracted_prior_ownership_group(profile, formalities, fiscal_code) %}
+<div id="subject-prior-ownership-fragment">
+  {% if panel %}{{ panel }}{% else %}<p class="container-fluid small text-muted py-2 mb-0">Non risultano note di trascrizione con immobili storici collegate a questo soggetto.</p>{% endif %}
+</div>

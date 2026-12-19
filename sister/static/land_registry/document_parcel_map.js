@@ -294,12 +294,20 @@
     }
 
     async function fetchMapData(url) {
-        var response = await fetch(url, {
-            credentials: 'same-origin',
-            headers: { Accept: 'application/json' }
-        });
-        if (!response.ok) throw new Error('Map data request failed with status ' + response.status);
-        return response.json();
+        for (var attempt = 0; attempt < 7; attempt += 1) {
+            var response = await fetch(url, {
+                credentials: 'same-origin',
+                headers: { Accept: 'application/json' }
+            });
+            if (response.ok) return response.json();
+            if (response.status !== 503 || attempt === 6) {
+                throw new Error('Map data request failed with status ' + response.status);
+            }
+            await new Promise(function (resolve) {
+                window.setTimeout(resolve, Math.min(1000 * (2 ** attempt), 8000));
+            });
+        }
+        throw new Error('Map data service remained busy');
     }
 
     async function initializeMap(container) {
@@ -807,6 +815,18 @@
             // Overview labels share the map with feature popups. Reflow them when a popup opens or closes so OMI and
             // parcel labels do not sit underneath the currently focused popup.
             instance.map.on('popupopen popupclose', scheduleOverviewLabelLayout);
+
+            // A popup can otherwise remain detached from its marker when the sticky map moves with page scrolling.
+            // Close it as soon as the document scrolls; map gestures and clicks still open popups normally.
+            function closePopupOnPageScroll() {
+                if (instance.map && instance.map._popup) instance.map.closePopup();
+            }
+            instance.map.on('popupopen', function () {
+                window.addEventListener('scroll', closePopupOnPageScroll, { passive: true });
+            });
+            instance.map.on('popupclose', function () {
+                window.removeEventListener('scroll', closePopupOnPageScroll);
+            });
 
             // Let the user drag a label chip to resolve overlaps; the offset is kept relative
             // to its marker, so it follows pans and zooms. Double-click restores automatic placement.

@@ -4,19 +4,23 @@
     <div class="card-header bg-white">
       <h2 id="ownership-history-title" class="h5 mb-0">
         <i class="fas fa-history me-1 text-warning" aria-hidden="true"></i>Variazioni di proprietà
-        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1">{{ subject_ownership_history_rows|length }} immobili</span>
+        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1">{{ subject_ownership_history_rows|length }} immobili con variazioni registrate</span>
       </h2>
       <p class="small text-muted mb-0 mt-1">Per ogni immobile: gli atti della visura storica archiviata (costituzioni, compravendite,
         successioni, con i titolari che ne risultano) e i titolari visti dalle ricerche. Un titolare resta tale finché una ricerca completa
         lo elenca; «non più elencato» indica la prima ricerca che non lo riporta più.</p>
     </div>
     <div class="card-body p-0">
+      {% if not subject_ownership_history_rows %}<p class="p-3 mb-0 text-muted">Non risultano variazioni di proprietà archiviate per questo soggetto.</p>{% endif %}
       {% for unit in subject_ownership_history_rows %}
       {% set _sheet_anchor = subject_parcel_anchor(subject_hub, '', unit.comune, unit.sezione, unit.foglio, unit.particella, true) if subject_hub and subject_parcel_anchor is defined else none %}
       <details class="border-top" {% if loop.first %}open{% endif %}>
         <summary class="px-3 py-2">
-          <strong>{{ unit.comune or 'Comune n.d.' }}</strong>
-          <span class="badge bg-secondary ms-1">{{ unit.catasto or '' }}</span>
+          <strong>{{ (unit.comune|title|replace(' E ', ' e ')) if unit.comune else 'Comune n.d.' }}</strong>
+          {% if unit.catasto == 'F' %}<span class="badge bg-secondary ms-1" title="Catasto Fabbricati" aria-label="Catasto Fabbricati">F</span>
+          {% elif unit.catasto == 'T' %}<span class="badge bg-secondary ms-1" title="Catasto Terreni" aria-label="Catasto Terreni">T</span>
+          {% elif unit.catasto == 'E' %}<span class="badge bg-secondary ms-1" title="Catasto tavolare" aria-label="Catasto tavolare">E</span>
+          {% elif unit.catasto %}<span class="badge bg-secondary ms-1">{{ unit.catasto }}</span>{% endif %}
           <span class="ms-1">{% if unit.sezione %}Sez. {{ unit.sezione }} {% endif %}Fg {{ unit.foglio }} · Part. {{ unit.particella }}{% if unit.subalterno %} · Sub {{ unit.subalterno }}{% endif %}</span>
           {% if unit.last_change_at %}<span class="small text-muted ms-2">ultima variazione: {{ unit.last_change_at.strftime('%d/%m/%Y') }}</span>{% endif %}
           {% if _sheet_anchor %}<a class="small ms-2 subject-parcel-link" href="#{{ _sheet_anchor }}">Apri la scheda completa</a>{% endif %}

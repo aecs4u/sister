@@ -10,7 +10,7 @@
 {% endblock %}
 
 {% block content %}
-{% call hero_section('Glossario', 'fa-book', '/', 'Dashboard', breadcrumb_parent='Dashboard', breadcrumb_current='Glossario') %}Tipi di documento, sottotipi di visura e concetti chiave{% endcall %}
+{% call hero_section('Glossario', 'fa-book', '/documents', 'Documenti', breadcrumb_parent='Documenti', breadcrumb_current='Glossario') %}Tipi di documento, sottotipi di visura e concetti chiave{% endcall %}
 
 <div class="container-fluid">
     <div class="row">
@@ -278,12 +278,13 @@
                 </div>
             </div>
 
-            {{ related_pages("Esplora i dati nell'app", [
+            {% set glossary_links = [
                 ("/documents", "Documenti", "Consulta i file catastali indicizzati e le loro schede.", "fa-folder-tree"),
                 ("/dossiers", "Dossier", "Apri le risposte complete salvate per le query.", "fa-folder-open"),
-                ("/results", "Risultati", "Trova una richiesta e segui i riferimenti ai documenti.", "fa-database"),
                 ("/guide", "Guida utente", "Rivedi quando usare le diverse consultazioni.", "fa-book-open")
-            ], "I termini del glossario rimandano alle aree in cui puoi consultare i dati corrispondenti.") }}
+            ] %}
+            {% if can_admin(user) %}{% set _ = glossary_links.insert(2, ("/results", "Risultati", "Trova una richiesta e segui i riferimenti ai documenti.", "fa-database")) %}{% endif %}
+            {{ related_pages("Esplora i dati nell'app", glossary_links, "I termini del glossario rimandano alle aree in cui puoi consultare i dati corrispondenti.") }}
         </div>{# /col #}
     </div>{# /row #}
 </div>

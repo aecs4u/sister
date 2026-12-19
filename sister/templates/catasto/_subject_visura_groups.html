@@ -2,18 +2,22 @@
 {% for group_view in _gruppi_list %}
 {% set g = group_view.source %}
 {% set _group_total = group_view.building_count + group_view.land_count %}
+{% set _comune_label = (g.Descrizione|title|replace(' E ', ' e ')) if g.Descrizione else (g.CodiceComune or ('Gruppo ' ~ loop.index)) %}
 <details class="visura-group" data-visura-group-index="{{ group_view.source_index }}"{% if _gruppi_list|length == 1 %} open{% endif %}>
   <summary class="visura-group-summary">
     <h2 class="h5 mb-0">
       <i class="fas fa-map-marker-alt me-1 text-info" aria-hidden="true"></i>
-      {{ g.Descrizione or g.CodiceComune or ('Gruppo ' ~ loop.index) }}
+      {{ _comune_label }}
       {% if g.CodiceComune and g.Descrizione %}<span class="small text-muted font-monospace ms-1" title="Codice catastale del comune">{{ g.CodiceComune }}</span>{% endif %}
-      <span class="badge bg-secondary ms-2">{{ g.TipoCatasto or '' }}</span>
+      {% if g.TipoCatasto == 'F' %}<span class="badge bg-secondary ms-2" title="Catasto Fabbricati" aria-label="Catasto Fabbricati">F</span>
+      {% elif g.TipoCatasto == 'T' %}<span class="badge bg-secondary ms-2" title="Catasto Terreni" aria-label="Catasto Terreni">T</span>
+      {% elif g.TipoCatasto == 'E' %}<span class="badge bg-secondary ms-2" title="Catasto tavolare" aria-label="Catasto tavolare">E</span>
+      {% elif g.TipoCatasto %}<span class="badge bg-secondary ms-2">{{ g.TipoCatasto }}</span>{% endif %}
       <span class="badge bg-light text-dark border ms-1">{{ _group_total }} immobili</span>
       {% if group_view.sheet_list %}<span class="badge bg-light text-dark border ms-1" title="Fogli: {{ group_view.sheet_list|join(', ') }}">Fg {{ group_view.sheet_list[:6]|join(', ') }}{% if group_view.sheet_list|length > 6 %} +{{ group_view.sheet_list|length - 6 }}{% endif %}</span>{% endif %}
       {% if g.Sezione %}<span class="badge bg-light text-dark border ms-1">Sez. {{ g.Sezione }}</span>{% endif %}
       <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle ms-1" title="Diritto e quota del soggetto">{{ group_view.right or 'Diritto non indicato' }}{% if group_view.share %} · quota {{ group_view.share }}{% else %} · quota non indicata{% endif %}</span>
-      {% if g.FonteElenco %}<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" title="Immobili della ricerca per soggetto non presenti in una visura archiviata">da elenco</span>{% endif %}
+      {% if g.FonteElenco %}<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle ms-1" title="Dati restituiti dalla ricerca per soggetto; non presenti in una visura archiviata">dalla ricerca</span>{% endif %}
     </h2>
   </summary>
   <div class="visura-group-body" data-visura-group-body>

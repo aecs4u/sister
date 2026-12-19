@@ -1,27 +1,65 @@
-{% extends "legal/privacy.html" %}
-{# The theme's privacy policy with SISTER fixes: contain wide tables, and normalize
-   heading levels (sister_a11y.js). #}
-{% block extra_head %}
-{{ super() }}
-{% include "components/sister_meta_links.html" %}
-{% endblock %}
-{% block extra_css %}
-{{ super() }}
-<link rel="stylesheet" href="/static/css/pages/legal_privacy.css?v=20261031c">
-{% endblock %}
+{% extends "_base.html" %}
+{% from "components/hero.html" import hero_section %}
+
+{% block page_title %}Privacy e dati{% endblock %}
+
 {% block content %}
-{{ super() }}
-<div class="container-fluid py-3">
-    <section class="legal-page legal-page--full-width legal-section" id="sister-external-services" aria-labelledby="sister-external-services-title">
-        <h2 class="h4" id="sister-external-services-title">Trattamenti specifici di SISTER e servizi esterni</h2>
-        <p>Per mostrare marcatori approssimativi, SISTER può inviare a OpenStreetMap Nominatim l’indirizzo, il comune e la provincia associati a particelle senza geometria catastale. Nella pagina 3D l’indirizzo viene inviato quando selezioni <strong>Mostra</strong> o apri una vista collegata a un immobile. Le richieste partono in background quando servono; se il risultato è già nella cache locale del server, l’indirizzo non viene inviato di nuovo. Le risposte di geocodifica sono conservate sul server per il riutilizzo.</p>
-        <p>Le mappe caricano tessere da OpenStreetMap, Esri e OpenTopoMap: i rispettivi fornitori possono ricevere l’area geografica visualizzata e i dati tecnici necessari alla richiesta. Nella pagina 3D, Google riceve coordinate e dati tecnici solo quando scegli <strong>Carica vista 3D Google</strong>. La geocodifica verso servizi esterni può essere disattivata dall’amministratore con <code>SISTER_GEOCODING=off</code>; la disattivazione impedisce nuove richieste di geocodifica, ma non disabilita i fornitori delle tessere cartografiche.</p>
-        <p>Per maggiori dettagli sui servizi cartografici e sulle mappe, consulta anche la <a href="/terms">pagina informativa di SISTER</a>.</p>
-    </section>
+{% call hero_section('Privacy e dati', 'fa-user-shield', '/documents', 'Documenti', breadcrumb_parent='Documenti', breadcrumb_current='Privacy e dati') %}
+Come SISTER tratta i dati necessari per l’account e per le funzioni che scegli di usare.
+{% endcall %}
+
+<div class="container-fluid py-4 legal-page">
+  <div class="row g-4">
+    <div class="col-12 col-xl-9">
+      <section class="card border-0 shadow-sm mb-3" aria-labelledby="privacy-controller">
+        <div class="card-body">
+          <h2 class="h4" id="privacy-controller">Titolare e contatti</h2>
+          <p>SISTER è un servizio di AECS4U Srl. Per domande sui dati o per esercitare i tuoi diritti, <a href="/contact">contatta l’assistenza</a>; indica l’account interessato e la richiesta, senza inviare password o codici di accesso.</p>
+        </div>
+      </section>
+
+      <section class="card border-0 shadow-sm mb-3" aria-labelledby="privacy-data">
+        <div class="card-body">
+          <h2 class="h4" id="privacy-data">Dati trattati e finalità</h2>
+          <ul class="mb-0">
+            <li><strong>Account e accesso:</strong> identificativi dell’account e dati tecnici necessari per autenticarti, mantenere la sessione e applicare le autorizzazioni.</li>
+            <li><strong>Servizio:</strong> documenti e informazioni catastali resi disponibili al tuo account, ricerche salvate, preferiti, note e impostazioni che scegli di usare.</li>
+            <li><strong>Pagamenti:</strong> stato delle operazioni, crediti e riferimenti necessari a riconciliare gli acquisti. I pagamenti con carta sono gestiti da Stripe; SISTER non riceve il numero completo della carta.</li>
+            <li><strong>Sicurezza e assistenza:</strong> registrazioni tecniche delle richieste e delle operazioni amministrative, usate per proteggere il servizio, diagnosticare errori e rispondere alle richieste.</li>
+          </ul>
+          <p class="mt-3 mb-0">SISTER non integra Google Analytics né strumenti pubblicitari. Le stime e le elaborazioni mostrate sono funzioni del servizio e non decisioni automatizzate sugli utenti.</p>
+        </div>
+      </section>
+
+      <section class="card border-0 shadow-sm mb-3" aria-labelledby="privacy-providers">
+        <div class="card-body">
+          <h2 class="h4" id="privacy-providers">Fornitori e funzioni esterne</h2>
+          <p>I dati necessari al funzionamento sono trattati dai fornitori di infrastruttura e autenticazione. Stripe riceve i dati necessari quando scegli un pagamento. Se colleghi Google Drive, i file che apri o crei tramite quella funzione sono trattati anche da Google.</p>
+          <p>Le mappe possono caricare tessere da OpenStreetMap, Esri e OpenTopoMap; questi fornitori ricevono l’area geografica visualizzata e i dati tecnici della richiesta. Per trovare posizioni approssimative, SISTER può inviare a OpenStreetMap Nominatim l’indirizzo, il comune e la provincia associati a particelle senza geometria catastale. Nella pagina 3D l’indirizzo viene inviato quando selezioni <strong>Mostra</strong> o apri una vista collegata a un immobile. Google riceve coordinate e dati tecnici solo quando selezioni <strong>Carica vista 3D Google</strong>.</p>
+          <p class="mb-0">Puoi scollegare Google Drive dal <a href="/profile">Profilo</a>. L’amministratore può disattivare nuove richieste di geocodifica; questo non disattiva i fornitori delle tessere cartografiche.</p>
+        </div>
+      </section>
+
+      <section class="card border-0 shadow-sm mb-3" aria-labelledby="privacy-cookies">
+        <div class="card-body">
+          <h2 class="h4" id="privacy-cookies">Cookie e archiviazione nel browser</h2>
+          <p class="mb-0">Il servizio usa cookie di sessione e autenticazione necessari per accedere e proteggere l’account. Non imposta cookie di analisi o pubblicità. Le preferenze dell’interfaccia possono essere conservate nel browser. Quando attivi un servizio esterno, il relativo fornitore può applicare le proprie tecnologie e informative.</p>
+        </div>
+      </section>
+
+      <section class="card border-0 shadow-sm" aria-labelledby="privacy-rights">
+        <div class="card-body">
+          <h2 class="h4" id="privacy-rights">Conservazione e richieste</h2>
+          <p>I dati sono conservati per fornire il servizio, mantenere le registrazioni necessarie alla sicurezza e rispettare gli obblighi applicabili. Per informazioni sui dati associati al tuo account, rettifica o cancellazione, scrivi all’assistenza: valuteremo la richiesta e gli eventuali obblighi di conservazione.</p>
+          <p class="mb-0">Puoi inoltre rivolgerti all’autorità di controllo competente. Per ulteriori informazioni sui servizi cartografici, consulta i <a href="/terms">termini del servizio</a>.</p>
+        </div>
+      </section>
+    </div>
+  </div>
 </div>
 {% endblock %}
+
 {% block extra_js %}
 {{ super() }}
-<script src="/static/js/sister_font_preload.js?v=20261030a" defer></script>
 <script src="/static/js/sister_a11y.js?v=20261109a" defer></script>
 {% endblock %}

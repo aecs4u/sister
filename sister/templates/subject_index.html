@@ -1,0 +1,70 @@
+{% extends "aecs4u_theme/subject_index.html" %}
+{% from "components/subject_index.html" import open_form, error_alert with context %}
+
+{% block subject_breadcrumb %}
+<nav aria-label="Percorso" class="mb-3">
+    <ol class="breadcrumb mb-0">
+        <li class="breadcrumb-item"><a href="/documents">Documenti</a></li>
+        <li class="breadcrumb-item active" aria-current="page">{{ kind_label }}</li>
+    </ol>
+</nav>
+{% endblock %}
+
+{% block subject_header %}
+<div class="d-flex flex-wrap align-items-end justify-content-between gap-3 mb-3">
+    <div>
+        <h1 class="h3 mb-1"><i class="fas {{ 'fa-user' if kind == 'person' else 'fa-building' }} text-primary me-2" aria-hidden="true"></i>{{ kind_label }}</h1>
+        {% if request.app.state.query_catalog_usable is sameas false %}
+        <p class="text-muted mb-0 small">Profili con una ricerca per soggetto o una visura archiviata. Le nuove ricerche non sono temporaneamente disponibili.</p>
+        {% else %}
+        <p class="text-muted mb-0 small">Profili con una ricerca per soggetto o una visura archiviata. Per acquisire nuovi dati, <a href="/forms" class="link-primary">invia una query</a>.</p>
+        {% endif %}
+    </div>
+    {{ open_form(kind, route, error_message) }}
+</div>
+{{ error_alert(error_message) }}
+{% endblock %}
+
+{% block extra_css %}
+{{ super() }}
+<link rel="stylesheet" href="/static/css/pages/subject_index.css?v=20261219c">
+{% endblock %}
+
+{% block subject_cards %}
+{% set summary_cards = [
+    {"label": kind_label, "value": "{:,}".format(stats.subjects|int).replace(",", "."), "icon": "fa-users" if kind == "person" else "fa-building", "color": "primary", "url": route ~ "/"},
+    {"label": "Con visura archiviata", "value": "{:,}".format(stats.with_visura|int).replace(",", "."), "icon": "fa-file-lines", "color": "info", "url": route ~ "/?f_visure=%3E0"},
+    {"label": "Con formalità attive", "value": "{:,}".format(stats.with_live_burdens|int).replace(",", "."), "icon": "fa-file-signature", "color": "secondary" if not stats.with_live_burdens else "warning", "url": route ~ "/?f_live_burdens=%3E0"},
+    {"label": "Fabbricati", "value": "{:,}".format(stats.buildings|int).replace(",", "."), "icon": "fa-building", "color": "success", "url": route ~ "/?f_buildings=%3E0&sort=buildings&dir=desc"},
+    {"label": "Terreni", "value": "{:,}".format(stats.land|int).replace(",", "."), "icon": "fa-seedling", "color": "success", "url": route ~ "/?f_land=%3E0&sort=land&dir=desc"},
+    {"label": "Valore catastale pro quota", "value": it_money(stats.value_share, decimals=0), "icon": "fa-euro-sign", "color": "primary", "url": route ~ "/?sort=cadastral_value_share&dir=desc"}
+] %}
+<div class="row row-cols-2 row-cols-lg-3 row-cols-xl-6 g-3 mb-3">
+    {% for card in summary_cards %}
+    <div class="col">
+        <a class="stats-card-link" href="{{ card.url }}" aria-label="{{ card.label }}: {{ card.value }}">
+            <div class="card h-100">
+                <div class="card-body d-flex align-items-center justify-content-between gap-2">
+                    <div class="min-w-0">
+                        <div class="text-muted small mb-1">{{ card.label }}</div>
+                        <div class="h4 mb-0">{{ card.value }}</div>
+                    </div>
+                    <div class="text-{{ card.color }} opacity-75 flex-shrink-0" aria-hidden="true"><i class="fas {{ card.icon }} icon-size-2xl"></i></div>
+                </div>
+            </div>
+        </a>
+    </div>
+    {% endfor %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="/static/js/sister_font_preload.js?v=20261030a" defer></script>
+<script src="/static/js/sister_csrf.js?v=20261009a" defer></script>
+<script src="/static/js/mortgage_quote.js?v=20261115a" defer></script>
+<script src="/static/js/sister_actions.js?v=20261113a" defer></script>
+<script src="/static/js/sister_forms.js?v=20261031a" defer></script>
+<script src="/static/js/sister_a11y.js?v=20261109a" defer></script>
+<script src="/static/js/sister_enhance.js?v=20261109a" defer></script>
+<script src="/static/js/subject_index.js?v=20261219a" defer></script>
+{% endblock %}

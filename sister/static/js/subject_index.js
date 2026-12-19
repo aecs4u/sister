@@ -164,7 +164,7 @@
             }
             return wrap;
         }});
-    textCol(CODE_LABEL, "fiscal_code", true, {cssClass: "font-monospace small"});
+    textCol(CODE_LABEL, "fiscal_code", true, {cssClass: ""});
     if (IS_PERSON) {
         textCol("Sesso", "gender", false, {hozAlign: "center", headerFilter: "list", headerFilterParams: {values: {"": "Tutti", "M": "M", "F": "F"}}});
         textCol("Nascita", "birth_date", false, {headerFilterPlaceholder: "anno…",
@@ -224,7 +224,7 @@
             return MONEY[item.field] ? [eurText(max) + NOTE_ALLOWANCE] : [numText(max)];
         };
     });
-    var CELL_CLASS = {fiscal_code: "font-monospace small", name: "fw-semibold"};
+    var CELL_CLASS = {fiscal_code: "", name: "fw-semibold"};
     var MAX_WIDTH = {name: 420, provinces: 300, tags: 320};
     var MIN_WIDTH = 64;  // room for a header filter ("Tutti", "es. >10")
 
@@ -767,7 +767,7 @@
             }
             body.appendChild(head);
             var code = document.createElement("div");
-            code.className = "font-monospace small text-muted";
+            code.className = "small text-muted";
             code.textContent = d.fiscal_code + (IS_PERSON && d.birth_place ? " · " + d.birth_place + (d.birth_province ? " (" + d.birth_province + ")" : "") : "");
             body.appendChild(code);
             if ((d.tags || []).length) {

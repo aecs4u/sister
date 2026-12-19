@@ -3,23 +3,27 @@
 
 {% block content %}
 <div class="container py-5">
-    <h1 class="mb-4"><i class="fas fa-info-circle text-primary me-2"></i>Informazioni su SISTER</h1>
+    <h1 class="mb-4"><i class="fas fa-info-circle text-primary me-2" aria-hidden="true"></i>Informazioni su Sister by AECS4U</h1>
+    <div class="alert alert-info" role="note"><strong>Sister by AECS4U è un servizio indipendente, non affiliato né approvato dall’Agenzia delle Entrate.</strong> Consulta i dati resi disponibili tramite il portale SISTER dell’Agenzia delle Entrate.</div>
 
     <div class="row">
         <div class="col-lg-8">
             <div class="card border-0 shadow-sm mb-4">
                 <div class="card-body">
-                    <h2 class="h3">Che cos'è SISTER?</h2>
-                    <p>SISTER è un servizio di estrazione automatica di dati catastali che interroga il catasto italiano
-                    (<strong>Agenzia delle Entrate — portale SISTER</strong>) tramite automazione del browser.</p>
+                    <h2 class="h3">Che cos'è Sister by AECS4U?</h2>
+                    <p>È un servizio per consultare i documenti catastali e ipotecari resi disponibili al tuo account, organizzare i fascicoli e leggere le stime indicative.</p>
 
-                    <p>Offre:</p>
+                    <h2 class="h4 mt-4">Cosa puoi fare</h2>
                     <ul>
-                        <li><strong>API REST</strong> — endpoint HTTP basati su FastAPI per l'accesso programmatico</li>
-                        <li><strong>CLI</strong> — strumento da riga di comando <code>sister</code> con oltre 16 tipi di query</li>
-                        <li><strong>Interfaccia web</strong> — questa dashboard per le query interattive e la consultazione dei risultati</li>
+                        <li>Consultare documenti, persone e società autorizzati</li>
+                        <li>Organizzare preferiti e fascicoli</li>
+                        <li>Leggere valori catastali e stime OMI indicative quando disponibili</li>
                     </ul>
 
+                    {% if request.app.state.query_catalog_usable is sameas false %}
+                    <h3 class="h4 mt-4">Ricerche</h3>
+                    <p class="alert alert-info mb-0" role="status">Le nuove ricerche non sono temporaneamente disponibili. Puoi consultare i documenti e i soggetti già resi accessibili al tuo account oppure <a class="alert-link" href="/contact">contattare l’assistenza</a>.</p>
+                    {% else %}
                     <h3 class="h4 mt-4">Tipi di ricerca disponibili</h3>
                     <div class="row g-2">
                         <div class="col-md-6"><i class="fas fa-search text-primary me-2"></i>Ricerca immobili</div>
@@ -31,6 +35,7 @@
                         <div class="col-md-6"><i class="fas fa-hashtag text-secondary me-2"></i>Ricerca partita</div>
                         <div class="col-md-6"><i class="fas fa-project-diagram text-dark me-2"></i>Workflow automatici</div>
                     </div>
+                    {% endif %}
                 </div>
             </div>
         </div>
@@ -41,13 +46,13 @@
                     <h2 class="h5 mb-0"><i class="fas fa-link me-2"></i>Collegamenti</h2>
                 </div>
                 <div class="list-group list-group-flush">
-                    <a href="/docs" class="list-group-item list-group-item-action" target="_blank">
-                        <i class="fas fa-book me-2"></i>Documentazione API
+                    <a href="/guide" class="list-group-item list-group-item-action">
+                        <i class="fas fa-book me-2" aria-hidden="true"></i>Guida utente
                     </a>
-                    <a href="https://github.com/aecs4u/sister" class="list-group-item list-group-item-action" target="_blank">
-                        <i class="fab fa-github me-2"></i>Repository GitHub
+                    <a href="/contact" class="list-group-item list-group-item-action">
+                        <i class="fas fa-envelope me-2" aria-hidden="true"></i>Contatta l'assistenza
                     </a>
-                    <a href="https://aecs4u.com" class="list-group-item list-group-item-action" target="_blank">
+                    <a href="https://www.aecs4u.com" class="list-group-item list-group-item-action" target="_blank" rel="noopener noreferrer">
                         <i class="fas fa-globe me-2"></i>Sito AECS4U
                     </a>
                 </div>

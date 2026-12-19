@@ -1,0 +1,14 @@
+.sister-auth-panel {
+    width: 100%;
+    max-width: 30rem;
+    margin-inline: auto;
+}
+
+.sister-auth-footer a {
+    display: inline-flex;
+    min-height: 24px;
+    align-items: center;
+    padding: 2px 4px;
+    text-decoration: underline;
+    text-underline-offset: .15em;
+}

@@ -42,6 +42,7 @@ OVERRIDES_FILE = Path(__file__).with_name("building_overrides.json")
 
 _CACHE: dict[tuple[float, float, int], tuple[float, dict]] = {}
 _CACHE_TTL_S = 3600
+_CACHE_MAX_ENTRIES = 8
 
 
 class OverpassUnavailable(RuntimeError):
@@ -54,6 +55,8 @@ async def fetch_buildings(lat: float, lng: float, radius: int = 80, tries: int =
     cached = _CACHE.get(key)
     if cached and time.monotonic() - cached[0] < _CACHE_TTL_S:
         return cached[1]
+    if cached:
+        _CACHE.pop(key, None)
     import httpx
 
     query = (
@@ -68,7 +71,14 @@ async def fetch_buildings(lat: float, lng: float, radius: int = 80, tries: int =
                 response = await client.post(OVERPASS, data={"data": query})
                 response.raise_for_status()
                 data = response.json()
-                _CACHE[key] = (time.monotonic(), data)
+                now = time.monotonic()
+                for expired_key, (created_at, _value) in list(_CACHE.items()):
+                    if now - created_at >= _CACHE_TTL_S:
+                        _CACHE.pop(expired_key, None)
+                while len(_CACHE) >= _CACHE_MAX_ENTRIES:
+                    oldest = min(_CACHE, key=lambda cache_key: _CACHE[cache_key][0])
+                    _CACHE.pop(oldest, None)
+                _CACHE[key] = (now, data)
                 return data
             except Exception as exc:
                 last = exc

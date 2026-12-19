@@ -2,12 +2,16 @@
 {# The left sidebar (and its toggle) is an operator tool: only admins get it. Everyone else navigates from the top bar. #}
 {% set sidebar_enabled = sidebar_enabled|default(true) and can_admin(user) %}
 
-{% block title %}SISTER - {% block page_title %}{% endblock %}{% endblock %}
+{% block title %}Sister by AECS4U — {% block page_title %}{% endblock %}{% endblock %}
+
+{% block language_switcher %}{% endblock %}
+{# The service has no optional analytics or advertising cookies. Authentication and session cookies are described in /privacy. #}
+{% block cookie_consent %}{% endblock %}
 
 {% block extra_css %}
 <meta name="csrf-token" content="{{ csrf_token(request) }}">
     {% include "components/sister_meta_links.html" %}
-    <link rel="stylesheet" href="/static/css/sister.css?v=20261215a">
+    <link rel="stylesheet" href="/static/css/sister.css?v=20261219e">
 {% endblock %}
 
 {# The theme renders the sidebar open and hides it from JS after load; with a saved "hidden" preference that was a visible
@@ -19,14 +23,39 @@
 
 {% block navbar_center %}
 {% if user and not can_admin(user) %}
-<nav class="sister-topnav d-flex flex-wrap flex-grow-1 mx-3 gap-1" aria-label="Navigazione principale">
-    <a class="btn btn-sm btn-link{% if request.url.path == '/forms' %} active{% endif %}" href="/forms"{% if request.url.path == '/forms' %} aria-current="page"{% endif %}><i class="fas fa-clipboard-list me-1" aria-hidden="true"></i>Query</a>
+<button class="btn btn-outline-secondary d-lg-none me-2" type="button" data-bs-toggle="offcanvas"
+        data-bs-target="#sister-primary-navigation" aria-controls="sister-primary-navigation" aria-label="Apri il menu principale">
+    <i class="fas fa-bars" aria-hidden="true"></i><span class="ms-2">Menu</span>
+</button>
+<div class="offcanvas-lg offcanvas-start flex-grow-1" tabindex="-1" id="sister-primary-navigation" aria-labelledby="sister-primary-navigation-title">
+  <div class="offcanvas-header d-lg-none">
+    <h2 class="offcanvas-title h5" id="sister-primary-navigation-title">Navigazione</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Chiudi il menu"></button>
+  </div>
+  <div class="offcanvas-body p-0">
+<nav class="sister-topnav d-flex flex-column flex-lg-row flex-lg-wrap mx-lg-3 gap-1" aria-label="Navigazione principale">
+    <a class="btn btn-sm btn-link{% if request.url.path == '/forms' %} active{% endif %}{% if request.app.state.query_catalog_usable is sameas false %} disabled{% endif %}"
+       href="/forms"{% if request.url.path == '/forms' %} aria-current="page"{% endif %}
+       {% if request.app.state.query_catalog_usable is sameas false %}aria-disabled="true" tabindex="-1" title="Le query non sono ancora disponibili per il tuo account"{% endif %}><i class="fas fa-clipboard-list me-1" aria-hidden="true"></i>Query{% if request.app.state.query_catalog_usable is sameas false %}<span class="visually-hidden">, temporaneamente non disponibile</span>{% endif %}</a>
     <a class="btn btn-sm btn-link{% if request.url.path.startswith('/documents') %} active{% endif %}" href="/documents"{% if request.url.path.startswith('/documents') %} aria-current="page"{% endif %}><i class="fas fa-file-lines me-1" aria-hidden="true"></i>Documenti</a>
+    <a class="btn btn-sm btn-link{% if request.url.path.startswith('/persons') or request.url.path.startswith('/companies') %} active{% endif %}" href="/persons"{% if request.url.path.startswith('/persons') or request.url.path.startswith('/companies') %} aria-current="page"{% endif %}><i class="fas fa-users me-1" aria-hidden="true"></i>Soggetti</a>
     <a class="btn btn-sm btn-link{% if request.url.path == '/favorites' %} active{% endif %}" href="/favorites"{% if request.url.path == '/favorites' %} aria-current="page"{% endif %}><i class="fas fa-heart me-1" aria-hidden="true"></i>Preferiti</a>
     <a class="btn btn-sm btn-link{% if request.url.path.startswith('/valuation/cases') %} active{% endif %}" href="/valuation/cases"{% if request.url.path.startswith('/valuation/cases') %} aria-current="page"{% endif %}><i class="fas fa-folder-open me-1" aria-hidden="true"></i>Fascicoli</a>
-    <a class="btn btn-sm btn-link{% if request.url.path == '/valuation' %} active{% endif %}" href="/valuation"><i class="fas fa-scale-balanced me-1" aria-hidden="true"></i>Metodo di valutazione</a>
-    <a class="btn btn-sm btn-link{% if request.url.path == '/guide' %} active{% endif %}" href="/guide"><i class="fas fa-book-open me-1" aria-hidden="true"></i>Guida</a>
+    <a class="btn btn-sm btn-link{% if request.url.path == '/valuation' %} active{% endif %}" href="/valuation"{% if request.url.path == '/valuation' %} aria-current="page"{% endif %}><i class="fas fa-scale-balanced me-1" aria-hidden="true"></i>Metodo di valutazione</a>
+    <a class="btn btn-sm btn-link{% if request.url.path == '/guide' %} active{% endif %}" href="/guide"{% if request.url.path == '/guide' %} aria-current="page"{% endif %}><i class="fas fa-book-open me-1" aria-hidden="true"></i>Guida</a>
+    <div class="dropdown">
+        <button class="btn btn-sm btn-link dropdown-toggle{% if request.url.path in ['/omi/valuation', '/3d', '/floor-plan', '/property-3d'] %} active{% endif %}"
+                type="button" data-bs-toggle="dropdown" aria-expanded="false">Strumenti</button>
+        <ul class="dropdown-menu">
+            <li><a class="dropdown-item{% if request.url.path == '/omi/valuation' %} active{% endif %}" href="/omi/valuation"{% if request.url.path == '/omi/valuation' %} aria-current="page"{% endif %}>Quotazioni OMI</a></li>
+            <li><a class="dropdown-item{% if request.url.path == '/3d' %} active{% endif %}" href="/3d"{% if request.url.path == '/3d' %} aria-current="page"{% endif %}>Edifici in 3D</a></li>
+            <li><a class="dropdown-item{% if request.url.path == '/floor-plan' %} active{% endif %}" href="/floor-plan"{% if request.url.path == '/floor-plan' %} aria-current="page"{% endif %}>Analisi planimetria</a></li>
+            <li><a class="dropdown-item{% if request.url.path == '/property-3d' %} active{% endif %}" href="/property-3d"{% if request.url.path == '/property-3d' %} aria-current="page"{% endif %}>Modello immobile 3D</a></li>
+        </ul>
+    </div>
 </nav>
+  </div>
+</div>
 {% else %}
 <div class="d-none d-md-block flex-grow-1 mx-4">{% block search %}{% endblock %}</div>
 {% endif %}
@@ -49,9 +78,10 @@
             </a>
         </div>
         <div class="nav-item">
-            <a class="nav-link{% if '/forms' in request.url.path %} active{% endif %}" href="/forms">
+            <a class="nav-link{% if '/forms' in request.url.path %} active{% endif %}{% if request.app.state.query_catalog_usable is sameas false %} disabled{% endif %}"
+               href="/forms"{% if request.app.state.query_catalog_usable is sameas false %} aria-disabled="true" tabindex="-1" title="Le query non sono ancora disponibili per il tuo account"{% endif %}>
                 <i class="fas fa-clipboard-list"></i>
-                <span>Query</span>
+                <span>Query{% if request.app.state.query_catalog_usable is sameas false %}<span class="visually-hidden">, temporaneamente non disponibile</span>{% endif %}</span>
             </a>
         </div>
         <div class="nav-item">
@@ -94,7 +124,7 @@
         <div class="nav-item">
             <a class="nav-link{% if request.url.path.startswith('/valuation/cases') %} active{% endif %}" href="/valuation/cases">
                 <i class="fas fa-folder-open"></i>
-                <span>I miei fascicoli di valutazione</span>
+                <span>Fascicoli</span>
             </a>
         </div>
         {% endif %}
@@ -204,11 +234,33 @@
 
 {% block footer_sections %}
 <div class="footer-section">
-    <h2 class="footer-title h6">SISTER</h2>
+    <h6 class="footer-title">Legale</h6>
     <ul class="footer-links">
-        <li><a href="/about"><i class="fas fa-info-circle"></i>Informazioni</a></li>
-        <li><a href="/privacy"><i class="fas fa-shield-alt"></i>Informativa privacy</a></li>
-        <li><a href="/docs"><i class="fas fa-book"></i>Documentazione API</a></li>
+        <li><a href="/terms"><i class="fas fa-file-contract" aria-hidden="true"></i>Termini di servizio</a></li>
+        <li><a href="/privacy"><i class="fas fa-user-shield" aria-hidden="true"></i>Privacy e dati</a></li>
+    </ul>
+</div>
+<div class="footer-section">
+    <h6 class="footer-title">Navigazione</h6>
+    <ul class="footer-links">
+        <li><a href="/documents"><i class="fas fa-file-lines" aria-hidden="true"></i>Documenti</a></li>
+        <li><a href="/persons/"><i class="fas fa-users" aria-hidden="true"></i>Soggetti</a></li>
+        <li><a href="/guide"><i class="fas fa-book-open" aria-hidden="true"></i>Guida</a></li>
+    </ul>
+</div>
+<div class="footer-section">
+    <h6 class="footer-title">Assistenza</h6>
+    <ul class="footer-links">
+        <li><a href="/help"><i class="fas fa-circle-question" aria-hidden="true"></i>Centro assistenza</a></li>
+        <li><a href="/cheatsheet"><i class="fas fa-list-check" aria-hidden="true"></i>Scheda rapida</a></li>
+        <li><a href="/glossary"><i class="fas fa-book-atlas" aria-hidden="true"></i>Glossario</a></li>
+    </ul>
+</div>
+<div class="footer-section">
+    <h6 class="footer-title">Servizio</h6>
+    <ul class="footer-links">
+        <li><a href="/about"><i class="fas fa-circle-info" aria-hidden="true"></i>Informazioni</a></li>
+        <li><a href="/contact"><i class="fas fa-envelope" aria-hidden="true"></i>Contatti</a></li>
     </ul>
 </div>
 {% endblock %}

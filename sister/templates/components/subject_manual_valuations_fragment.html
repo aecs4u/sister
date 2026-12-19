@@ -1,0 +1,7 @@
+{% from "components/subject_manual_valuations.html" import manual_property_valuation_panel with context %}
+<div id="subject-manual-valuations-fragment">
+  {{ manual_property_valuation_panel(kpis) }}
+  {% if kpis and not kpis.manual_valuation_unavailable and not kpis.manual_valuation_assets %}
+  <p class="container-fluid small text-muted py-2 mb-0">Non ci sono valori personalizzati da mostrare per gli immobili di questo soggetto.</p>
+  {% endif %}
+</div>

@@ -28,6 +28,7 @@ logger = logging.getLogger("sister")
 
 DEFAULT_PREFIX = "documents"
 _EXISTS_TTL_SECONDS = 300.0
+_EXISTS_CACHE_MAX_ENTRIES = 4096
 _exists_cache: dict[str, tuple[float, bool]] = {}
 _provider = None
 _download_locks: dict[str, asyncio.Lock] = {}
@@ -86,6 +87,9 @@ async def remote_exists(file_name: str) -> bool:
     except Exception as exc:  # noqa: BLE001 - a storage outage must not break the page
         logger.warning("Document storage lookup failed: %s: %s", type(exc).__name__, exc)
         return False
+    while len(_exists_cache) >= _EXISTS_CACHE_MAX_ENTRIES:
+        oldest = min(_exists_cache, key=lambda cache_key: _exists_cache[cache_key][0])
+        _exists_cache.pop(oldest, None)
     _exists_cache[key] = (now, found)
     return found
 
@@ -131,5 +135,8 @@ async def ensure_local(file_name: str | None, local_path: str | None) -> str | N
         except Exception as exc:  # noqa: BLE001 - missing object, permissions, network
             logger.warning("Document %s not available from storage: %s: %s", file_name, type(exc).__name__, exc)
             return None
+    while len(_exists_cache) >= _EXISTS_CACHE_MAX_ENTRIES:
+        oldest = min(_exists_cache, key=lambda cache_key: _exists_cache[cache_key][0])
+        _exists_cache.pop(oldest, None)
     _exists_cache[key] = (time.monotonic(), True)
     return str(target)

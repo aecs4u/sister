@@ -26,6 +26,7 @@ env:
   CLERK_AFTER_SIGN_IN_URL: /web/
   CLERK_AFTER_SIGN_UP_URL: /web/
   GOOGLE_DRIVE_REDIRECT_URI: https://sister.aecs4u.com/auth/google/drive/callback
+  OPENDATA_API_URL: https://opendata.aecs4u.com
 
 secrets:
   DATABASE_DSN: SISTER_DATABASE_URL
@@ -43,6 +44,7 @@ secrets:
   CLERK_PUBLISHABLE_KEY: SISTER_CLERK_PUBLISHABLE_KEY
   CLERK_SECRET_KEY: SISTER_CLERK_SECRET_KEY
   LOGFIRE_TOKEN: SISTER_LOGFIRE_TOKEN
+  OMI_POSTGRES_DSN: REALESTATES_OMI_POSTGRES_DSN_PROD
 
 migrate:
   job: sister-migrate
@@ -55,4 +57,4 @@ migrate:
     SISTER_DATABASE_DSN_NEON: SISTER_DATABASE_URL
   timeout: 600
 
-health: /health
+health: /health/live
