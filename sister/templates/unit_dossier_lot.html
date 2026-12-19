@@ -1,0 +1,137 @@
+{% set totals = summary.totals %}
+{% set group_name = 'della particella' if summary.parcel else 'del lotto' %}
+  {% if hidden_members %}
+  <div class="alert alert-light border small py-2" role="status">
+    <i class="fas fa-lock me-2 text-warning" aria-hidden="true"></i>
+    {{ group_name|capitalize }} sono mostrate solo le unità di cui hai acquistato i documenti ({{ totals.members }} su {{ totals.members + hidden_members }}): i totali riguardano queste.
+  </div>
+  {% endif %}
+
+  <section class="row g-3 mb-4" aria-label="Riepilogo {{ group_name }}">
+    <div class="col-6 col-lg-3">
+      <div class="card border-0 shadow-sm h-100"><div class="card-body">
+        <div class="small text-muted">{{ 'Subalterni della particella' if summary.parcel else 'Unità nel lotto' }}</div>
+        <div class="h3 mb-0">{{ totals.members }}</div>
+        {% if totals.found < totals.members %}<div class="small text-warning-emphasis">{{ totals.members - totals.found }} senza dati archiviati</div>{% endif %}
+      </div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="card border-0 shadow-sm h-100"><div class="card-body">
+        <div class="small text-muted">Rendita catastale totale</div>
+        <div class="h3 mb-0">{{ totals.income_eur|it_money }}</div>
+        {% if totals.income_eur is not none and totals.income_members < totals.members %}<div class="small text-warning-emphasis">somma di {{ totals.income_members }} unità su {{ totals.members }}</div>{% endif %}
+      </div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="card border-0 shadow-sm h-100"><div class="card-body">
+        <div class="small text-muted">Valore catastale (base IMU)</div>
+        <div class="h3 mb-0">{{ totals.cadastral_value|it_money }}</div>
+        {% if totals.cadastral_value is not none and totals.valued < totals.members %}<div class="small text-warning-emphasis">somma di {{ totals.valued }} unità su {{ totals.members }}</div>{% endif %}
+      </div></div>
+    </div>
+    <div class="col-6 col-lg-3">
+      <div class="card border-0 shadow-sm h-100"><div class="card-body">
+        <div class="small text-muted">Superficie catastale totale</div>
+        <div class="h3 mb-0">{% if totals.surface_m2 is not none %}{{ totals.surface_m2|it_amount }} m²{% else %}—{% endif %}</div>
+        {% if totals.surface_m2 is not none and totals.surface_members < totals.members %}<div class="small text-warning-emphasis">somma di {{ totals.surface_members }} unità su {{ totals.members }}</div>
+        {% elif totals.surface_m2 is none %}<div class="small text-muted">nessuna visura con superficie</div>{% endif %}
+      </div></div>
+    </div>
+  </section>
+
+  <section class="card border-0 shadow-sm mb-4" aria-labelledby="lot-members-title">
+    <div class="card-header bg-white d-flex justify-content-between align-items-center">
+      <h2 class="h5 mb-0" id="lot-members-title">{{ 'Subalterni della particella' if summary.parcel else 'Particelle e subalterni del lotto' }}</h2>
+      <span class="badge text-bg-light border">{{ totals.members }}</span>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm table-hover align-middle mb-0">
+        <caption class="visually-hidden">Dati catastali di ogni unità {{ group_name }} e totali</caption>
+        <thead class="table-light">
+          <tr>
+            <th scope="col" class="ps-3">Unità</th>
+            <th scope="col">Indirizzo</th>
+            <th scope="col">Categoria</th>
+            <th scope="col">Classe</th>
+            <th scope="col" class="text-end">Consistenza</th>
+            <th scope="col" class="text-end">Superficie catastale</th>
+            <th scope="col" class="text-end">Rendita</th>
+            <th scope="col" class="text-end pe-3">Valore catastale</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in summary.rows %}
+          {% set record = row.record %}
+          <tr>
+            <td class="ps-3 text-nowrap">
+              <a href="/dossiers/{{ row.id }}">{{ row.label }}</a>
+              {% if row.part_of %}<span class="badge text-bg-light border ms-1" title="Fisicamente compreso nella planimetria di {{ row.part_of }}">{{ row.part_label }} di {{ row.part_of }}</span>{% endif %}
+              <span class="d-block small text-muted"><code>{{ row.id }}</code></span>
+            </td>
+            {% if row.found %}
+            <td>{{ record.get('address') or 'Non indicato' }}</td>
+            <td>
+              {% if record.get('category') %}<span>{{ record.category }}</span>
+              {% if category_description is defined and category_description(record.category) %}<span class="d-block small text-muted">{{ category_description(record.category) }}</span>{% endif %}
+              {% else %}—{% endif %}
+            </td>
+            <td>{{ record.get('cadastral_class') or '—' }}</td>
+            <td class="text-end text-nowrap">
+              {% if record.get('area_sqm') is not none %}{{ record.area_sqm|it_amount }} m²
+              {% elif record.get('consistency_sqm') is not none %}{{ record.consistency_sqm|it_amount }} m²
+              {% elif record.get('consistency_value') is not none %}{{ '%g'|format(record.consistency_value) }} {{ (record.consistency_unit or '')|lower }}
+              {% else %}—{% endif %}
+            </td>
+            <td class="text-end text-nowrap">{% if row.surface_m2 is not none %}{{ row.surface_m2|it_amount }} m²{% if row.excluded_surface_m2 is not none and row.excluded_surface_m2 != row.surface_m2 %}<span class="d-block small text-muted">escluse aree scoperte {{ row.excluded_surface_m2|it_amount }} m²</span>{% endif %}{% else %}—{% endif %}</td>
+            <td class="text-end text-nowrap">{{ record.get('income_eur')|it_money }}</td>
+            <td class="text-end text-nowrap pe-3">{{ row.cadastral_value|it_money }}</td>
+            {% else %}
+            <td colspan="7" class="text-muted small">Nessuna visura di questa unità archiviata in SISTER: categoria, consistenza e rendita non sono disponibili.</td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+        <tfoot class="table-light fw-semibold">
+          <tr>
+            <td class="ps-3" colspan="5">Totale {{ group_name }}</td>
+            <td class="text-end text-nowrap">{% if totals.surface_m2 is not none %}{{ totals.surface_m2|it_amount }} m²{% else %}—{% endif %}</td>
+            <td class="text-end text-nowrap">{{ totals.income_eur|it_money }}</td>
+            <td class="text-end text-nowrap pe-3">{{ totals.cadastral_value|it_money }}</td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+    <div class="card-footer bg-white small text-muted">
+      Dati dell’ultima visura archiviata per ogni unità. Valore catastale = rendita × 1,05 × moltiplicatore della categoria
+      (160 per C/2 e C/6, 80 per A/10): è la base imponibile IMU, non un valore di mercato. Le quote di proprietà non sono applicate.
+      {% for row in summary.rows if row.other_records %}
+      {% if loop.first %}<br>Più registrazioni diverse per:{% endif %} {{ row.label }} ({{ row.other_records + 1 }}){% if not loop.last %},{% endif %}
+      {% endfor %}
+    </div>
+  </section>
+
+  {% if summary.categories|length > 1 %}
+  <section class="card border-0 shadow-sm mb-4" aria-labelledby="lot-categories-title">
+    <div class="card-header bg-white"><h2 class="h5 mb-0" id="lot-categories-title">Per categoria catastale</h2></div>
+    <div class="table-responsive">
+      <table class="table table-sm align-middle mb-0">
+        <thead class="table-light">
+          <tr>
+            <th scope="col" class="ps-3">Categoria</th>
+            <th scope="col" class="text-end">Unità</th>
+            <th scope="col" class="text-end pe-3">Rendita</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for category in summary.categories %}
+          <tr>
+            <td class="ps-3">{{ category.category }}{% if category_description is defined and category_description(category.category) %} <span class="small text-muted">· {{ category_description(category.category) }}</span>{% endif %}</td>
+            <td class="text-end">{{ category.count }}</td>
+            <td class="text-end text-nowrap pe-3">{{ category.income_eur|it_money }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+  {% endif %}

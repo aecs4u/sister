@@ -24,7 +24,10 @@ from . import document_storage
 
 logger = logging.getLogger("sister")
 
-DOSSIER_ID_RE = re.compile(r"^[A-Z0-9]{2,4}_(?:FG|TF)\d+_PT\d+(?:_SUB\d+)?$")
+DOSSIER_ID_RE = re.compile(r"^[A-Z0-9]{2,4}_(?:FG|TF)\d+_PT\d+(?:_SUB\d+|_LOT\d+)?$")
+# A lot (``RA_FG101_PT2_LOT4``) groups several units/parcels, listed as ``members`` in its local manifest.
+LOT_ID_RE = re.compile(r"^[A-Z0-9]{2,4}_(?:FG|TF)\d+_PT\d+_LOT\d+$")
+MAX_LOT_MEMBERS = 50
 DOCUMENT_ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 DRIVE_FILE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{10,200}$")
 DEFAULT_PREFIX = "unit-dossiers"
@@ -107,7 +110,8 @@ def commercial_comparison(
             rest -= part
             lower = upper or lower
         coefficient_text = ", ".join(
-            _percent(c) + (f" fino a {u:g} m²" if u and i == 0 else " oltre" if i else "") for i, (u, c) in enumerate(bands)
+            _percent(c) + (f" fino a {u:g} m²" if u and i == 0 else " oltre" if i else "")
+            for i, (u, c) in enumerate(bands)
         )
         rows.append(
             {
@@ -116,7 +120,9 @@ def commercial_comparison(
                 "name": str(component.get("name") or label),
                 "basis": "lorda" if isinstance(gross, (int, float)) else "netta",
                 "measured_m2": round(float(measured), 2),
-                "net_m2": round(float(net), 2) if isinstance(net, (int, float)) and isinstance(gross, (int, float)) else None,
+                "net_m2": (
+                    round(float(net), 2) if isinstance(net, (int, float)) and isinstance(gross, (int, float)) else None
+                ),
                 "coefficient": coefficient_text,
                 "weighted_m2": round(weighted, 2),
                 "uncovered": uncovered,
@@ -134,7 +140,9 @@ def commercial_comparison(
 
     totals = []
     if any(row["uncovered"] for row in rows) or visura.get("excluded_m2") not in (None, visura.get("total_m2")):
-        totals.append(total_row("Esclusi balconi e aree scoperte", covered if rows else None, visura.get("excluded_m2")))
+        totals.append(
+            total_row("Esclusi balconi e aree scoperte", covered if rows else None, visura.get("excluded_m2"))
+        )
     totals.append(total_row("Superficie commerciale totale", total if rows else None, visura.get("total_m2")))
     net_only = any(row["basis"] == "netta" and row["kind"] == "main" for row in rows)
     final = totals[-1]
@@ -194,8 +202,16 @@ def _surface_comparison_rows() -> list[dict[str, Any]]:
     # The visura figures (DPR 138/98) already include the cantina at 25%, so it is added to both rows.
     return [
         {"measurement": "Indoor area", "floor_plan_m2": SUB8_INDOOR_M2, "visura_m2": 95.0},
-        {"measurement": "Indoor area with cantina", "floor_plan_m2": round(SUB8_INDOOR_M2 + weighted, 2), "visura_m2": 95.0},
-        {"measurement": "Including balcony and cantina", "floor_plan_m2": round(total + weighted, 2), "visura_m2": 97.0},
+        {
+            "measurement": "Indoor area with cantina",
+            "floor_plan_m2": round(SUB8_INDOOR_M2 + weighted, 2),
+            "visura_m2": 95.0,
+        },
+        {
+            "measurement": "Including balcony and cantina",
+            "floor_plan_m2": round(total + weighted, 2),
+            "visura_m2": 97.0,
+        },
     ]
 
 
@@ -219,14 +235,32 @@ def _offline_surface_check() -> dict[str, Any]:
     }
     # Gross from the unit's SVG (cm): 75,54 m² of rooms + 15,27 m² of walls and pillar; the 1,13 m² shaft is left out.
     components: list[dict[str, Any]] = [
-        {"kind": "main", "name": "Appartamento (terzo piano)", "gross_m2": SUB8_GROSS_M2, "net_m2": SUB8_INDOOR_M2,
-         "note": "Stanze 75,54 m² + muri 15,27 m² (cavedio escluso), misurati sulla planimetria dell’unità."},
+        {
+            "kind": "main",
+            "name": "Appartamento (terzo piano)",
+            "gross_m2": SUB8_GROSS_M2,
+            "net_m2": SUB8_INDOOR_M2,
+            "note": "Stanze 75,54 m² + muri 15,27 m² (cavedio escluso), misurati sulla planimetria dell’unità.",
+        },
     ]
     if cantina is not None:
-        components.append({"kind": "accessory_separate", "name": "Cantina (piano terra)", "gross_m2": cantina["gross"],
-                           "net_m2": cantina["net"], "note": "Dalla pianta dello stato attuale (TAV.01)."})
-    components.append({"kind": "balcony", "name": "Balcone", "gross_m2": SUB8_BALCONY_M2,
-                       "note": "Superficie del balcone sulla planimetria dell’unità."})
+        components.append(
+            {
+                "kind": "accessory_separate",
+                "name": "Cantina (piano terra)",
+                "gross_m2": cantina["gross"],
+                "net_m2": cantina["net"],
+                "note": "Dalla pianta dello stato attuale (TAV.01).",
+            }
+        )
+    components.append(
+        {
+            "kind": "balcony",
+            "name": "Balcone",
+            "gross_m2": SUB8_BALCONY_M2,
+            "note": "Superficie del balcone sulla planimetria dell’unità.",
+        }
+    )
     check["commercial_components"] = components
     check["visura_surface"] = {"total_m2": 97.0, "excluded_m2": 95.0}
     if cantina is not None:
@@ -247,13 +281,15 @@ def _reconstruction_surface_check(dossier_id: str) -> dict[str, Any]:
     comparison = []
     reference = 140.0 if dossier_id.endswith("_SUB7") else None
     if reference:
-        comparison.append(
-            {"measurement": "Indoor area", "floor_plan_m2": plan_area, "visura_m2": reference}
-        )
+        comparison.append({"measurement": "Indoor area", "floor_plan_m2": plan_area, "visura_m2": reference})
     return {
         "commercial_components": [
-            {"kind": "main", "name": "Appartamento (terzo piano)", "net_m2": plan_area,
-             "note": "Superficie netta stimata dalla TAV.02: i muri non sono misurati."},
+            {
+                "kind": "main",
+                "name": "Appartamento (terzo piano)",
+                "net_m2": plan_area,
+                "note": "Superficie netta stimata dalla TAV.02: i muri non sono misurati.",
+            },
         ],
         "visura_surface": {"total_m2": 144.0, "excluded_m2": 140.0} if reference else None,
         "indoor_plan_m2": plan_area,
@@ -279,8 +315,69 @@ def local_dossier_ids() -> list[str]:
     if not base.is_dir():
         return []
     return sorted(
-        child.name for child in base.iterdir() if DOSSIER_ID_RE.fullmatch(child.name) and (child / "manifest.json").is_file()
+        child.name
+        for child in base.iterdir()
+        if DOSSIER_ID_RE.fullmatch(child.name) and (child / "manifest.json").is_file()
     )
+
+
+def is_lot_id(dossier_id: str) -> bool:
+    return bool(LOT_ID_RE.fullmatch(dossier_id or ""))
+
+
+def lot_members(dossier_id: str) -> list[str]:
+    """Ids of the unit/parcel dossiers a lot is made of (its manifest's ``members``), in the manifest's order.
+
+    A member is a plain unit or parcel id (``RA_FG101_PT2_SUB62``, ``RA_FG101_PT229``); lots do not nest. Empty when
+    ``dossier_id`` is not a lot or has no locally built manifest.
+    """
+    local = _local_manifest(dossier_id) if is_lot_id(dossier_id) else None
+    members: list[str] = []
+    for member in (local or {}).get("members") or []:
+        member = str(member or "").strip().upper()
+        if DOSSIER_ID_RE.fullmatch(member) and not LOT_ID_RE.fullmatch(member) and member not in members:
+            members.append(member)
+    return members[:MAX_LOT_MEMBERS]
+
+
+def lot_parts(dossier_id: str) -> dict[str, dict[str, str]]:
+    """Members of a lot that are physically part of another member: ``{child id: {"of": parent id, "kind": ...}}``.
+
+    The lot manifest's ``parts`` says, for instance, that sub. 30 and 31 are the *depositi* drawn in the plan of
+    sub. 62 (``"kind": "accessory_communicating"``, a key of ``COMMERCIAL_RULES``): the surface table then shows that
+    component once, against both subs, instead of counting it again. Entries whose ids are not members of the lot, or
+    whose parent is itself a part, are ignored.
+    """
+    local = _local_manifest(dossier_id) if is_lot_id(dossier_id) else None
+    members = lot_members(dossier_id)
+    declared = (local or {}).get("parts")
+    parts: dict[str, dict[str, str]] = {}
+    for child, spec in (declared.items() if isinstance(declared, dict) else ()):
+        child = str(child).strip().upper()
+        parent = str((spec or {}).get("of") or "").strip().upper() if isinstance(spec, dict) else ""
+        kind = str(spec.get("kind") or "") if isinstance(spec, dict) else ""
+        if child in members and parent in members and child != parent and kind in COMMERCIAL_RULES:
+            parts[child] = {"of": parent, "kind": kind, "label": str(spec.get("label") or "").strip()}
+    return {child: spec for child, spec in parts.items() if spec["of"] not in parts}
+
+
+def unit_parts(dossier_id: str) -> dict[str, dict[str, str]]:
+    """Units that are physically part of this one, from its local manifest's ``parts`` (same shape as ``lot_parts``).
+
+    The manifest of sub. 62 says that sub. 30 and 31 are the *depositi* in its plan, so its surface table shows them
+    as their own rows. Only entries whose parent is this unit count; a part is never itself a parent.
+    """
+    local = _local_manifest(dossier_id) if DOSSIER_ID_RE.fullmatch(dossier_id or "") else None
+    declared = (local or {}).get("parts")
+    parts: dict[str, dict[str, str]] = {}
+    for child, spec in declared.items() if isinstance(declared, dict) else ():
+        child = str(child).strip().upper()
+        if not isinstance(spec, dict) or str(spec.get("of") or "").strip().upper() != dossier_id:
+            continue
+        kind = str(spec.get("kind") or "")
+        if DOSSIER_ID_RE.fullmatch(child) and not LOT_ID_RE.fullmatch(child) and child != dossier_id and kind in COMMERCIAL_RULES:
+            parts[child] = {"of": dossier_id, "kind": kind, "label": str(spec.get("label") or "").strip()}
+    return dict(list(parts.items())[:MAX_LOT_MEMBERS])
 
 
 def _local_manifest(dossier_id: str) -> dict[str, Any] | None:
@@ -326,8 +423,10 @@ def _builtin_offline_sources(dossier_id: str) -> dict[str, dict[str, Any]]:
         number = dossier_id.split("_SUB")[1]
         return {
             key: {
-                "id": key, "path": root / f"sub{number}.{extension}",
-                "name": f"{label} — sub. {number}", "content_type": mime,
+                "id": key,
+                "path": root / f"sub{number}.{extension}",
+                "name": f"{label} — sub. {number}",
+                "content_type": mime,
                 "category": category,
                 "description": "Ricostruzione indicativa del terzo piano da TAV.02. Altezza ipotizzata 2,80 m.",
             }
@@ -429,10 +528,12 @@ def validate_dossier_id(dossier_id: str) -> str:
 def offline_manifest(dossier_id: str) -> dict[str, Any]:
     """Minimal page data so a dossier URL remains useful during a cloud outage."""
     validate_dossier_id(dossier_id)
-    match = re.fullmatch(r"([A-Z0-9]{2,4})_(FG|TF)(\d+)_PT(\d+)(?:_SUB(\d+))?", dossier_id)
+    match = re.fullmatch(r"([A-Z0-9]{2,4})_(FG|TF)(\d+)_PT(\d+)(?:_(SUB|LOT)(\d+))?", dossier_id)
     if not match:
         raise UnitDossierNotFound("Dossier non trovato")
-    qualifier, registry, sheet, parcel, subunit = match.groups()
+    qualifier, registry, sheet, parcel, suffix_kind, suffix_number = match.groups()
+    lot = suffix_number if suffix_kind == "LOT" else ""
+    subunit = suffix_number if suffix_kind == "SUB" else ""
     unit = {
         "identifier": dossier_id,
         "municipality": "Non disponibile",
@@ -442,7 +543,7 @@ def offline_manifest(dossier_id: str) -> dict[str, Any]:
         "sheet": sheet,
         "parcel": parcel,
         "subunit": subunit or "—",
-        "type": "unità immobiliare urbana" if subunit else "particella catastale",
+        "type": "lotto catastale" if lot else "unità immobiliare urbana" if subunit else "particella catastale",
         "registry": "Fabbricati" if registry == "FG" else "Terreni",
     }
     if dossier_id in {OFFLINE_DOSSIER_ID, OFFLINE_PARCEL_DOSSIER_ID, *RECONSTRUCTIONS}:
@@ -465,16 +566,16 @@ def offline_manifest(dossier_id: str) -> dict[str, Any]:
     title = (
         f"Condominio Dante — unità {subunit}"
         if dossier_id == OFFLINE_DOSSIER_ID or dossier_id in RECONSTRUCTIONS
-        else "Tavole comparate — particella 1714, foglio 103"
-        if dossier_id == OFFLINE_PARCEL_DOSSIER_ID
-        else f"Dossier catastale — {dossier_id}"
+        else (
+            "Tavole comparate — particella 1714, foglio 103"
+            if dossier_id == OFFLINE_PARCEL_DOSSIER_ID
+            else f"Lotto {lot} — foglio {sheet}, particella {parcel}" if lot else f"Dossier catastale — {dossier_id}"
+        )
     )
     surface_check = (
         _offline_surface_check()
         if dossier_id == OFFLINE_DOSSIER_ID
-        else _reconstruction_surface_check(dossier_id)
-        if dossier_id in RECONSTRUCTIONS
-        else None
+        else _reconstruction_surface_check(dossier_id) if dossier_id in RECONSTRUCTIONS else None
     )
     # A locally built dossier adds files; it replaces title and surface check only when it has its own
     # (a secondary model, e.g. the cantina of a built-in unit, leaves them alone).
@@ -491,6 +592,7 @@ def offline_manifest(dossier_id: str) -> dict[str, Any]:
         "files": files,
         "surface_check": surface_check,
         "drive_folder_url": drive_folder_url(dossier_id),
+        **({"members": lot_members(dossier_id)} if lot else {}),
     }
 
 
@@ -576,9 +678,8 @@ def _drive_store(dossier_id: str | None = None, *, folder_id: str | None = None)
 
 
 def _configured_drive_folder_id(dossier_id: str | None) -> str | None:
-    return (
-        os.getenv("SISTER_UNIT_DOSSIERS_GDRIVE_FOLDER_ID", "").strip()
-        or DOSSIER_DRIVE_FOLDER_IDS.get(dossier_id or "")
+    return os.getenv("SISTER_UNIT_DOSSIERS_GDRIVE_FOLDER_ID", "").strip() or DOSSIER_DRIVE_FOLDER_IDS.get(
+        dossier_id or ""
     )
 
 
@@ -681,9 +782,7 @@ def _storage(backend: str | None = None, dossier_id: str | None = None) -> _Stor
         except Exception as exc:  # noqa: BLE001 - do not leak credentials or bucket details to the UI
             logger.warning("Unit dossier GCS initialization failed: %s", type(exc).__name__)
             raise UnitDossierStorageUnavailable("Google Cloud Storage is unavailable") from exc
-    raise UnitDossierStorageUnavailable(
-        "Configure GDRIVE_REFRESH_TOKEN or DOCUMENTS_GCS_BUCKET/GCS_BUCKET"
-    )
+    raise UnitDossierStorageUnavailable("Configure GDRIVE_REFRESH_TOKEN or DOCUMENTS_GCS_BUCKET/GCS_BUCKET")
 
 
 async def _find_drive_file(store: _Storage, filename: str):
@@ -714,20 +813,14 @@ def _stores_for_listing() -> list[_Storage]:
         raise UnitDossierStorageUnavailable("Unknown unit dossier storage provider")
     if selected == "gdrive" or all(_oauth_values().values()):
         override = os.getenv("SISTER_UNIT_DOSSIERS_GDRIVE_FOLDER_ID", "").strip()
-        folder_ids = (
-            [override]
-            if override
-            else sorted({DEFAULT_DRIVE_FOLDER_ID, *DOSSIER_DRIVE_FOLDER_IDS.values()})
-        )
+        folder_ids = [override] if override else sorted({DEFAULT_DRIVE_FOLDER_ID, *DOSSIER_DRIVE_FOLDER_IDS.values()})
         stores = [_drive_store(folder_id=folder_id) for folder_id in folder_ids]
         if any(store is None for store in stores):
             raise UnitDossierStorageUnavailable("Configure Google Drive OAuth credentials")
         return [store for store in stores if store is not None]
     if document_storage.enabled():
         return [_storage("gcs")]
-    raise UnitDossierStorageUnavailable(
-        "Configure GDRIVE_REFRESH_TOKEN or DOCUMENTS_GCS_BUCKET/GCS_BUCKET"
-    )
+    raise UnitDossierStorageUnavailable("Configure GDRIVE_REFRESH_TOKEN or DOCUMENTS_GCS_BUCKET/GCS_BUCKET")
 
 
 async def _existing_file(store: _Storage, dossier_id: str, document_id: str, filename: str):
@@ -985,9 +1078,7 @@ async def create_dossier(
             storage_key, current = await _existing_file(store, dossier_id, document_id, path.name)
             if storage_key and current is not None:
                 if hashlib.sha256(current).hexdigest() != digest:
-                    raise UnitDossierConflict(
-                        f"Stored object differs from the source for dossier file {document_id}"
-                    )
+                    raise UnitDossierConflict(f"Stored object differs from the source for dossier file {document_id}")
             else:
                 storage_name = (
                     object_key(dossier_id, f"files/{document_id}/{path.name}")
@@ -1029,9 +1120,7 @@ async def create_dossier(
             "schema_version": 1,
             "id": dossier_id,
             "created_at": (
-                existing_manifest.get("created_at")
-                if existing_manifest is not None
-                else manifest.get("created_at")
+                existing_manifest.get("created_at") if existing_manifest is not None else manifest.get("created_at")
             )
             or datetime.now(UTC).isoformat(),
             "files": files,
@@ -1049,11 +1138,7 @@ async def create_dossier(
                 )
         else:
             manifest_name = _manifest_filename(dossier_id)
-            storage_name = (
-                object_key(dossier_id, "manifest.json")
-                if store.backend == "gcs"
-                else manifest_name
-            )
+            storage_name = object_key(dossier_id, "manifest.json") if store.backend == "gcs" else manifest_name
             stored_manifest = await store.provider.upload(
                 storage_name,
                 payload,
@@ -1072,3 +1157,215 @@ async def create_dossier(
         logger.warning("Unit dossier creation failed for %s: %s", dossier_id, type(exc).__name__)
         raise UnitDossierStorageUnavailable("Dossier storage is unavailable") from exc
 
+
+def _unit_label(unit: dict[str, Any]) -> str:
+    parts = [f"Foglio {unit.get('sheet')}", f"Particella {unit.get('parcel')}"]
+    if unit.get("subunit") and unit.get("subunit") != "—":
+        parts.append(f"Sub. {unit['subunit']}")
+    return " · ".join(parts)
+
+
+def _short_label(member_id: str) -> str:
+    sub = re.search(r"_SUB(\d+)$", member_id)
+    if sub:
+        return f"Sub. {sub.group(1)}"
+    parcel = re.search(r"_PT(\d+)", member_id)
+    return f"Part. {parcel.group(1)}" if parcel else member_id
+
+
+def lot_summary(members: list[dict[str, Any]], parts: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
+    """One row per member of a lot plus the lot's totals, from the members' stored cadastral data.
+
+    ``members`` are ``{"id", "unit", "properties", "files", "visura_surface"}`` as built by
+    ``database.get_lot_dossier_database_data`` (``unit`` is ``None`` for a member nothing is stored about).
+    A member's current record is its first property (the most recent search). Totals are plain sums over the members
+    that have the figure: ``valued``/``surface_members`` say how many that is, so a partial total is never presented
+    as complete. The valore catastale is the IMU base (``cadastral_values``), not a market value.
+    """
+    from .cadastral_values import building_cadastral_value
+
+    rows: list[dict[str, Any]] = []
+    by_category: dict[str, dict[str, Any]] = {}
+    income_total = value_total = surface_total = 0.0
+    valued = surface_members = income_members = 0
+    for member in members:
+        unit = member.get("unit") or {}
+        properties = member.get("properties") or []
+        record = properties[0] if properties else {}
+        surface = (member.get("visura_surface") or {}).get("total_m2")
+        income = record.get("income_eur")
+        value = None
+        if unit.get("registry", "Fabbricati") == "Fabbricati" and income is not None:
+            computed = building_cadastral_value(income, record.get("category"))
+            value = float(computed.value) if computed is not None else None
+        if income is not None:
+            income_total += float(income)
+            income_members += 1
+        if value is not None:
+            value_total += value
+            valued += 1
+        if surface is not None:
+            surface_total += float(surface)
+            surface_members += 1
+        category = str(record.get("category") or "").strip()
+        if category:
+            bucket = by_category.setdefault(category, {"category": category, "count": 0, "income_eur": 0.0})
+            bucket["count"] += 1
+            bucket["income_eur"] += float(income or 0)
+        rows.append(
+            {
+                "id": member["id"],
+                "label": _unit_label(unit) if unit else member["id"],
+                "part_of": _short_label(parts[member["id"]]["of"]) if parts and member["id"] in parts else None,
+                "part_label": (
+                    (parts[member["id"]].get("label") or "Parte") if parts and member["id"] in parts else None
+                ),
+                "found": bool(unit),
+                "unit": unit,
+                "record": record,
+                "other_records": max(0, len(properties) - 1),
+                "surface_m2": surface,
+                "excluded_surface_m2": (member.get("visura_surface") or {}).get("excluded_m2"),
+                "cadastral_value": value,
+                "documents": len(member.get("files") or []),
+            }
+        )
+    return {
+        "rows": rows,
+        "categories": sorted(by_category.values(), key=lambda item: item["category"]),
+        "totals": {
+            "members": len(rows),
+            "found": sum(1 for row in rows if row["found"]),
+            "income_eur": income_total if income_members else None,
+            "income_members": income_members,
+            "cadastral_value": value_total if valued else None,
+            "valued": valued,
+            "surface_m2": surface_total if surface_members else None,
+            "surface_members": surface_members,
+            "documents": sum(row["documents"] for row in rows),
+        },
+    }
+
+
+def _difference(measured: float | None, reference: float | None) -> tuple[float | None, float | None]:
+    if not measured or not reference:
+        return None, None
+    return round(measured - reference, 2), (measured - reference) / reference * 100
+
+
+def lot_surface_table(
+    members: list[dict[str, Any]],
+    parts: dict[str, dict[str, str]],
+    plan_checks: dict[str, dict[str, Any] | None],
+) -> dict[str, Any]:
+    """The "Verifica della superficie" of a lot as one table: a row per unit, its plan components under it.
+
+    ``plan_checks`` maps a member id to its dossier's ``surface_check`` (``commercial_components`` measured on its
+    plan, weighted with ``COMMERCIAL_RULES``); a member without one has only its visura figure. A member that is a
+    part of another (``lot_parts``) follows its parent: the parent's components of that kind are taken out of the
+    parent's own row and shown once, under the parts, against the sum of their visura areas. That figure is the
+    parts' own (unweighted) surface, so it is compared with the *gross* measured area, not the weighted one.
+
+    Totals never count a component twice: the plan total is the sum of each plan's weighted components, the visura
+    total the sum of the members' "Totale" (a member without one, or only a consistency, is left out and counted in
+    ``visura_units``).
+    """
+    by_id = {member["id"]: member for member in members}
+    parts = {c: spec for c, spec in parts.items() if c in by_id and spec["of"] in by_id and spec["of"] not in parts}
+    children_of: dict[str, list[str]] = {}
+    for child, spec in parts.items():
+        children_of.setdefault(spec["of"], []).append(child)
+
+    def visura(member_id: str) -> tuple[float | None, str | None]:
+        member = by_id[member_id]
+        total = (member.get("visura_surface") or {}).get("total_m2")
+        if total is not None:
+            return float(total), "totale"
+        record = (member.get("properties") or [{}])[0]
+        for key in ("area_sqm", "consistency_sqm"):
+            if record.get(key) is not None:
+                return float(record[key]), "consistenza"
+        return None, None
+
+    def unit_row(
+        member_id: str, plan_m2: float | None, part_of: str | None = None, own_rows: list[dict[str, Any]] | None = None
+    ) -> dict[str, Any]:
+        reference, basis = visura(member_id)
+        delta, pct = _difference(plan_m2, reference) if basis == "totale" else (None, None)
+        # "Totale escluse aree scoperte" of the visura, against the plan without balconies/gardens.
+        excluded_visura = (by_id[member_id].get("visura_surface") or {}).get("excluded_m2")
+        excluded = None
+        if own_rows and excluded_visura not in (None, reference):
+            covered = round(sum(row["weighted_m2"] for row in own_rows if not row["uncovered"]), 2)
+            ex_delta, ex_pct = _difference(covered, float(excluded_visura))
+            excluded = {
+                "plan_m2": covered,
+                "visura_m2": float(excluded_visura),
+                "difference_m2": ex_delta,
+                "difference_pct": ex_pct,
+            }
+        record = (by_id[member_id].get("properties") or [{}])[0]
+        return {
+            "type": "unit",
+            "id": member_id,
+            "label": _short_label(member_id),
+            "category": record.get("category") or "",
+            "found": bool(by_id[member_id].get("unit")),
+            "part_of": _short_label(part_of) if part_of else None,
+            "part_label": (parts[member_id].get("label") or "Parte") if part_of else None,
+            "plan_m2": plan_m2,
+            "excluded": excluded,
+            "visura_m2": reference,
+            "visura_basis": basis,
+            "difference_m2": delta,
+            "difference_pct": pct,
+        }
+
+    rows: list[dict[str, Any]] = []
+    plan_total, plan_units, visura_total, visura_units = 0.0, 0, 0.0, 0
+    for member_id in (m for m in by_id if m not in parts):
+        components = (plan_checks.get(member_id) or {}).get("commercial_components") or []
+        claimed = {parts[child]["kind"] for child in children_of.get(member_id, [])}
+        own = (commercial_comparison([c for c in components if c.get("kind") not in claimed], None) or {}).get("rows")
+        shared = (commercial_comparison([c for c in components if c.get("kind") in claimed], None) or {}).get("rows")
+        whole = (commercial_comparison(components, None) or {}).get("rows")
+        if whole:
+            plan_total += sum(row["weighted_m2"] for row in whole)
+            plan_units += 1
+        rows.append(unit_row(member_id, round(sum(r["weighted_m2"] for r in own), 2) if own else None, own_rows=own))
+        rows.extend({"type": "component", **row} for row in own or [])
+        children = children_of.get(member_id, [])
+        for child in children:
+            rows.append(unit_row(child, None, part_of=member_id))
+        for row in shared or []:
+            child_total = [visura(child) for child in children]
+            reference = sum(v for v, basis in child_total if v is not None and basis == "totale") or None
+            delta, pct = _difference(row["measured_m2"], reference)
+            rows.append(
+                {
+                    "type": "shared",
+                    **row,
+                    "plan_m2": row["weighted_m2"],
+                    "of": _short_label(member_id),
+                    "parts": [_short_label(child) for child in children],
+                    "visura_m2": reference,
+                    "difference_m2": delta,
+                    "difference_pct": pct,
+                }
+            )
+    for member_id in by_id:
+        reference, basis = visura(member_id)
+        if basis == "totale":
+            visura_total += reference or 0.0
+            visura_units += 1
+    return {
+        "rows": rows,
+        "totals": {
+            "plan_m2": round(plan_total, 2) if plan_units else None,
+            "plan_units": plan_units,
+            "visura_m2": visura_total if visura_units else None,
+            "visura_units": visura_units,
+            "units": len(by_id),
+        },
+        "has_parts": bool(parts),
+    }

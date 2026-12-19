@@ -17981,6 +17981,101 @@ def _unit_dossier_http_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=500, detail="Impossibile leggere il dossier")
 
 
+async def _render_lot_dossier(request: Request, user, dossier_id: str, view: str):
+    """The page of a lot (``RA_FG101_PT2_LOT4``): the stored cadastral data of every member parcel, side by side.
+
+    Members are the ``members`` of the lot's local manifest. A non-admin sees only the members whose unit dossier
+    they may open (``_DossierScope.unit_ids``) and only their own purchased documents, so a lot never shows more than
+    its members' own pages; a lot with no visible member answers 404 like any other dossier.
+    """
+    scope = await _dossier_scope(user)
+    member_ids = unit_dossiers.lot_members(dossier_id)
+    declared_members = len(member_ids)
+    if scope is not None:
+        member_ids = [member for member in member_ids if member in scope.unit_ids]
+    if not member_ids:
+        raise HTTPException(status_code=404, detail="Dossier o file non trovato")
+    try:
+        members = await database.get_lot_dossier_database_data(member_ids)
+    except Exception as exc:  # noqa: BLE001 - nothing to show without the database
+        logger.warning("Loading lot dossier %s from SISTER failed: %s", dossier_id, type(exc).__name__)
+        raise HTTPException(status_code=503, detail="Archivio dei dossier temporaneamente non disponibile") from exc
+
+    return await _render_member_dossiers(request, user, scope, dossier_id, view, members, declared_members - len(member_ids))
+
+
+async def _render_member_dossiers(request, user, scope, dossier_id, view, members, hidden_members, *, parcel=False):
+    """Share unit assets and comparisons while keeping the parent out of the member totals."""
+    manifest = unit_dossiers.offline_manifest(dossier_id)
+    parent = None
+    if parcel:
+        manifest["title"] = "Subalterni della particella"
+        if scope is None or dossier_id in scope.unit_ids:
+            parent_data = await database.get_unit_dossier_database_data(dossier_id)
+            parent = await _unit_dossier_content(request, user, scope, dossier_id, parent_data)
+            manifest["unit"].update(parent["manifest"]["unit"])
+            manifest["properties"] = parent["manifest"]["properties"]
+            manifest["drive_folder_url"] = parent["manifest"].get("drive_folder_url")
+        else:
+            manifest["drive_folder_url"] = None
+    elif hidden_members:
+        # The local title can enumerate even the units this user cannot open.
+        manifest["title"] = "Lotto " + dossier_id.rsplit("_LOT", 1)[-1]
+        manifest["members"] = [member["id"] for member in members]
+        manifest["drive_folder_url"] = None
+    found_units = [member["unit"] for member in members if member.get("unit")]
+    for key in ("municipality", "municipality_code", "province", "section"):
+        value = next((unit.get(key) for unit in found_units if unit.get(key) not in (None, "")), None)
+        if value:
+            manifest["unit"][key] = value
+    # Load only authorized members, reusing the unit page's storage fallbacks and file permissions.
+    limit = asyncio.Semaphore(4)
+
+    async def load_member(member):
+        async with limit:
+            return await _unit_dossier_content(request, user, scope, member["id"], member)
+
+    contents = await asyncio.gather(*(load_member(member) for member in members))
+    # Match the unit comparison's fallback when only the local visura has a surface.
+    for member, content in zip(members, contents, strict=True):
+        check = content["manifest"].get("surface_check") or {}
+        if not member.get("visura_surface") and isinstance(check, dict):
+            member["visura_surface"] = check.get("visura_surface")
+    parts = unit_dossiers.lot_parts(dossier_id)
+    summary = unit_dossiers.lot_summary(members, parts)
+    # One surface table for the whole lot. The plan measurements are each member's own surface check (already left
+    # out for a non-admin by _unit_dossier_content), so a part such as sub. 30/31 is not counted twice.
+    summary["surface"] = unit_dossiers.lot_surface_table(
+        members,
+        parts,
+        {member["id"]: content["manifest"].get("surface_check") for member, content in zip(members, contents, strict=True)},
+    )
+    summary["parcel"] = parcel
+    manifest["files"] = []
+    rows = list(summary["rows"])
+    if parent:
+        rows.insert(0, {"id": dossier_id, "label": "Particella " + manifest["unit"]["parcel"]})
+        contents.insert(0, parent)
+    for row, content in zip(rows, contents, strict=True):
+        member_id = row["id"]
+        label = row["label"]
+        prefix = "" if member_id == dossier_id else member_id.lower() + "-"
+        content["label"] = label
+        for plan in content["plans"]:
+            plan["member"] = member_id
+        for tab in content["plans"] + content["models"]:
+            tab["view"] = prefix + tab["view"]
+            tab["label"] = f"{label} · {tab['label']}"
+        for item in content["manifest"]["files"]:
+            if isinstance(item, dict):
+                if item.get("viewer_tab"):
+                    item["viewer_tab"] = prefix + item["viewer_tab"]
+                manifest["files"].append({**item, "member": member_id, "member_label": label})
+    return _render_dossier_content(
+        request, user, dossier_id, view, manifest, contents, summary, hidden_members
+    )
+
+
 @router.get("/dossiers/{dossier_id}", response_class=HTMLResponse)
 async def web_unit_dossier(
     request: Request,
@@ -17993,14 +18088,63 @@ async def web_unit_dossier(
     Non-admins open only the units of documents they purchased and see only those documents (plus their own
     Google Drive files); the shared cloud/local files of the dossier stay with admins.
     """
-    scope = await _require_unit_dossier_access(user, dossier_id)
-    storage_available = True
+    if unit_dossiers.is_lot_id(dossier_id):
+        return await _render_lot_dossier(request, user, dossier_id, view)
+    if re.fullmatch(r"[A-Z0-9]{2,4}_FG\d+_PT\d+", dossier_id):
+        scope = await _dossier_scope(user)
+        allowed = scope.unit_ids if scope is not None else None
+        try:
+            members, hidden = await database.get_parcel_subunits(dossier_id, allowed)
+        except Exception as exc:  # noqa: BLE001 - preserve standalone parcel files during database outages
+            logger.warning("Loading subalterni for %s failed: %s", dossier_id, type(exc).__name__)
+            members, hidden = [], 0
+        if members:
+            return await _render_member_dossiers(request, user, scope, dossier_id, view, members, hidden, parcel=True)
+        if allowed is not None and dossier_id not in allowed:
+            raise HTTPException(status_code=404, detail="Dossier o file non trovato")
+    else:
+        scope = await _require_unit_dossier_access(user, dossier_id)
     database_manifest = None
     try:
         database_manifest = await database.get_unit_dossier_database_data(dossier_id)
     except Exception as exc:  # noqa: BLE001 - keep the dossier page available during database outages.
         logger.warning("Loading unit dossier %s from SISTER failed: %s", dossier_id, type(exc).__name__)
 
+    content = await _unit_dossier_content(request, user, scope, dossier_id, database_manifest)
+    content["surface"] = await _unit_surface_table(scope, dossier_id, database_manifest, content["manifest"])
+    return _render_dossier_content(request, user, dossier_id, view, content["manifest"], [content])
+
+
+async def _unit_surface_table(scope, dossier_id: str, database_manifest: dict | None, manifest: dict) -> dict | None:
+    """The unit's "Verifica della superficie" as the table the lot page uses: the unit, its plan components and its parts.
+
+    Parts (``unit_parts``: sub. 30/31 are the depositi drawn in sub. 62) get their own rows with their visura area;
+    a non-admin gets only the parts they may open, and the part's component then stays in the unit's own row.
+    """
+    check = manifest.get("surface_check") if isinstance(manifest.get("surface_check"), dict) else None
+    parts = unit_dossiers.unit_parts(dossier_id)
+    if scope is not None:
+        parts = {child: spec for child, spec in parts.items() if child in scope.unit_ids}
+    children: list[dict] = []
+    if parts:
+        try:
+            children = await database.get_lot_dossier_database_data(list(parts))
+        except Exception as exc:  # noqa: BLE001 - the unit's own figures are still shown
+            logger.warning("Loading the parts of %s failed: %s", dossier_id, type(exc).__name__)
+            parts = {}
+    database_manifest = database_manifest or {}
+    own = {
+        "id": dossier_id,
+        "unit": manifest.get("unit"),
+        "properties": database_manifest.get("properties") or [],
+        "files": [],
+        "visura_surface": database_manifest.get("visura_surface") or (check or {}).get("visura_surface"),
+    }
+    return unit_dossiers.lot_surface_table([own, *children], parts, {dossier_id: check})
+
+
+async def _unit_dossier_content(request, user, scope, dossier_id, database_manifest):
+    storage_available = True
     try:
         manifest = await unit_dossiers.load_dossier(dossier_id)
     except (unit_dossiers.UnitDossierStorageUnavailable, unit_dossiers.UnitDossierNotFound) as exc:
@@ -18016,7 +18160,7 @@ async def web_unit_dossier(
     manifest.setdefault("properties", [])
     manifest.setdefault("drive_folder_url", unit_dossiers.drive_folder_url(dossier_id))
     if database_manifest:
-        manifest["unit"].update(database_manifest["unit"])
+        manifest["unit"].update(database_manifest["unit"] or {})
         manifest["properties"] = database_manifest["properties"]
         cloud_files = manifest.get("files", [])
         database_files = database_manifest["files"]
@@ -18109,7 +18253,6 @@ async def web_unit_dossier(
         for document_id, definition in plan_definitions.items()
         if document_id in file_ids
     ]
-    has_floorplan = bool(floorplan_views)
     has_viewer = "model-glb" in file_ids and ("viewer-html" in file_ids or bool(reconstruction))
     # One 3D tab per model: the primary viewer ("viewer-html") plus any viewer build_unit_model marked with "model_view"
     # (e.g. an unbuilt design next to the actual state), served by /viewer?model=<id>.
@@ -18138,6 +18281,34 @@ async def web_unit_dossier(
                     "url": f"/dossiers/{dossier_id}/viewer?model={quote(document_id)}",
                 }
             )
+    # Superficie commerciale: the plan's components weighted as the cadastre does (DPR 138/98), against the
+    # visura's "Totale" and "Totale escluse aree scoperte" (stored visura first, the dossier's own figures otherwise).
+    surface_check = manifest.get("surface_check") if isinstance(manifest.get("surface_check"), dict) else {}
+    commercial_surface = unit_dossiers.commercial_comparison(
+        surface_check.get("commercial_components"),
+        (database_manifest or {}).get("visura_surface") or surface_check.get("visura_surface"),
+    )
+
+    model_tabs = {model["id"]: model["view"] for model in model_views}
+    if has_viewer:
+        model_tabs["model-glb"] = "model-3d"
+    for item in manifest["files"]:
+        if isinstance(item, dict):
+            item["viewer_tab"] = item.get("model_view") or model_tabs.get(item.get("id"))
+    return {
+        "manifest": manifest,
+        "storage_available": storage_available,
+        "plans": floorplan_views,
+        "models": model_views,
+        "commercial_surface": commercial_surface,
+        "reconstruction": reconstruction,
+    }
+
+
+def _render_dossier_content(request, user, dossier_id, view, manifest, contents, summary=None, hidden_members=0):
+    floorplan_views = [plan for content in contents for plan in content["plans"]]
+    model_views = [model for content in contents for model in content["models"]]
+    has_floorplan = bool(floorplan_views)
     requested_view = (view or "").strip().casefold()
     if requested_view in {"3d", "model", "model-3d", "3d-model"} and model_views:
         active_view = model_views[0]["view"]
@@ -18160,6 +18331,9 @@ async def web_unit_dossier(
         if isinstance(item, dict):
             grouped_files.setdefault(str(item.get("group") or ""), []).append(item)
     dossier_files = grouped_files.pop("", [])
+    if summary:
+        for items in grouped_files.values():
+            items.sort(key=lambda item: (item.get("reference_date") or "", item["id"]), reverse=True)
     group_labels = database.UNIT_DOSSIER_DOCUMENT_GROUPS
     document_groups = [
         {"key": key, "label": group_labels.get(key, group_labels["document"]), "items": items}
@@ -18169,16 +18343,7 @@ async def web_unit_dossier(
         )
     ]
 
-    # Superficie commerciale: the plan's components weighted as the cadastre does (DPR 138/98), against the
-    # visura's "Totale" and "Totale escluse aree scoperte" (stored visura first, the dossier's own figures otherwise).
-    surface_check = manifest.get("surface_check") if isinstance(manifest.get("surface_check"), dict) else {}
-    commercial_surface = unit_dossiers.commercial_comparison(
-        surface_check.get("commercial_components"),
-        (database_manifest or {}).get("visura_surface") or surface_check.get("visura_surface"),
-    )
-
-    theme = _get_theme(request)
-    return theme.render(
+    return _get_theme(request).render(
         "unit_dossier.html",
         request,
         user=user,
@@ -18186,16 +18351,15 @@ async def web_unit_dossier(
         dossier_files=dossier_files,
         document_groups=document_groups,
         dossier_id=dossier_id,
-        storage_available=storage_available,
+        storage_available=all(content["storage_available"] for content in contents),
         has_floorplan=has_floorplan,
         floorplan_views=floorplan_views,
-        reconstruction=reconstruction,
-        has_viewer=has_viewer,
+        reconstruction=contents[0]["reconstruction"] if not summary else None,
         model_views=model_views,
-        commercial_surface=commercial_surface,
+        contents=contents,
+        summary=summary,
+        hidden_members=hidden_members,
         active_view=active_view,
-        floorplan_view_url=(f"/dossiers/{dossier_id}?view={floorplan_views[0]['view']}" if floorplan_views else ""),
-        model_view_url=f"/dossiers/{dossier_id}?view=model-3d",
     )
 
 

@@ -1,0 +1,88 @@
+{# One table for a lot, a parcel or a single unit: a row per unit, its plan components under it
+   (unit_dossiers.lot_surface_table). The including template sets ``surface_table``. #}
+{% set table = surface_table %}
+{% set totals = table.totals %}
+{% set unit_rows = table.rows|selectattr('type', 'equalto', 'unit')|list %}
+{% set single = not summary %}
+{% macro difference(row) %}
+  {% if row.difference_pct is not none %}
+    {% set delta = row.difference_m2 %}
+    {% set pct = row.difference_pct %}
+    <span class="{{ 'text-success' if pct|abs <= 5 else 'text-danger' if pct|abs > 10 else 'text-warning-emphasis' }}">
+      {% if delta < 0 %}−{{ (-delta)|it_amount }}{% else %}+{{ delta|it_amount }}{% endif %} m²
+      ({% if pct < 0 %}−{{ (-pct)|it_amount }}{% else %}+{{ pct|it_amount }}{% endif %}%)
+    </span>
+  {% else %}—{% endif %}
+{% endmacro %}
+<p class="mb-3">
+  {% if single and not table.has_parts and contents[0].commercial_surface %}{{ contents[0].commercial_surface.summary }}
+  {% else %}Superficie commerciale dalla planimetria (componenti pesati secondo il DPR 138/98) a confronto con la superficie catastale della visura.{% endif %}
+</p>
+<div class="table-responsive">
+  <table class="table table-sm align-middle mb-2">
+    <caption class="visually-hidden">Superficie commerciale da planimetria e superficie catastale della visura, per unità</caption>
+    <thead class="table-light">
+      <tr>
+        <th scope="col">Unità</th>
+        <th scope="col" class="text-end">Commerciale (planimetria)</th>
+        <th scope="col" class="text-end">Catastale (visura)</th>
+        <th scope="col" class="text-end">Differenza</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in table.rows %}
+      {% if row.type == 'unit' %}
+      <tr class="fw-semibold{% if not loop.first %} border-top{% endif %}">
+        <td>
+          <a href="/dossiers/{{ row.id }}">{{ row.label }}</a>{% if row.category or row.part_of %} <span class="fw-normal text-muted">({{ row.category }}{% if row.category and row.part_of %}, {% endif %}{% if row.part_of %}{{ row.part_label|lower }} di {{ row.part_of }}{% endif %})</span>{% endif %}
+          {% if not row.found %}<span class="small fw-normal text-muted"> · nessuna visura archiviata</span>{% endif %}
+        </td>
+        <td class="text-end text-nowrap">
+          {% if row.plan_m2 is not none %}{{ row.plan_m2|it_amount }} m²{% if row.excluded %}<span class="d-block small fw-normal text-muted">escluse aree scoperte {{ row.excluded.plan_m2|it_amount }} m²</span>{% endif %}
+          {% elif row.part_of %}<span class="small fw-normal text-muted">vedi sotto</span>
+          {% else %}<span class="small fw-normal text-muted">senza planimetria</span>{% endif %}
+        </td>
+        <td class="text-end text-nowrap">
+          {% if row.visura_m2 is not none %}{{ row.visura_m2|it_amount }} m²{% if row.visura_basis == 'consistenza' %}<span class="small fw-normal text-muted"> · solo consistenza</span>{% endif %}{% if row.excluded %}<span class="d-block small fw-normal text-muted">escluse aree scoperte {{ row.excluded.visura_m2|it_amount }} m²</span>{% endif %}{% else %}<span class="small fw-normal text-muted">non riportata</span>{% endif %}
+        </td>
+        <td class="text-end text-nowrap">{% if row.difference_pct is not none %}{{ difference(row) }}{% endif %}{% if row.excluded %}<span class="d-block small fw-normal">{{ difference(row.excluded) }}</span>{% endif %}</td>
+      </tr>
+      {% else %}
+      {% set pct = (row.weighted_m2 / row.measured_m2 * 100)|round|int if row.measured_m2 else none %}
+      <tr{% if row.type == 'shared' %} class="fw-semibold"{% endif %}>
+        <td class="ps-4" title="{{ row.category }}: {{ row.coefficient }}{% if row.note %} · {{ row.note }}{% endif %}">
+          {% if row.type == 'shared' %}{{ row.name }} comuni a {{ row.parts|join(' + ') }}{% else %}<span class="fw-normal">{{ row.name }}</span>{% endif %}
+          <span class="small fw-normal text-muted">({{ row.basis }} {{ row.measured_m2|it_amount }}{% if row.net_m2 is not none %}, netta {{ row.net_m2|it_amount }}{% endif %}; {% if pct is not none %}{{ pct }}%{% else %}{{ row.coefficient }}{% endif %})</span>
+          {% if row.uncovered %}<span class="badge text-bg-light border ms-1 fw-normal">area scoperta</span>{% endif %}
+        </td>
+        <td class="text-end text-nowrap{% if row.type != 'shared' %} fw-normal{% endif %}">{{ row.weighted_m2|it_amount }} m²</td>
+        <td class="text-end text-nowrap">{% if row.type == 'shared' and row.visura_m2 is not none %}{{ row.visura_m2|it_amount }} m²{% endif %}</td>
+        <td class="text-end text-nowrap">{% if row.type == 'shared' and row.difference_pct is not none %}{{ difference(row) }}{% endif %}</td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+    {% if unit_rows|length > 1 %}
+    <tfoot class="table-light fw-semibold">
+      <tr>
+        <td>Totale {{ 'della particella' if summary and summary.parcel else 'del lotto' if summary else '' }}</td>
+        <td class="text-end text-nowrap">
+          {% if totals.plan_m2 is not none %}{{ totals.plan_m2|it_amount }} m²{% else %}—{% endif %}
+          {% if totals.plan_m2 is not none and totals.plan_units < totals.units %}<div class="small fw-normal text-muted">{{ totals.plan_units }} unità su {{ totals.units }} con planimetria</div>{% endif %}
+        </td>
+        <td class="text-end text-nowrap">
+          {% if totals.visura_m2 is not none %}{{ totals.visura_m2|it_amount }} m²{% else %}—{% endif %}
+          {% if totals.visura_m2 is not none and totals.visura_units < totals.units %}<div class="small fw-normal text-muted">{{ totals.visura_units }} unità su {{ totals.units }} con superficie</div>{% endif %}
+        </td>
+        <td></td>
+      </tr>
+    </tfoot>
+    {% endif %}
+  </table>
+</div>
+<ul class="small text-muted mb-0 ps-3">
+  <li>Coefficienti DPR 138/98, all. C: vani principali 100% (lorda), accessori 50% comunicanti e 25% no, balconi e logge 30% fino a 25 m² e 10% oltre. Scarti in verde entro il 5%, in rosso oltre il 10%.</li>
+  {% if table.has_parts %}<li>I depositi sono unità autonome in catasto: compaiono una sola volta, sotto le loro unità, e nel totale commerciale contano una volta al coefficiente della categoria. La visura dà la loro superficie propria, non ponderata, perciò è confrontata con la lorda misurata.</li>{% endif %}
+  {% if unit_rows|length > 1 %}<li>I totali sommano solo le unità che hanno il dato.</li>{% endif %}
+  <li>{% if single and manifest.get('surface_check') and manifest.surface_check.get('caveat') %}{{ manifest.surface_check.caveat }}{% else %}Misure ricavate da planimetrie ridisegnate: indicative, non certificano la superficie.{% endif %}</li>
+</ul>

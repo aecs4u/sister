@@ -3,7 +3,7 @@
 
 {% block content %}
 {% set unit = manifest.unit %}
-{% set record = manifest.properties[0] if manifest.properties else none %}
+{% set record = manifest.properties[0] if manifest.properties and not summary else none %}
 {% set surface_labels = {'Indoor area': 'Superficie interna', 'Including balcony': 'Compreso il balcone',
   'Indoor area with cantina': 'Interna + cantina (25%)', 'Including balcony and cantina': 'Compresi balcone e cantina (25%)'} %}
 <div class="container-fluid py-4">
@@ -16,7 +16,7 @@
 
   <header class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
     <div>
-      <p class="text-uppercase small text-muted mb-1">Fascicolo dell’unità catastale · {{ unit.registry or 'Fabbricati' }}</p>
+      <p class="text-uppercase small text-muted mb-1">Fascicolo {% if summary and summary.parcel %}della particella catastale{% elif summary %}del lotto catastale{% else %}dell’unità catastale{% endif %} · {{ unit.registry or 'Fabbricati' }}</p>
       <h1 class="h2 mb-1">
         {% if unit.municipality and unit.municipality != 'Non disponibile' %}{{ unit.municipality }} · {% endif %}Foglio {{ unit.sheet }} · Particella {{ unit.parcel }}{% if unit.subunit and unit.subunit != '—' %} · Sub. {{ unit.subunit }}{% endif %}
       </h1>
@@ -30,8 +30,8 @@
     {% if manifest.drive_folder_url or reports %}
     <div class="d-flex flex-wrap gap-2">
       {% for report in reports %}
-      <a class="btn btn-primary" href="{{ report.get('external_url') or '/dossiers/' ~ dossier_id ~ '/files/' ~ report.id ~ '?inline=true' }}" target="_blank" rel="noopener" title="{{ report.description }}">
-        <i class="fas fa-file-pdf me-1" aria-hidden="true"></i>{{ report.get('report_label') or report.name }}
+      <a class="btn btn-primary" href="{{ report.get('external_url') or '/dossiers/' ~ (report.member or dossier_id) ~ '/files/' ~ report.id ~ '?inline=true' }}" target="_blank" rel="noopener" title="{{ report.description }}">
+        <i class="fas fa-file-pdf me-1" aria-hidden="true"></i>{{ report.get('report_label') or report.name }}{% if summary %} · {{ report.member_label }}{% endif %}
       </a>
       {% endfor %}
       {% if manifest.drive_folder_url %}
@@ -61,6 +61,7 @@
         <div class="col-6 col-md-4 col-xl-2 mb-3"><dt class="small text-muted">Particella</dt><dd class="mb-0">{{ unit.parcel }}</dd></div>
         <div class="col-6 col-md-4 col-xl-2 mb-3"><dt class="small text-muted">Subalterno</dt><dd class="mb-0">{{ unit.subunit }}</dd></div>
       </dl>
+      {% if not summary or manifest.properties %}
       {% for property in manifest.properties %}
       <dl class="row mb-0 border-top pt-3">
         <div class="col-12 col-xl-4 mb-3"><dt class="small text-muted">Indirizzo</dt><dd class="mb-0">{{ property.address or 'Non indicato' }}</dd></div>
@@ -76,9 +77,9 @@
         <div class="col-6 col-md-4 col-xl-2 mb-3">
           <dt class="small text-muted">Consistenza</dt>
           <dd class="mb-0">
-            {% if property.area_sqm is not none %}{{ property.area_sqm|it_amount }} m²
-            {% elif property.consistency_sqm is not none %}{{ property.consistency_sqm|it_amount }} m²
-            {% elif property.consistency_value is not none %}{{ '%g'|format(property.consistency_value) }} {{ (property.consistency_unit or '')|lower }}
+            {% if property.get('area_sqm') is not none %}{{ property.area_sqm|it_amount }} m²
+            {% elif property.get('consistency_sqm') is not none %}{{ property.consistency_sqm|it_amount }} m²
+            {% elif property.get('consistency_value') is not none %}{{ '%g'|format(property.consistency_value) }} {{ (property.consistency_unit or '')|lower }}
             {% else %}Non indicata{% endif %}
           </dd>
         </div>
@@ -89,15 +90,31 @@
       {% if not manifest.properties %}
       <p class="small text-muted border-top pt-3 mb-0">Nessuna visura di questa unità archiviata in SISTER: categoria, consistenza e rendita non sono disponibili.</p>
       {% endif %}
+      {% endif %}
     </div>
   </section>
+  {% if summary %}{% include "unit_dossier_lot.html" %}{% endif %}
 
   <section class="card border-0 shadow-sm mb-4" aria-labelledby="surface-check-title">
     <div class="card-header bg-white"><h2 class="h5 mb-0" id="surface-check-title">Verifica della superficie</h2></div>
     <div class="card-body">
+      {# One table (unit rows with their plan components under them) wherever a plan or a visura gives something to show. #}
+      {% set surface_table = summary.surface if summary else contents[0].get('surface') %}
+      {% if surface_table and (summary or contents[0].commercial_surface) %}
+      {% include "unit_dossier_lot_surface.html" %}
+      {% else %}
+      {% for content in contents if not summary or content.manifest.id != dossier_id or content.commercial_surface or content.manifest.surface_check or content.manifest.properties %}
+      {% with manifest=content.manifest, commercial_surface=content.commercial_surface %}
+      {% if summary and summary.parcel %}
+      <details class="py-2{% if not loop.first %} border-top{% endif %}"{% if commercial_surface and commercial_surface.rows %} open{% endif %}>
+        <summary class="fw-semibold">{{ content.label }}{% if commercial_surface %} · {{ commercial_surface.summary }}{% endif %}</summary>
+        <div class="mt-2">
+      {% elif summary %}
+      <h3 class="h6{% if not loop.first %} border-top pt-3 mt-3{% endif %}"><a href="/dossiers/{{ manifest.id }}">{{ content.label }}</a></h3>
+      {% endif %}
       {% if commercial_surface %}
       {% set cs = commercial_surface %}
-      <p class="mb-3">{{ cs.summary }}</p>
+      {% if not summary or not summary.parcel %}<p class="mb-3">{{ cs.summary }}</p>{% endif %}
       {% if cs.rows %}
       <h3 class="h6 text-uppercase text-muted small mb-2">Superficie commerciale dalla planimetria</h3>
       <div class="table-responsive mb-3">
@@ -219,15 +236,19 @@
       <ul class="small mb-0">
         {% for property in manifest.properties %}
         <li>{{ property.address or 'Unità catastale' }} —
-          {% if property.area_sqm is not none %}{{ property.area_sqm|it_amount }} m²
-          {% elif property.consistency_sqm is not none %}{{ property.consistency_sqm|it_amount }} m²
-          {% elif property.consistency_value is not none %}{{ property.consistency_value }} {{ property.consistency_unit or '' }}
+          {% if property.get('area_sqm') is not none %}{{ property.area_sqm|it_amount }} m²
+          {% elif property.get('consistency_sqm') is not none %}{{ property.consistency_sqm|it_amount }} m²
+          {% elif property.get('consistency_value') is not none %}{{ property.consistency_value }} {{ property.consistency_unit or '' }}
           {% else %}superficie non disponibile{% endif %}
         </li>
         {% endfor %}
       </ul>
       {% else %}
       <p class="text-muted mb-0">Superficie non disponibile per questo dossier. Servono una planimetria misurabile o un dato catastale associato all’unità.</p>
+      {% endif %}
+      {% if summary and summary.parcel %}</div></details>{% endif %}
+      {% endwith %}
+      {% endfor %}
       {% endif %}
     </div>
   </section>
@@ -266,6 +287,7 @@
     </div>
     <div class="tab-content">
       {% for plan in floorplan_views %}
+      {% set plan_url = '/dossiers/' ~ (plan.member or dossier_id) ~ '/files/' ~ plan.id %}
       <div class="tab-pane fade{% if active_view == plan.view %} show active{% endif %}" id="plan-panel-{{ plan.view }}"
            role="tabpanel" aria-labelledby="plan-tab-{{ plan.view }}" tabindex="0">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 px-3 pt-3">
@@ -276,16 +298,16 @@
             {% if plan.id == 'floorplan-svg' %}<p class="small text-muted mb-0">Planimetria dell’unità catastale archiviata nel dossier.</p>{% endif %}
           </div>
           <div class="d-flex gap-2">
-            <a class="btn btn-sm btn-outline-secondary" href="/dossiers/{{ dossier_id }}/files/{{ plan.id }}?inline=true" target="_blank" rel="noopener">
+            <a class="btn btn-sm btn-outline-secondary" href="{{ plan_url }}?inline=true" target="_blank" rel="noopener">
               <i class="fas fa-up-right-and-down-left-from-center me-1" aria-hidden="true"></i>Ingrandisci
             </a>
-            <a class="btn btn-sm btn-outline-primary" href="/dossiers/{{ dossier_id }}/files/{{ plan.id }}" download>
+            <a class="btn btn-sm btn-outline-primary" href="{{ plan_url }}" download>
               <i class="fas fa-download me-1" aria-hidden="true"></i>Scarica tavola
             </a>
           </div>
         </div>
         <div class="p-2 p-lg-3 text-center bg-light">
-          <img src="/dossiers/{{ dossier_id }}/files/{{ plan.id }}?inline=true" alt="{{ plan.title }} — {{ unit.identifier }}"
+          <img src="{{ plan_url }}?inline=true" alt="{{ plan.title }} — {{ unit.identifier }}"
                loading="lazy" style="display:block;width:100%;max-height:78vh;object-fit:contain;background:#fff;">
         </div>
       </div>
@@ -328,6 +350,7 @@
           {% for item in group['items'] %}
           <tr>
             <td class="ps-3">
+              {% if summary %}<span class="d-block small text-muted">{{ item.member_label }}</span>{% endif %}
               {% if item.get('view_url') %}<a href="{{ item.get('view_url') }}">{{ item.name }}</a>{% else %}{{ item.name }}{% endif %}
               <span class="d-block small text-muted text-break">{{ item.filename }}</span>
             </td>
@@ -372,8 +395,8 @@
     <div class="col-12 col-md-6 col-xl-4">
       <article class="card h-100 border-0 shadow-sm">
         {% if item.category == 'preview' and not item.get('external_url') %}
-        <a href="/dossiers/{{ dossier_id }}/files/{{ item.id }}?inline=true" target="_blank" rel="noopener" aria-label="Apri {{ item.name }}">
-          <img class="card-img-top bg-light" src="/dossiers/{{ dossier_id }}/files/{{ item.id }}?inline=true" alt="{{ item.name }}" loading="lazy" style="height: 230px; object-fit: contain;">
+        <a href="/dossiers/{{ item.member or dossier_id }}/files/{{ item.id }}?inline=true" target="_blank" rel="noopener" aria-label="Apri {{ item.name }}">
+          <img class="card-img-top bg-light" src="/dossiers/{{ item.member or dossier_id }}/files/{{ item.id }}?inline=true" alt="{{ item.name }}" loading="lazy" style="height: 230px; object-fit: contain;">
         </a>
         {% endif %}
         <div class="card-body">
@@ -383,6 +406,7 @@
             </span>
             <div class="min-w-0">
               <h3 class="h6 mb-1">{{ item.name }}</h3>
+              {% if summary %}<div class="small text-muted">{{ item.member_label }}</div>{% endif %}
               <p class="small text-muted mb-2">{{ item.description }}</p>
               <span class="badge text-bg-light border text-break">{{ item.filename }}</span>
               {% if item.get('size_bytes') %}<span class="badge text-bg-light border">{{ (item.size_bytes / 1048576)|it_amount }} MB</span>{% endif %}
@@ -396,16 +420,16 @@
           </a>
           {% else %}
           {% if item.category == 'report' %}
-          <a class="btn btn-sm btn-outline-primary" href="/dossiers/{{ dossier_id }}/files/{{ item.id }}?inline=true" target="_blank" rel="noopener">
+          <a class="btn btn-sm btn-outline-primary" href="/dossiers/{{ item.member or dossier_id }}/files/{{ item.id }}?inline=true" target="_blank" rel="noopener">
             <i class="fas fa-file-pdf me-1" aria-hidden="true"></i>Apri
           </a>
           {% endif %}
-          <a class="btn btn-sm btn-outline-primary" href="/dossiers/{{ dossier_id }}/files/{{ item.id }}" download>
+          <a class="btn btn-sm btn-outline-primary" href="/dossiers/{{ item.member or dossier_id }}/files/{{ item.id }}" download>
             <i class="fas fa-download me-1" aria-hidden="true"></i>Scarica
           </a>
           {% endif %}
-          {% if item.get('model_view') or (item.id in ('model-glb', 'viewer-html') and has_viewer) %}
-          <a class="btn btn-sm btn-outline-secondary" href="/dossiers/{{ dossier_id }}?view={{ item.get('model_view') or 'model-3d' }}">
+          {% if item.viewer_tab %}
+          <a class="btn btn-sm btn-outline-secondary" href="/dossiers/{{ dossier_id }}?view={{ item.viewer_tab }}">
             <i class="fas fa-cube me-1" aria-hidden="true"></i>Visualizza in 3D
           </a>
           {% endif %}

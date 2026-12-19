@@ -2769,6 +2769,27 @@ def _unit_dossier_document_name(document: Document, group: str) -> str:
     return document.file_name or "Documento"
 
 
+def _dossier_parcel_query(match: re.Match):
+    qualifier, registry, sheet, parcel, _ = match.groups()
+    cadastre_type = "F" if registry == "FG" else "T"
+    unit_query = (
+        select(CadastralUnit, IstatMunicipality)
+        .join(IstatMunicipality, CadastralUnit.comune_id == IstatMunicipality.numeric_code)
+        .where(
+            CadastralUnit.cadastre_type == cadastre_type,
+            CadastralUnit.sheet == sheet,
+            CadastralUnit.parcel == parcel,
+        )
+        .order_by(CadastralUnit.id)
+    )
+    if _CADASTRAL_COMUNE_CODE_RE.fullmatch(qualifier):
+        unit_query = unit_query.where(IstatMunicipality.cadastral_code == qualifier)
+    else:
+        unit_query = unit_query.where(IstatMunicipality.province_abbreviation == qualifier)
+
+    return unit_query
+
+
 async def get_unit_dossier_database_data(dossier_id: str) -> dict | None:
     """Build dossier metadata from the canonical cadastral and document tables.
 
@@ -2783,24 +2804,8 @@ async def get_unit_dossier_database_data(dossier_id: str) -> dict | None:
     if not match:
         return None
 
-    qualifier, registry, sheet, parcel, subunit = match.groups()
-    cadastre_type = "F" if registry == "FG" else "T"
-    unit_query = (
-        select(CadastralUnit, IstatMunicipality)
-        .join(IstatMunicipality, CadastralUnit.comune_id == IstatMunicipality.numeric_code)
-        .where(
-            CadastralUnit.cadastre_type == cadastre_type,
-            CadastralUnit.sheet == sheet,
-            CadastralUnit.parcel == parcel,
-            CadastralUnit.subunit == subunit if subunit else CadastralUnit.subunit.is_(None),
-        )
-        .order_by(CadastralUnit.id)
-    )
-    if _CADASTRAL_COMUNE_CODE_RE.fullmatch(qualifier):
-        unit_query = unit_query.where(IstatMunicipality.cadastral_code == qualifier)
-    else:
-        unit_query = unit_query.where(IstatMunicipality.province_abbreviation == qualifier)
-
+    subunit = match.group(5)
+    unit_query = _dossier_parcel_query(match).where(CadastralUnit.subunit == subunit)
     # The ID must be a whole token of the file name: SUB8 is not SUB80, a parcel is not one of its subalterni.
     name_pattern = rf"(^|_){dossier_id}(_{'' if subunit else '(?!SUB)'}|\.)"
 
@@ -2809,47 +2814,114 @@ async def get_unit_dossier_database_data(dossier_id: str) -> dict | None:
         if not candidate_rows:
             return None
 
-        candidate_ids = [unit.id for unit, _municipality in candidate_rows]
-        property_rows = (
-            (
-                await session.execute(
-                    select(Property).where(Property.cadastral_unit_id.in_(candidate_ids)).order_by(Property.id.desc())
-                )
-            )
-            .scalars()
-            .all()
-        )
-        document_rows = (
-            (
-                await session.execute(
-                    select(Document)
-                    .where(
-                        or_(
-                            Document.cadastral_unit_id.in_(candidate_ids),
-                            Document.file_name.regexp_match(name_pattern),
-                        )
-                    )
-                    .order_by(Document.reference_date.desc().nullslast(), Document.id.desc())
-                )
-            )
-            .scalars()
-            .all()
-        )
-        # Superficie catastale (DPR 138/98) of the visura XML: "Totale" and "Totale escluse aree scoperte".
-        from .visura_xml_models import BuildingUnit
+        records = await _dossier_records(session, candidate_rows, name_pattern)
+    return _unit_dossier_data(dossier_id, candidate_rows, *records)
 
-        surface_rows = (
+
+async def get_parcel_subunits(dossier_id: str, allowed: set[str] | None = None) -> tuple[list[dict], int]:
+    """Fetch a building parcel in four queries, grouping repeated imports before computing totals."""
+    match = _UNIT_DOSSIER_ID_RE.fullmatch(dossier_id)
+    if not match or match.group(2) != "FG" or match.group(5):
+        return [], 0
+    query = _dossier_parcel_query(match).where(CadastralUnit.subunit.regexp_match(r"^[0-9]+$"))
+    async with _get_session_factory()() as session:
+        rows = (await session.execute(query)).all()
+        # A province-qualified URL cannot distinguish identically numbered parcels across comuni or sections.
+        if len({unit.comune_id for unit, _ in rows}) > 1 or len({unit.section for unit, _ in rows if unit.section}) > 1:
+            return [], 0
+        grouped: dict[str, list] = {}
+        for unit, municipality in rows:
+            grouped.setdefault(unit.subunit, []).append((unit, municipality))
+        visible = {}
+        for sub in sorted(grouped, key=lambda value: (int(value), value)):
+            member_id = f"{dossier_id}_SUB{sub}"
+            if allowed is not None and member_id not in allowed:
+                # The purchase index uses the comune's cadastral code even for a province URL.
+                code = grouped[sub][0][1].cadastral_code
+                member_id = f"{code}_{member_id.split('_', 1)[1]}"
+                if not code or member_id not in allowed:
+                    continue
+            visible[member_id] = grouped[sub]
+        if not visible:
+            return [], len(grouped)
+        candidates = [row for group in visible.values() for row in group]
+        # File names can be the only link for imports missing the comune. Match whole visible IDs.
+        name_pattern = rf"(^|_)({'|'.join(visible)})(_|\.)"
+        properties, documents, surfaces = await _dossier_records(session, candidates, name_pattern)
+
+    # Partition once, keeping the query order (most recent first) within each subalterno.
+    by_unit = {unit.id: key for key, group in visible.items() for unit, _ in group}
+    records = {key: ([], [], []) for key in visible}
+    for prop in properties:
+        records[by_unit[prop.cadastral_unit_id]][0].append(prop)
+    filename = re.compile(name_pattern)
+    for doc in documents:
+        key = by_unit.get(doc.cadastral_unit_id)
+        if key is None:
+            match = filename.search(doc.file_name or "")
+            if not match:
+                continue
+            key = match.group(2)
+        records[key][1].append(doc)
+    for surface in surfaces:
+        records[by_unit[surface[0]]][2].append(surface)
+
+    members = []
+    for member_id, candidates in visible.items():
+        data = _unit_dossier_data(member_id, candidates, *records[member_id])
+        members.append({"id": member_id, **(data or {"unit": None, "properties": [], "files": [], "visura_surface": None})})
+    return members, len(grouped) - len(members)
+
+
+async def _dossier_records(session, candidate_rows, name_pattern):
+    candidate_ids = [unit.id for unit, _municipality in candidate_rows]
+    property_rows = (
+        (
             await session.execute(
-                select(BuildingUnit.cadastral_unit_id, BuildingUnit.total_area_sqm, BuildingUnit.excluded_area_sqm)
-                .where(
-                    BuildingUnit.cadastral_unit_id.in_(candidate_ids),
-                    BuildingUnit.is_current.is_(True),
-                    BuildingUnit.total_area_sqm.is_not(None),
-                )
-                .order_by(BuildingUnit.document_id.desc())
+                select(Property).where(Property.cadastral_unit_id.in_(candidate_ids)).order_by(Property.id.desc())
             )
-        ).all()
+        )
+        .scalars()
+        .all()
+    )
+    document_rows = (
+        (
+            await session.execute(
+                select(Document)
+                .where(
+                    or_(
+                        Document.cadastral_unit_id.in_(candidate_ids),
+                        Document.file_name.regexp_match(name_pattern),
+                    )
+                )
+                .order_by(Document.reference_date.desc().nullslast(), Document.id.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # Superficie catastale (DPR 138/98) of the visura XML: "Totale" and "Totale escluse aree scoperte".
+    from .visura_xml_models import BuildingUnit
 
+    surface_rows = (
+        await session.execute(
+            select(BuildingUnit.cadastral_unit_id, BuildingUnit.total_area_sqm, BuildingUnit.excluded_area_sqm)
+            .where(
+                BuildingUnit.cadastral_unit_id.in_(candidate_ids),
+                BuildingUnit.is_current.is_(True),
+                BuildingUnit.total_area_sqm.is_not(None),
+            )
+            .order_by(BuildingUnit.document_id.desc())
+        )
+    ).all()
+
+    return property_rows, document_rows, surface_rows
+
+
+def _unit_dossier_data(dossier_id, candidate_rows, property_rows, document_rows, surface_rows):
+    qualifier, registry, _, _, subunit = _UNIT_DOSSIER_ID_RE.fullmatch(dossier_id).groups()
+    cadastre_type = "F" if registry == "FG" else "T"
+    name_pattern = rf"(^|_){dossier_id}(_{'' if subunit else '(?!SUB)'}|\.)"
     properties_by_unit: dict[int, list[Property]] = {}
     documents_by_unit: dict[int, list[Document]] = {}
     for prop in property_rows:
@@ -2945,6 +3017,29 @@ async def get_unit_dossier_database_data(dossier_id: str) -> dict | None:
             None,
         ),
     }
+
+
+async def get_lot_dossier_database_data(member_ids: "Iterable[str]") -> list[dict[str, Any]]:
+    """Stored cadastral data of every member of a lot, in the given order.
+
+    Each entry is ``{"id", "unit", "properties", "files", "visura_surface"}`` as ``get_unit_dossier_database_data``
+    returns it; a member nothing is stored about (or whose sheet/parcel is ambiguous) has ``unit`` ``None`` and empty
+    lists, so the lot page can say so instead of dropping it. Files are tagged with their member's id.
+    """
+    members: list[dict[str, Any]] = []
+    for member_id in member_ids:
+        data = await get_unit_dossier_database_data(member_id)
+        files = [{**item, "member": member_id} for item in (data or {}).get("files", [])]
+        members.append(
+            {
+                "id": member_id,
+                "unit": (data or {}).get("unit"),
+                "properties": (data or {}).get("properties", []),
+                "files": files,
+                "visura_surface": (data or {}).get("visura_surface"),
+            }
+        )
+    return members
 
 
 async def list_unit_dossier_database_summaries(document_ids: "Iterable[int] | None" = None) -> list[dict[str, Any]]:
