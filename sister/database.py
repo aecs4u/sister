@@ -5951,6 +5951,24 @@ async def has_document_purchase(user_ids: "str | Iterable[str]", document_id: in
         return result.first() is not None
 
 
+async def document_purchase_payment_ref(user_ids: "str | Iterable[str]", document_id: int) -> str | None:
+    """Return the active entitlement's payment reference, if present."""
+    keys = _purchase_user_keys(user_ids)
+    if not keys:
+        return None
+    async with _get_session_factory()() as session:
+        result = await session.execute(
+            select(DocumentPurchase.payment_ref)
+            .where(
+                func.lower(DocumentPurchase.user_id).in_(keys),
+                DocumentPurchase.document_id == document_id,
+                _active_purchase_clause(),
+            )
+            .limit(1)
+        )
+        return result.scalar_one_or_none()
+
+
 def _purchase_state(purchase: DocumentPurchase, now: datetime) -> str:
     if purchase.revoked_at is not None:
         return "revoked"

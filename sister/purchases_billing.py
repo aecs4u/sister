@@ -168,8 +168,29 @@ async def fulfil_checkout_session(session: dict[str, Any]) -> str:
                 },
             )
             return "already_owned"
-        logger.error("Document checkout %s not fulfilled: %s", payment_ref, exc.code)
-        return "ignored"
+        # This is a paid, validly formed Checkout event. A permanent business
+        # error (for example a document removed before the webhook arrived)
+        # will not improve on Stripe retry, so leave a durable operator task.
+        logger.error("Document checkout %s needs refund review: %s", payment_ref, exc.code)
+        await record_activity(
+            "admin.document_purchase.refund_required",
+            actor="Stripe",
+            source="stripe_webhook",
+            status="review",
+            target=f"document:{reference}",
+            params={
+                "document_id": int(reference),
+                "user_id": user_key,
+                "payment_ref": payment_ref,
+                "reason": exc.code,
+            },
+            result={
+                "refund_required": True,
+                "amount_cents": session.get("amount_total"),
+                "currency": str(session.get("currency") or "").upper(),
+            },
+        )
+        return "refund_required"
     return "created"
 
 
@@ -1135,7 +1156,7 @@ async def pay_with_credits(user_key: str, document_id: int) -> str:
     from aecs4u_billing.wallet.models import TransactionType
     from aecs4u_billing.wallet.service import InsufficientBalanceError
 
-    from .database import PurchaseError, create_document_purchase, has_document_purchase
+    from .database import PurchaseError, create_document_purchase, document_purchase_payment_ref, has_document_purchase
 
     cost = credit_cost()
     if cost is None or not credits_enabled():
@@ -1171,7 +1192,25 @@ async def pay_with_credits(user_key: str, document_id: int) -> str:
         )
     except PurchaseError as exc:
         if exc.code in {"duplicate", "duplicate_payment"}:
-            return "already_owned"  # the same click twice: one debit (idempotency key), one entitlement
+            existing_ref = await document_purchase_payment_ref([user_key], document_id)
+            if existing_ref == f"wallet:{tx.id}":
+                return "already_owned"  # same idempotent debit already produced this entitlement
+            # A different entitlement won the race after the initial ownership
+            # check. This debit did not buy access and must be returned.
+            refunded = await _refund(service, wallet, tx, cost)
+            if not refunded:
+                from .database import record_activity
+
+                await record_activity(
+                    "admin.document_purchase.refund_required",
+                    actor="wallet",
+                    source="wallet_fulfilment",
+                    status="review",
+                    target=f"document:{document_id}",
+                    params={"document_id": document_id, "user_id": user_key, "payment_ref": f"wallet:{tx.id}"},
+                    result={"refund_required": True, "amount": str(cost), "currency": "CREDITS"},
+                )
+            return "already_owned"
         await _refund(service, wallet, tx, cost)
         raise
     except Exception:

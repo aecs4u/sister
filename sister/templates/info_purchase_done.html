@@ -1,5 +1,9 @@
 {% extends "info_page.html" %}
 {% block info_body %}
-<p>Grazie. Il pagamento è stato ricevuto: il documento compare tra i tuoi <a href="/documents">Documenti</a> non appena Stripe conferma l’operazione (di solito pochi secondi).</p>
-<p class="text-muted small mb-0">Non lo vedi dopo qualche minuto? Scrivi a <a href="/contact">assistenza</a> indicando l’ora del pagamento.</p>
+{% if purchase_fulfilled %}
+<p>Grazie. Il pagamento è stato ricevuto e il documento è disponibile nei tuoi <a href="/documents">Documenti</a>.</p>
+{% else %}
+<p>Stripe ha completato il pagamento. Stiamo verificando l’accesso: aggiorna i tuoi <a href="/documents">Documenti</a> tra qualche secondo.</p>
+<p class="text-muted small mb-0">Se l’accesso non compare dopo qualche minuto, scrivi a <a href="/contact">assistenza</a> indicando l’ora del pagamento.</p>
+{% endif %}
 {% endblock %}

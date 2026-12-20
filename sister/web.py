@@ -13894,11 +13894,25 @@ async def web_document_purchased(request: Request, session_id: str | None = None
             or buyer_key not in _principal_keys(user)
         ):
             return RedirectResponse("/documents", status_code=303)
+        fulfilled = False
+        if metadata.get("item_type") == purchases_billing.ITEM_TYPE:
+            reference = str(metadata.get("reference_id") or "")
+            if reference.isdigit():
+                from .database import has_document_purchase
+
+                fulfilled = await has_document_purchase(_principal_keys(user), int(reference))
     except Exception as exc:  # noqa: BLE001 - a missing or unverifiable session must not show a false receipt.
         logger.info("Checkout receipt validation unavailable: %s", type(exc).__name__)
         return RedirectResponse("/documents", status_code=303)
     template, _heading, icon, _public = "info_purchase_done.html", "", "fa-circle-check", False
-    return _get_theme(request).render(template, request, user=user, page_heading="Pagamento ricevuto", page_icon=icon)
+    return _get_theme(request).render(
+        template,
+        request,
+        user=user,
+        page_heading="Pagamento ricevuto" if fulfilled else "Pagamento in verifica",
+        page_icon=icon,
+        purchase_fulfilled=fulfilled,
+    )
 
 
 @router.get("/buy/{token}", response_class=HTMLResponse)
