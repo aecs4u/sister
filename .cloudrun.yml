@@ -27,6 +27,7 @@ env:
   CLERK_AFTER_SIGN_UP_URL: /web/
   GOOGLE_DRIVE_REDIRECT_URI: https://sister.aecs4u.com/auth/google/drive/callback
   OPENDATA_API_URL: https://opendata.aecs4u.com
+  AECS4U_SITE_ID: sister
 
 secrets:
   # One Secret Manager JSON bundle, expanded at interpreter start by aecs4u_secrets_bundle

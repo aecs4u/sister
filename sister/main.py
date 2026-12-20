@@ -1006,7 +1006,7 @@ try:
     try:
         from .purchases_billing import mount_billing
 
-        mount_billing(app)  # enabled when Stripe is configured with at least one document/person/company price
+        mount_billing(app)  # enabled when the Stripe keys are set (prices load later, in the lifespan)
     except Exception as exc:  # noqa: BLE001 - a payment setup problem must not take the rest of the UI down
         logger.error("Pagamenti non attivati: %s", exc)
 

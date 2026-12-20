@@ -296,6 +296,26 @@ async def test_sessions_that_are_not_a_paid_document_purchase_are_ignored(doc_id
     assert await database.list_document_purchases() == []
 
 
+def test_webhook_mounts_before_the_price_list_is_loaded(monkeypatch):
+    """The app mounts billing while it is built and loads prices later, in the lifespan: the keys alone decide."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from sister import prices
+    from sister import purchases_billing as pb
+
+    monkeypatch.setenv("STRIPE_API_KEY", "sk_test")
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_test")
+    monkeypatch.setattr(prices, "_snapshot", None)  # the state at app construction
+    monkeypatch.setattr(pb, "register_stripe_handlers", lambda: None)
+    app = FastAPI()
+    assert pb.any_billing_configured() is False
+    assert pb.mount_billing(app) is True
+    # Mounted: an unsigned delivery is refused by the signature check, not answered with 404.
+    response = TestClient(app).post("/webhooks/stripe", content=b"{}", headers={"stripe-signature": "t=1,v1=bad"})
+    assert response.status_code == 400
+
+
 def test_billing_stays_off_without_stripe_settings(monkeypatch):
     from sister import purchases_billing as pb
     from tests.price_fixtures import rec, use_prices

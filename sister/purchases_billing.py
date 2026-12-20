@@ -300,8 +300,13 @@ async def fulfil_subject_checkout_session(session: dict[str, Any]) -> str:
 
 
 def mount_billing(app: Any) -> bool:
-    """Mount the signed Stripe webhook route and register fulfilment when payments are configured."""
-    if not any_billing_configured():
+    """Mount the signed Stripe webhook route and register fulfilment when the Stripe keys are configured.
+
+    This runs while the app is built, before the lifespan loads the price list, so it depends on the keys only: a
+    check on the Stripe prices here would always see an empty list and never mount the webhook. Fulfilment does
+    not read the price list, and checkout refuses to start while a product has no Stripe price.
+    """
+    if not _stripe_keys_configured():
         return False
     from aecs4u_billing import setup_billing
 
