@@ -34,7 +34,7 @@ def test_split_foglio(raw, expected):
 @pytest.mark.parametrize(
     "raw,expected",
     [
-        ("Proprieta' per 1/2", {"right_type": "Proprieta'", "ownership_share": "1/2"}),
+        ("Proprieta' per 1/2", {"right_type": "Proprietà", "ownership_share": "1/2"}),
         ("Proprietà per 1/1", {"right_type": "Proprietà", "ownership_share": "1/1"}),
         ("Proprieta'", {"right_type": "Proprieta'"}),
         (
@@ -76,7 +76,12 @@ Documenti in formato elaborabile
             "nota_disponibile_elettronica": True,
             "presenza_titolo_telematico": True,
             "documenti_correlati": [
-                {"tipo": "ISCRIZIONE", "numero": "55", "data": "2020-04-03", "descrizione": "ANNOTAZIONE DI CANCELLAZIONE"}
+                {
+                    "tipo": "ISCRIZIONE",
+                    "numero": "55",
+                    "data": "2020-04-03",
+                    "descrizione": "ANNOTAZIONE DI CANCELLAZIONE",
+                }
             ],
             "pubblico_ufficiale": "NOTAIO ROSSI",
             "repertorio": "123",
@@ -97,13 +102,18 @@ def test_parse_anonymized_saved_formalita_capture_and_checkbox_identities():
     rows = rp.parse_formalita_list(fixture["text"], fixture["selection_values"])
 
     assert len(rows) == fixture["expected"]["formalities"]
-    assert sum(bool(row.get("portal_selection_value")) for row in rows) == fixture["expected"]["matched_selection_values"]
+    assert (
+        sum(bool(row.get("portal_selection_value")) for row in rows) == fixture["expected"]["matched_selection_values"]
+    )
     assert sum(len(row.get("documenti_correlati") or []) for row in rows) == fixture["expected"]["annotations"]
-    assert sum(
-        rp.is_cancellation_annotation(annotation.get("descrizione"))
-        for row in rows
-        for annotation in row.get("documenti_correlati") or []
-    ) == fixture["expected"]["cancellations"]
+    assert (
+        sum(
+            rp.is_cancellation_annotation(annotation.get("descrizione"))
+            for row in rows
+            for annotation in row.get("documenti_correlati") or []
+        )
+        == fixture["expected"]["cancellations"]
+    )
     assert all(row["registro_particolare"] and row["registro_generale"] for row in rows)
 
 
@@ -151,11 +161,14 @@ Documenti in formato elaborabile
     assert parsed["portal_capture"]["inspection"]["subject_tax_code"] == "RSSMRA70A01H501Z"
     assert parsed["formalities"][0]["registro_particolare"] == "15128"
     assert parsed["formalities"][0]["portal_selection_value"] == "x-15128-0-23828-x"
-    assert rp.parse_mortgage_inspection_page(
-        "A page without a T number and date",
-        subject_fiscal_code="RSSMRA70A01H501Z",
-        office="RAVENNA (RA)",
-    ) is None
+    assert (
+        rp.parse_mortgage_inspection_page(
+            "A page without a T number and date",
+            subject_fiscal_code="RSSMRA70A01H501Z",
+            office="RAVENNA (RA)",
+        )
+        is None
+    )
 
 
 def test_parse_ubicazione_and_classamento():
@@ -249,7 +262,7 @@ def test_normalize_owner_from_intestati_table_row():
     )
     assert subject["gender"] == "M" and subject["subject_type"] == "person"
     assert subject["birth_municipality_code"] == "H501"
-    assert right == {"right_type": "Proprieta'", "ownership_share": "1/2"}
+    assert right == {"right_type": "Proprietà", "ownership_share": "1/2"}
 
 
 def test_normalize_owner_from_radio_and_company():
@@ -264,7 +277,7 @@ def test_normalize_owner_from_radio_and_company():
         }
     )
     assert subject["gender"] == "F" and subject["birth_municipality"] == "ROMA"
-    assert right == {"right_type": "Proprieta'", "ownership_share": "1/1"}
+    assert right == {"right_type": "Proprietà", "ownership_share": "1/1"}
 
     company, _ = rp.normalize_owner({"Nominativo o denominazione": "ROSSI S.R.L.", "Codice fiscale": "00000000001"})
     assert company["subject_type"] == "legal_entity" and "gender" not in company
@@ -286,7 +299,7 @@ def test_normalize_owner_from_xml_intestato_with_period():
     assert subject["fiscal_code"] == "RSSMRA70A01H501Z"
     assert right == {
         "right_code": "1",
-        "right_type": "Proprieta'",
+        "right_type": "Proprietà",
         "ownership_share": "1/2",
         "start_date": "01/01/2020",
         "end_date": "31/12/2023",
@@ -294,14 +307,27 @@ def test_normalize_owner_from_xml_intestato_with_period():
 
 
 def test_workflow_columns_adds_what_the_executors_read():
-    row = {"Catasto": "F", "Titolarità": "Proprieta' per 1/2", "Ubicazione": "RAVENNA(RA) VIA EL ALAMEIN n. 2",
-           "Foglio": "RA/103", "Particella": "1714", "Sub": "2", "provincia": "RA", "provincia_nome": "RAVENNA",
-           "visImmSel": "634568#634568#F#RA/103#1714#H199##2# #RAVENNA"}
+    row = {
+        "Catasto": "F",
+        "Titolarità": "Proprieta' per 1/2",
+        "Ubicazione": "RAVENNA(RA) VIA EL ALAMEIN n. 2",
+        "Foglio": "RA/103",
+        "Particella": "1714",
+        "Sub": "2",
+        "provincia": "RA",
+        "provincia_nome": "RAVENNA",
+        "visImmSel": "634568#634568#F#RA/103#1714#H199##2# #RAVENNA",
+    }
 
     out = rp.workflow_columns(row)
 
     assert (out["Provincia"], out["Comune"], out["Foglio"], out["Particella"], out["Sub"]) == (
-        "RAVENNA", "RAVENNA", "103", "1714", "2")
+        "RAVENNA",
+        "RAVENNA",
+        "103",
+        "1714",
+        "2",
+    )
     assert (out["Tipo"], out["Foglio_portale"]) == ("F", "RA/103") and "Sezione" not in out
     assert row["Foglio"] == "RA/103"  # input untouched
 

@@ -1578,7 +1578,7 @@ def test_direct_theme_sister_pages_expose_only_supported_language_options(main_m
 
     assert landing.status_code == privacy.status_code == settings.status_code == settings_css.status_code == 200
     assert ">About</a>" not in landing.text
-    assert ">Informazioni</a>" in landing.text
+    assert ">Informazioni sul servizio</a>" in landing.text
     for response in (landing, privacy, settings):
         assert 'title="Seleziona lingua"' in response.text
         assert "?lang=it" in response.text and "?lang=en" in response.text
