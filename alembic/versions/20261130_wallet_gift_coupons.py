@@ -35,7 +35,9 @@ def upgrade() -> None:
             sa.Column("note", sa.Text(), nullable=True),
             sa.CheckConstraint("amount > 0", name="ck_wallet_gift_coupon_amount"),
             sa.CheckConstraint("max_redemptions > 0", name="ck_wallet_gift_coupon_max_redemptions"),
-            sa.CheckConstraint("redeemed_count >= 0 AND redeemed_count <= max_redemptions", name="ck_wallet_gift_coupon_redemptions"),
+            sa.CheckConstraint(
+                "redeemed_count >= 0 AND redeemed_count <= max_redemptions", name="ck_wallet_gift_coupon_redemptions"
+            ),
             sa.CheckConstraint("status IN ('active', 'frozen', 'revoked')", name="ck_wallet_gift_coupon_status"),
             sa.PrimaryKeyConstraint("id", name="pk_wallet_gift_coupon"),
             sa.UniqueConstraint("code_hash", name="uq_wallet_gift_coupon_code_hash"),
@@ -54,14 +56,26 @@ def upgrade() -> None:
             sa.Column("redeemed_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
             sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
             sa.Column("note", sa.Text(), nullable=True),
-            sa.CheckConstraint("status IN ('pending', 'completed', 'reversed', 'reversal_required')", name="ck_wallet_gift_coupon_redemption_status"),
-            sa.ForeignKeyConstraint(["coupon_id"], [f"{schema}.wallet_gift_coupon.id"], name="fk_wallet_gift_coupon_redemption_coupon_id_wallet_gift_coupon", ondelete="RESTRICT"),
+            sa.CheckConstraint(
+                "status IN ('pending', 'completed', 'reversed', 'reversal_required')",
+                name="ck_wallet_gift_coupon_redemption_status",
+            ),
+            sa.ForeignKeyConstraint(
+                ["coupon_id"],
+                [f"{schema}.wallet_gift_coupon.id"],
+                name="fk_wallet_gift_coupon_redemption_coupon_id_wallet_gift_coupon",
+                ondelete="RESTRICT",
+            ),
             sa.PrimaryKeyConstraint("id", name="pk_wallet_gift_coupon_redemption"),
             sa.UniqueConstraint("coupon_id", "user_id", name="uq_wallet_gift_coupon_redemption_user"),
             schema=schema,
         )
-        op.create_index("ix_wallet_gift_coupon_redemption_coupon_id", "wallet_gift_coupon_redemption", ["coupon_id"], schema=schema)
-        op.create_index("ix_wallet_gift_coupon_redemption_user_id", "wallet_gift_coupon_redemption", ["user_id"], schema=schema)
+        op.create_index(
+            "ix_wallet_gift_coupon_redemption_coupon_id", "wallet_gift_coupon_redemption", ["coupon_id"], schema=schema
+        )
+        op.create_index(
+            "ix_wallet_gift_coupon_redemption_user_id", "wallet_gift_coupon_redemption", ["user_id"], schema=schema
+        )
 
 
 def downgrade() -> None:

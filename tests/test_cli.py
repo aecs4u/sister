@@ -1023,8 +1023,14 @@ def test_workflow_status_and_cancel_commands(monkeypatch):
     from sister.client import VisuraClient
 
     async def status(self, workflow_id):
-        return {"status": "running", "steps": [{"step": "search", "status": "completed"}, {"step": "owners", "status": "error", "error": "boom"}],
-                "summary": {"completed": 1, "failed": 1}}
+        return {
+            "status": "running",
+            "steps": [
+                {"step": "search", "status": "completed"},
+                {"step": "owners", "status": "error", "error": "boom"},
+            ],
+            "summary": {"completed": 1, "failed": 1},
+        }
 
     async def cancel(self, workflow_id):
         return {"status": "cancelled"}

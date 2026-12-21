@@ -43,7 +43,13 @@ def upgrade() -> None:
             sa.Column("section", sa.String(), nullable=False, server_default=""),
             sa.PrimaryKeyConstraint("id"),
             sa.UniqueConstraint(
-                "cadastre_type", "province", "municipality", "sheet", "parcel", "subunit", "section",
+                "cadastre_type",
+                "province",
+                "municipality",
+                "sheet",
+                "parcel",
+                "subunit",
+                "section",
                 name="uq_location",
             ),
         )
@@ -96,7 +102,9 @@ def upgrade() -> None:
         op.create_index("ix_visura_requests_location_id", "visura_requests", ["location_id"])
         # Populate from old inline location columns (if they exist)
         if _column_exists("visura_requests", "tipo_catasto"):
-            conn.execute(sa.text("""
+            conn.execute(
+                sa.text(
+                    """
                 INSERT INTO cadastral_locations
                     (cadastre_type, province, municipality, sheet, parcel, subunit, section)
                 SELECT
@@ -109,8 +117,12 @@ def upgrade() -> None:
                     COALESCE(sezione, '')
                 FROM visura_requests
                 ON CONFLICT DO NOTHING
-            """))
-            conn.execute(sa.text("""
+            """
+                )
+            )
+            conn.execute(
+                sa.text(
+                    """
                 UPDATE visura_requests SET location_id = (
                     SELECT id FROM cadastral_locations
                     WHERE cadastre_type = COALESCE(visura_requests.tipo_catasto, '')
@@ -122,13 +134,17 @@ def upgrade() -> None:
                       AND section       = COALESCE(visura_requests.sezione, '')
                 )
                 WHERE location_id IS NULL
-            """))
+            """
+                )
+            )
 
     # ── 5. visura_properties: add location_id + property_type ─────────────────
     if not _column_exists("visura_properties", "property_type"):
         op.add_column("visura_properties", sa.Column("property_type", sa.String(), nullable=True))
         if _column_exists("visura_properties", "cadastre_type"):
-            conn.execute(sa.text("""
+            conn.execute(
+                sa.text(
+                    """
                 UPDATE visura_properties SET property_type =
                     CASE cadastre_type
                         WHEN 'F' THEN 'building'
@@ -137,14 +153,18 @@ def upgrade() -> None:
                         ELSE NULL
                     END
                 WHERE property_type IS NULL
-            """))
+            """
+                )
+            )
 
     if not _column_exists("visura_properties", "location_id"):
         op.add_column("visura_properties", sa.Column("location_id", sa.Integer(), nullable=True))
         op.create_index("ix_visura_properties_location_id", "visura_properties", ["location_id"])
         if _column_exists("visura_properties", "sheet"):
             # Derive cadastre_type from property_type or responses join for location population
-            conn.execute(sa.text("""
+            conn.execute(
+                sa.text(
+                    """
                 INSERT INTO cadastral_locations
                     (cadastre_type, province, municipality, sheet, parcel, subunit, section)
                 SELECT DISTINCT
@@ -164,8 +184,12 @@ def upgrade() -> None:
                 FROM visura_properties
                 WHERE sheet IS NOT NULL AND sheet != ''
                 ON CONFLICT DO NOTHING
-            """))
-            conn.execute(sa.text("""
+            """
+                )
+            )
+            conn.execute(
+                sa.text(
+                    """
                 UPDATE visura_properties SET location_id = (
                     SELECT id FROM cadastral_locations
                     WHERE cadastre_type = COALESCE(
@@ -183,7 +207,9 @@ def upgrade() -> None:
                       AND section      = ''
                 )
                 WHERE location_id IS NULL AND sheet IS NOT NULL AND sheet != ''
-            """))
+            """
+                )
+            )
 
 
 def downgrade() -> None:

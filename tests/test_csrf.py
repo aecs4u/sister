@@ -105,22 +105,29 @@ async def test_disconnected_form_is_rejected_without_running_the_route(content_t
 
     middleware = CookieCSRFMiddleware(route, cookie_name=COOKIE, secret_getter=lambda: SECRET)
     if outer_middleware:
+
         async def dispatch(request, call_next):
             return await call_next(request)
 
         middleware = BaseHTTPMiddleware(middleware, dispatch=dispatch)
 
     scope = {
-        "type": "http", "method": "POST", "path": "/admin/credits/grant", "root_path": "",
-        "scheme": "http", "query_string": b"", "http_version": "1.1",
+        "type": "http",
+        "method": "POST",
+        "path": "/admin/credits/grant",
+        "root_path": "",
+        "scheme": "http",
+        "query_string": b"",
+        "http_version": "1.1",
         "headers": [(b"cookie", f"{COOKIE}=jwt".encode()), (b"content-type", content_type.encode())],
     }
     messages = []
     if partial_body:
         token = make_token(SECRET, "jwt")
         body = (
-            f"--test\r\nContent-Disposition: form-data; name=\"csrf_token\"\r\n\r\n{token}\r\n--test\r\n"
-            if content_type.startswith("multipart/") else f"csrf_token={token}&amount="
+            f'--test\r\nContent-Disposition: form-data; name="csrf_token"\r\n\r\n{token}\r\n--test\r\n'
+            if content_type.startswith("multipart/")
+            else f"csrf_token={token}&amount="
         ).encode()
         messages.append({"type": "http.request", "body": body, "more_body": True})
 

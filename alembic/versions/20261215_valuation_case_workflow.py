@@ -42,15 +42,15 @@ def upgrade() -> None:
         sa.CheckConstraint("status IN ('open', 'completed', 'archived')", name="ck_valuation_case_status"),
         sa.CheckConstraint("length(trim(title)) > 0", name="ck_valuation_case_title_nonempty"),
         sa.ForeignKeyConstraint(
-            ["source_document_id"], [f"{schema}.document.id"], ondelete="SET NULL",
+            ["source_document_id"],
+            [f"{schema}.document.id"],
+            ondelete="SET NULL",
             name="fk_valuation_case_source_document",
         ),
         sa.PrimaryKeyConstraint("case_id", name="pk_valuation_case"),
         schema=schema,
     )
-    op.create_index(
-        "ix_valuation_case_user_updated", "valuation_case", ["user_id", "updated_at"], schema=schema
-    )
+    op.create_index("ix_valuation_case_user_updated", "valuation_case", ["user_id", "updated_at"], schema=schema)
 
     op.create_table(
         "valuation_case_asset",
@@ -76,10 +76,14 @@ def upgrade() -> None:
             "cadastral_value IS NULL OR cadastral_value >= 0", name="ck_valuation_case_asset_cadastral_value"
         ),
         sa.ForeignKeyConstraint(
-            ["case_id"], [f"{schema}.valuation_case.case_id"], ondelete="CASCADE",
+            ["case_id"],
+            [f"{schema}.valuation_case.case_id"],
+            ondelete="CASCADE",
             name="fk_valuation_case_asset_case",
         ),
-        sa.ForeignKeyConstraint(["asset_key"], [f"{schema}.property_asset.asset_key"], name="fk_valuation_case_asset_asset"),
+        sa.ForeignKeyConstraint(
+            ["asset_key"], [f"{schema}.property_asset.asset_key"], name="fk_valuation_case_asset_asset"
+        ),
         sa.PrimaryKeyConstraint("case_id", "asset_key", name="pk_valuation_case_asset"),
         schema=schema,
     )
@@ -129,11 +133,15 @@ def upgrade() -> None:
             name="ck_valuation_case_scenario_conclusion",
         ),
         sa.ForeignKeyConstraint(
-            ["case_id"], [f"{schema}.valuation_case.case_id"], ondelete="CASCADE",
+            ["case_id"],
+            [f"{schema}.valuation_case.case_id"],
+            ondelete="CASCADE",
             name="fk_valuation_case_scenario_case",
         ),
         sa.ForeignKeyConstraint(
-            ["source_document_id"], [f"{schema}.document.id"], ondelete="SET NULL",
+            ["source_document_id"],
+            [f"{schema}.document.id"],
+            ondelete="SET NULL",
             name="fk_valuation_case_scenario_source_document",
         ),
         sa.PrimaryKeyConstraint("case_id", "scenario_no", name="pk_valuation_case_scenario"),

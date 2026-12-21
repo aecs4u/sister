@@ -39,7 +39,8 @@ POLL_TIMEOUT_SECONDS = 900
 RECENT_REQUEST_DAYS = 6
 RECENT_QUEUED_MINUTES = 60
 
-RECROWD_PROPONENTS_SQL = text("""
+RECROWD_PROPONENTS_SQL = text(
+    """
     SELECT p.id AS proponent_id,
            p.organization_name,
            COALESCE(
@@ -50,12 +51,14 @@ RECROWD_PROPONENTS_SQL = text("""
     FROM recrowd_proponents AS p
     LEFT JOIN recrowd_proponent_company_details AS d ON d.proponent_id = p.id
     ORDER BY p.organization_name
-""")
+"""
+)
 
 # raw response JSON lives in the archive schema
 ARCHIVE = '"' + os.getenv("DATABASE_ARCHIVE_SCHEMA", "sister_archive") + '"'
 
-HAS_PROPERTY_VISURA_SQL = text("""
+HAS_PROPERTY_VISURA_SQL = text(
+    """
     SELECT EXISTS (
         SELECT 1
         FROM document AS vd
@@ -79,9 +82,11 @@ HAS_PROPERTY_VISURA_SQL = text("""
                   LIKE '%storica analitica%'
           )
     )
-""")
+"""
+)
 
-RECENT_REQUEST_SQL = text(f"""
+RECENT_REQUEST_SQL = text(
+    f"""
     SELECT CASE
         WHEN vr.responded_at IS NULL THEN 'queued'
         WHEN COALESCE(payload.data::jsonb, '{{}}'::jsonb) ? 'needs_human' THEN 'needs_human'
@@ -95,9 +100,11 @@ RECENT_REQUEST_SQL = text(f"""
       AND (vr.responded_at IS NULL OR vr.success IS TRUE)
     ORDER BY vr.created_at DESC
     LIMIT 1
-""")
+"""
+)
 
-RECENT_QUEUED_SQL = text("""
+RECENT_QUEUED_SQL = text(
+    """
     SELECT EXISTS (
         SELECT 1
         FROM request AS vr
@@ -106,7 +113,8 @@ RECENT_QUEUED_SQL = text("""
           AND vr.responded_at IS NULL
           AND vr.created_at >= CURRENT_TIMESTAMP - (:minutes * INTERVAL '1 minute')
     )
-""")
+"""
+)
 
 
 class SisterSessionExpired(RuntimeError):
@@ -188,7 +196,9 @@ def _poll(client: httpx.Client, request_id: str, timeout: int, interval: int) ->
     return {"status": "timeout", "request_id": request_id}
 
 
-def _fetch_properties(client: httpx.Client, tax_code: str, timeout: int, interval: int) -> tuple[list[dict] | None, str]:
+def _fetch_properties(
+    client: httpx.Client, tax_code: str, timeout: int, interval: int
+) -> tuple[list[dict] | None, str]:
     params = {
         "provincia": "NAZIONALE",
         "codice_fiscale": tax_code,
@@ -385,21 +395,25 @@ def run(args: argparse.Namespace) -> int:
 
                 for row in rows or []:
                     if not isinstance(row, dict):
-                        skipped.append({
-                            "status": "skipped_unparseable_property",
-                            "fiscal_code": code,
-                            "proponents": names,
-                            "listing_row": row,
-                        })
+                        skipped.append(
+                            {
+                                "status": "skipped_unparseable_property",
+                                "fiscal_code": code,
+                                "proponents": names,
+                                "listing_row": row,
+                            }
+                        )
                         continue
                     location = _location_from_row(row)
                     if location is None:
-                        skipped.append({
-                            "status": "skipped_unparseable_property",
-                            "fiscal_code": code,
-                            "proponents": names,
-                            "listing_row": row,
-                        })
+                        skipped.append(
+                            {
+                                "status": "skipped_unparseable_property",
+                                "fiscal_code": code,
+                                "proponents": names,
+                                "listing_row": row,
+                            }
+                        )
                         continue
                     key = _location_key(location)
                     property_record = properties.setdefault(

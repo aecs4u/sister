@@ -29,9 +29,7 @@ def _column_exists(table: str, column: str) -> bool:
 def _index_exists(index_name: str) -> bool:
     inspector = sa.inspect(op.get_bind())
     return any(
-        index["name"] == index_name
-        for table in inspector.get_table_names()
-        for index in inspector.get_indexes(table)
+        index["name"] == index_name for table in inspector.get_table_names() for index in inspector.get_indexes(table)
     )
 
 

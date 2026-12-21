@@ -36,7 +36,10 @@ class MeasuredRate:
 # through ``measured_rate``; this table is only what a quote falls back on before the price list has ever loaded.
 RATES = {
     "inspection_office": MeasuredRate(
-        "inspection", Decimal("6.40"), date(2026, 11, 11), "accepted office cost pages T 91777 and T 79390; 11/11 receipt"
+        "inspection",
+        Decimal("6.40"),
+        date(2026, 11, 11),
+        "accepted office cost pages T 91777 and T 79390; 11/11 receipt",
     ),
     "inspection_national": MeasuredRate(
         "inspection", Decimal("19.20"), date(2026, 11, 12), "T 79048 national cost page; not accepted"
@@ -56,7 +59,9 @@ def measured_rate(key: str) -> MeasuredRate:
     if record is None or record.amount_eur is None:
         return RATES[key]
     seed = RATES[key]
-    return MeasuredRate(seed.kind, record.amount_eur, record.measured_on or seed.measured_on, record.source or seed.source)
+    return MeasuredRate(
+        seed.kind, record.amount_eur, record.measured_on or seed.measured_on, record.source or seed.source
+    )
 
 
 @dataclass(frozen=True)
@@ -114,7 +119,9 @@ def _office_key(value: Any) -> str:
     return " ".join(str(value or "").upper().split())
 
 
-async def _quote_search(search_id: int, ordinals: list[int], *, kind: str, fmt: str, as_of: date | None = None) -> PaidQuote:
+async def _quote_search(
+    search_id: int, ordinals: list[int], *, kind: str, fmt: str, as_of: date | None = None
+) -> PaidQuote:
     from sqlalchemy import select
 
     from .database import _get_session_factory
@@ -133,25 +140,48 @@ async def _quote_search(search_id: int, ordinals: list[int], *, kind: str, fmt: 
     async with _get_session_factory()() as session:
         search = await session.get(MortgageSearch, int(search_id))
         if search is None:
-            return PaidQuote(int(search_id), kind, selected, (), ({"reason": "search_not_found"},), (), None, rate, True, datetime.now(timezone.utc))
+            return PaidQuote(
+                int(search_id),
+                kind,
+                selected,
+                (),
+                ({"reason": "search_not_found"},),
+                (),
+                None,
+                rate,
+                True,
+                datetime.now(timezone.utc),
+            )
         rows = (
-            await session.execute(
-                select(MortgageSearchFormality).where(
-                    MortgageSearchFormality.search_id == search.id,
-                    MortgageSearchFormality.ordinal.in_(selected),
+            (
+                await session.execute(
+                    select(MortgageSearchFormality).where(
+                        MortgageSearchFormality.search_id == search.id,
+                        MortgageSearchFormality.ordinal.in_(selected),
+                    )
                 )
             )
-        ).scalars().all() if selected else []
+            .scalars()
+            .all()
+            if selected
+            else []
+        )
         by_ordinal = {row.ordinal: row for row in rows}
         requests = (
-            await session.execute(
-                select(MortgageSearchRequest).where(
-                    MortgageSearchRequest.search_id == search.id,
-                    MortgageSearchRequest.kind == kind,
-                    MortgageSearchRequest.formality_id.in_([row.id for row in rows]),
+            (
+                await session.execute(
+                    select(MortgageSearchRequest).where(
+                        MortgageSearchRequest.search_id == search.id,
+                        MortgageSearchRequest.kind == kind,
+                        MortgageSearchRequest.formality_id.in_([row.id for row in rows]),
+                    )
                 )
             )
-        ).scalars().all() if rows else []
+            .scalars()
+            .all()
+            if rows
+            else []
+        )
         document_ids = {
             document_id
             for row in rows
@@ -159,9 +189,15 @@ async def _quote_search(search_id: int, ordinals: list[int], *, kind: str, fmt: 
             if document_id is not None
         }
         document_ids.update(request.document_id for request in requests if request.document_id is not None)
-        document_names = dict(
-            (await session.execute(select(Document.id, Document.file_name).where(Document.id.in_(document_ids)))).all()
-        ) if document_ids else {}
+        document_names = (
+            dict(
+                (
+                    await session.execute(select(Document.id, Document.file_name).where(Document.id.in_(document_ids)))
+                ).all()
+            )
+            if document_ids
+            else {}
+        )
 
         related_documents = (
             await session.execute(
@@ -209,27 +245,38 @@ async def _quote_search(search_id: int, ordinals: list[int], *, kind: str, fmt: 
             continue
         requests_for_row = pending_by_formality.get(formality.id, [])
         owned_request = next(
-            (request for request in requests_for_row if request.status in {"requested", "available", "downloaded", "uncertain"}),
+            (
+                request
+                for request in requests_for_row
+                if request.status in {"requested", "available", "downloaded", "uncertain"}
+            ),
             None,
         )
         row_document_id = formality.note_document_id if kind == "note" else formality.title_document_id
         year = formality.formality_date.year if formality.formality_date else None
-        register_document = existing_registers.get((
-            str(formality.registro_particolare or "").strip(),
-            str(formality.registro_generale or "").strip(),
-            _office_key(search.office),
-            year,
-        ))
+        register_document = existing_registers.get(
+            (
+                str(formality.registro_particolare or "").strip(),
+                str(formality.registro_generale or "").strip(),
+                _office_key(search.office),
+                year,
+            )
+        )
         if row_document_id is not None or owned_request is not None or (year is not None and register_document):
             already_owned.append(
                 {
                     "ordinal": ordinal,
                     "registro_particolare": formality.registro_particolare,
                     "registro_generale": formality.registro_generale,
-                    "document_id": row_document_id or (owned_request.document_id if owned_request else None)
+                    "document_id": row_document_id
+                    or (owned_request.document_id if owned_request else None)
                     or (register_document["document_id"] if register_document else None),
                     "file_name": document_names.get(row_document_id)
-                    or (document_names.get(owned_request.document_id) if owned_request and owned_request.document_id else None)
+                    or (
+                        document_names.get(owned_request.document_id)
+                        if owned_request and owned_request.document_id
+                        else None
+                    )
                     or (register_document["file_name"] if register_document else None),
                     "status": owned_request.status if owned_request else "archived",
                 }
@@ -245,16 +292,28 @@ async def _quote_search(search_id: int, ordinals: list[int], *, kind: str, fmt: 
         amount = rate.amount * len(payable)
         lines = (QuoteLine(kind, tuple(payable), len(payable), rate.amount, amount),) if payable else ()
     return PaidQuote(
-        int(search_id), kind, selected, tuple(already_owned), tuple(blocked), tuple(lines), amount, rate,
-        True, datetime.now(timezone.utc)
+        int(search_id),
+        kind,
+        selected,
+        tuple(already_owned),
+        tuple(blocked),
+        tuple(lines),
+        amount,
+        rate,
+        True,
+        datetime.now(timezone.utc),
     )
 
 
-async def quote_note_request(search_id: int, ordinals: list[int], fmt: str = "PDF", *, as_of: date | None = None) -> PaidQuote:
+async def quote_note_request(
+    search_id: int, ordinals: list[int], fmt: str = "PDF", *, as_of: date | None = None
+) -> PaidQuote:
     return await _quote_search(search_id, ordinals, kind="note", fmt=fmt, as_of=as_of)
 
 
-async def quote_title_request(search_id: int, ordinal: int, fmt: str = "PDF", *, as_of: date | None = None) -> PaidQuote:
+async def quote_title_request(
+    search_id: int, ordinal: int, fmt: str = "PDF", *, as_of: date | None = None
+) -> PaidQuote:
     return await _quote_search(search_id, [ordinal], kind="title", fmt=fmt, as_of=as_of)
 
 
@@ -411,7 +470,9 @@ async def quote_richieste_save(search_id: int, portal_request_id: str, portal_ro
     }
 
 
-async def quote_inspection(search_id: int, *, portal_amount: Decimal | None = None, as_of: date | None = None) -> PaidQuote:
+async def quote_inspection(
+    search_id: int, *, portal_amount: Decimal | None = None, as_of: date | None = None
+) -> PaidQuote:
     from .database import _get_session_factory
     from .db_models import MortgageSearch
 
@@ -420,18 +481,47 @@ async def quote_inspection(search_id: int, *, portal_amount: Decimal | None = No
         search = await session.get(MortgageSearch, int(search_id))
     if search is None:
         rate = measured_rate("inspection_office")
-        return PaidQuote(int(search_id), "inspection", (), (), ({"reason": "search_not_found"},), (), None, rate, True, datetime.now(timezone.utc))
+        return PaidQuote(
+            int(search_id),
+            "inspection",
+            (),
+            (),
+            ({"reason": "search_not_found"},),
+            (),
+            None,
+            rate,
+            True,
+            datetime.now(timezone.utc),
+        )
     rate = measured_rate("inspection_national" if search.scope == "national" else "inspection_office")
     if portal_amount is not None:
         amount = Decimal(portal_amount)
         line = QuoteLine("inspection", (), 1, amount, amount)
-        return PaidQuote(int(search_id), "inspection", (), (), (), (line,), amount, rate, False, datetime.now(timezone.utc))
+        return PaidQuote(
+            int(search_id), "inspection", (), (), (), (line,), amount, rate, False, datetime.now(timezone.utc)
+        )
     if rate.is_stale(today):
         return PaidQuote(
-            int(search_id), "inspection", (), (), ({"reason": "tariff_stale"},), (), None, rate, True,
-            datetime.now(timezone.utc)
+            int(search_id),
+            "inspection",
+            (),
+            (),
+            ({"reason": "tariff_stale"},),
+            (),
+            None,
+            rate,
+            True,
+            datetime.now(timezone.utc),
         )
     return PaidQuote(
-        int(search_id), "inspection", (), (), (),
-        (QuoteLine("inspection", (), 1, rate.amount, rate.amount),), rate.amount, rate, True, datetime.now(timezone.utc)
+        int(search_id),
+        "inspection",
+        (),
+        (),
+        (),
+        (QuoteLine("inspection", (), 1, rate.amount, rate.amount),),
+        rate.amount,
+        rate,
+        True,
+        datetime.now(timezone.utc),
     )

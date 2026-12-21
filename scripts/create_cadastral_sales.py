@@ -264,11 +264,13 @@ def prepare():
         ):
             foreign_source(connection, database, source_schema, [source_name], f"{SUPPORT}_{target}")
         connection.execute(NORMALIZE)
-        tables = connection.execute("""
+        tables = connection.execute(
+            """
             SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
             WHERE n.nspname='public' AND c.relkind IN ('r','p')
               AND c.relname ~ '^[a-z][a-z_]*__(particelle|fogli)$' ORDER BY 1
-        """).fetchall()
+        """
+        ).fetchall()
         # Reuse the exact public projection of each regional branch from the
         # existing canonical views, including its IDs, typmods and provenance.
         for relation, suffix, kind, ref_column, key_view in (
@@ -289,11 +291,13 @@ def prepare():
                 if table.endswith(suffix):
                     identity = f"(('x' || substr(md5('cadastral-{kind}:' || p.{ref_column}),1,13))::bit(52)::bigint+1)"
                     ctes.append(
-                        sql.SQL("""{} AS (
+                        sql.SQL(
+                            """{} AS (
                         SELECT candidate.* FROM keys k JOIN LATERAL (
                             SELECT p.* FROM public.{} p WHERE {}=k.id AND p.{}=k.reference OFFSET 0
                         ) candidate ON true
-                    )""").format(
+                    )"""
+                        ).format(
                             sql.Identifier(table), sql.Identifier(table), sql.SQL(identity), sql.Identifier(ref_column)
                         )
                     )
@@ -400,8 +404,10 @@ def selection_audit(connection, directory, manifest):
     known_parcels, known_sheets = set(), set()
     with connection.cursor(name="selection_audit") as cursor:
         cursor.itersize = 20000
-        cursor.execute("""SELECT source_database,reference_status,national_cadastral_reference,sheet_reference
-            FROM _cadastral_source.reference_audit""")
+        cursor.execute(
+            """SELECT source_database,reference_status,national_cadastral_reference,sheet_reference
+            FROM _cadastral_source.reference_audit"""
+        )
         for database, status, parcel, sheet in cursor:
             entry = audit.setdefault(
                 database, {"reference_status_counts": {}, "parcel_keys": set(), "sheet_keys": set()}

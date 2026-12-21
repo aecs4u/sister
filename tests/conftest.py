@@ -20,10 +20,12 @@ from .pg_isolation import fresh_db, pg_test_schema  # noqa: F401  (isolated Post
 os.environ.setdefault("REQUIRE_AUTHENTICATION", "false")
 os.environ.setdefault("SISTER_PDF_BASEMAP", "off")  # no tile requests from the suite
 
+
 @pytest.fixture(autouse=True)
 def _isolated_outputs_dir(tmp_path_factory, monkeypatch):
     """``save_response`` writes a JSON copy of every response into ``database.OUTPUTS_DIR``. Tests must never fill the real
-    ``outputs/`` folder: the admin "Importa output" button would import their made-up responses into the live database."""
+    ``outputs/`` folder: the admin "Importa output" button would import their made-up responses into the live database.
+    """
     try:
         from sister import database
     except Exception:  # noqa: BLE001 (a test that stubs the package away has nothing to redirect)

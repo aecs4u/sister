@@ -89,9 +89,7 @@ async def test_worker_marker_does_not_count_a_second_attempt():
     await database.create_request_job(request.request_id, "visura", request.model_dump(mode="json"))
     await database.claim_request_job(request.request_id)
 
-    await database.update_request_job(
-        request.request_id, "running", side_effect_started=True
-    )
+    await database.update_request_job(request.request_id, "running", side_effect_started=True)
     job = await database.get_request_job(request.request_id)
     assert job["attempts"] == 1
     assert job["side_effect_started"] is True
@@ -143,9 +141,7 @@ async def test_restart_requeues_queued_jobs_and_does_not_replay_running_jobs():
         await database.create_request_job(request.request_id, "visura", request.model_dump(mode="json"))
         if status == "running":
             await database.claim_request_job(request.request_id)
-            await database.update_request_job(
-                request.request_id, "running", side_effect_started=True
-            )
+            await database.update_request_job(request.request_id, "running", side_effect_started=True)
             async with database._get_engine().begin() as conn:
                 await conn.execute(
                     text("UPDATE sister_request_jobs SET lease_until = :expired WHERE request_id = :request_id"),
@@ -242,9 +238,7 @@ async def test_restart_preserves_persisted_no_match_outcome():
     )
     await database.create_request_job(request.request_id, "visura", request.model_dump(mode="json"))
     await database.update_request_job(request.request_id, "running")
-    await database.save_response(
-        request.request_id, False, "F", error="NESSUNA CORRISPONDENZA TROVATA"
-    )
+    await database.save_response(request.request_id, False, "F", error="NESSUNA CORRISPONDENZA TROVATA")
 
     service = VisuraService()
     await service._restore_request_jobs()

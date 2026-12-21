@@ -28,7 +28,15 @@ from rich.text import Text
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-from sister.search_outcome import FOUND, INVALID_CODE, NO_MATCH, PENDING, SESSION_EXPIRED, TOO_MANY, classify  # noqa: E402
+from sister.search_outcome import (
+    FOUND,
+    INVALID_CODE,
+    NO_MATCH,
+    PENDING,
+    SESSION_EXPIRED,
+    TOO_MANY,
+    classify,
+)  # noqa: E402
 
 _OFFICE_PROGRESS = re.compile(
     r"RUN_LIST_OFFICE_PROGRESS subject=(?P<subject>\S+) record=(?P<record>\d+)/(?P<record_total>\d+) "
@@ -69,7 +77,9 @@ def _last_office_progress(directory: Path) -> dict | None:
 
 _OWNER_PROGRESS = re.compile(r"Intestati (?P<done>\d+)/(?P<total>\d+) \((?P<province>[^)]*)\): (?P<owners>\d+)")
 # lines that end an owner-reading phase: the record is closed, a new request starts or a new record is opened
-_OWNERS_ENDED = re.compile(r"record \d+/\d+: \d+ immobili finora|aggiunta alla coda|RUN_LIST_OFFICE_PROGRESS .* state=(opening|completed|failed)")
+_OWNERS_ENDED = re.compile(
+    r"record \d+/\d+: \d+ immobili finora|aggiunta alla coda|RUN_LIST_OFFICE_PROGRESS .* state=(opening|completed|failed)"
+)
 
 
 def _last_owner_progress(directory: Path) -> dict | None:
@@ -141,8 +151,7 @@ def snapshot(directory: Path) -> dict:
     active_subjects = {
         str((queries.get(row_id, {}).get("params") or {}).get("identificativo") or "").strip()
         for row_id, row in last.items()
-        if row.get("status") == "queued"
-        or (row.get("status") == "incomplete" and row.get("omonimo_prossimo"))
+        if row.get("status") == "queued" or (row.get("status") == "incomplete" and row.get("omonimo_prossimo"))
     }
     office_progress = _last_office_progress(directory)
     if office_progress and office_progress["subject"] not in active_subjects:
@@ -192,7 +201,9 @@ def eta(snap: dict) -> str:
     if not snap["rate"]:
         return "-"
     seconds = int(left / snap["rate"])
-    return f"{seconds // 3600}h{seconds % 3600 // 60:02d}m" if seconds >= 3600 else f"{seconds // 60}m{seconds % 60:02d}s"
+    return (
+        f"{seconds // 3600}h{seconds % 3600 // 60:02d}m" if seconds >= 3600 else f"{seconds // 60}m{seconds % 60:02d}s"
+    )
 
 
 def _bar(fraction: float, color: str = "green", width: int = 48) -> Text:
@@ -211,13 +222,18 @@ def render(snaps: list[dict]):
         line = Table.grid(padding=(0, 1))
         line.add_row(bar, Text(f"{processed}/{snap['total']} risposte  {percent:5.1f}%  restano {eta(snap)}"))
         detail = Text.assemble(
-            ("con immobili ", "dim"), (str(snap["found"]), "green"),
-            ("  nessuna corrispondenza ", "dim"), (str(snap["no_match"]), "yellow"),
+            ("con immobili ", "dim"),
+            (str(snap["found"]), "green"),
+            ("  nessuna corrispondenza ", "dim"),
+            (str(snap["no_match"]), "yellow"),
             ("  criteri da affinare ", "dim"),
             (str(snap.get("refine", 0)), "yellow" if snap.get("refine") else "default"),
-            ("  in attesa ", "dim"), (str(snap["pending"]), "cyan"),
-            ("  errori ", "dim"), (str(snap["failed"]), "red" if snap["failed"] else "default"),
-            ("  sessione scaduta ", "dim"), (str(snap["session"]), "red" if snap["session"] else "default"),
+            ("  in attesa ", "dim"),
+            (str(snap["pending"]), "cyan"),
+            ("  errori ", "dim"),
+            (str(snap["failed"]), "red" if snap["failed"] else "default"),
+            ("  sessione scaduta ", "dim"),
+            (str(snap["session"]), "red" if snap["session"] else "default"),
         )
         parts += [head, line, detail]
         office = snap.get("office_progress")
@@ -232,7 +248,11 @@ def render(snaps: list[dict]):
                 _bar(matches_done / office["record_total"], "green"),
                 Text(
                     f"{matches_done}/{office['record_total']} completati"
-                    + (f"  in corso {office['record']}/{office['record_total']}" if matches_done < office["record"] else "")
+                    + (
+                        f"  in corso {office['record']}/{office['record_total']}"
+                        if matches_done < office["record"]
+                        else ""
+                    )
                 ),
             )
             parts.append(match_line)
@@ -262,7 +282,9 @@ def render(snaps: list[dict]):
             owner_line.add_row(
                 Text("intestati" + (f" · {office['subject']}" if office else ""), style="dim"),
                 _bar(owners["done"] / owners["total"], "magenta"),
-                Text(f"{owners['done']}/{owners['total']} immobili  ({owners['province']}, ultimo: {owners['owners']} intestati)"),
+                Text(
+                    f"{owners['done']}/{owners['total']} immobili  ({owners['province']}, ultimo: {owners['owners']} intestati)"
+                ),
             )
             parts.append(owner_line)
         parts.append(Text(""))
@@ -331,6 +353,7 @@ def run(
 ) -> int:
     """Display one or more saved batch directories until complete or interrupted."""
     console = console or Console()
+
     def take() -> list[dict]:
         return [snapshot(d) for d in directories]
 

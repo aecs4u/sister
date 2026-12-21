@@ -26,7 +26,7 @@ def test_property_document_template_renders_without_subject_fiscal_code():
                         "{% block content %}<h1 id='profile-heading'>Profilo</h1>"
                         "{% block before_stats %}{% endblock %}{% endblock %}"
                         "{% block extra_js %}{% endblock %}"
-                    )
+                    ),
                 }
             ),
             FileSystemLoader(str(project_templates)),
@@ -57,7 +57,7 @@ def test_property_document_template_renders_without_subject_fiscal_code():
 
     assert 'data-favorite-id="1886"' in rendered
     assert 'aria-label="Aggiungi ai preferiti"' in rendered
-    assert '<span data-favorite-label>Aggiungi ai preferiti</span>' in rendered
+    assert "<span data-favorite-label>Aggiungi ai preferiti</span>" in rendered
     favorite_markup = rendered[rendered.index('data-favorite-id="1886"') :]
     favorite_button = favorite_markup[: favorite_markup.index(">")]
     assert "disabled" not in favorite_button
@@ -65,8 +65,7 @@ def test_property_document_template_renders_without_subject_fiscal_code():
     assert "data-drive-share-url" not in rendered
 
     notice_template = Environment(loader=loader, autoescape=True).from_string(
-        '{% from "_doc_macros.html" import optional_data_notice %}'
-        "{{ optional_data_notice(map_context) }}"
+        '{% from "_doc_macros.html" import optional_data_notice %}' "{{ optional_data_notice(map_context) }}"
     )
     notice = notice_template.render(map_context={"adjacent_lookup_status": "unavailable"})
     assert "Le particelle confinanti non sono disponibili" in notice
@@ -154,17 +153,32 @@ def test_property_document_renders_opendata_valuation_with_min_max_range():
         "municipalities": [{"code": "H199", "name": "RAVENNA", "quotes": [], "sales": []}],
         "comparables": [
             {
-                "municipality": "RAVENNA", "label": "Foglio 101 · Particella 2 · Subalterno 62", "category_code": "A10",
-                "area_label": "131", "location_method": "tutto il comune", "comune_wide": True, "sample_size": 0,
-                "sales": [], "quote_valuation_message": "",
+                "municipality": "RAVENNA",
+                "label": "Foglio 101 · Particella 2 · Subalterno 62",
+                "category_code": "A10",
+                "area_label": "131",
+                "location_method": "tutto il comune",
+                "comune_wide": True,
+                "sample_size": 0,
+                "sales": [],
+                "quote_valuation_message": "",
                 "primary_valuation": {
-                    "method": "quotes", "method_label": "quotazioni di vendita OpenData",
-                    "value": "€ 117.507", "value_min": "€ 90.652", "value_max": "€ 144.231",
+                    "method": "quotes",
+                    "method_label": "quotazioni di vendita OpenData",
+                    "value": "€ 117.507",
+                    "value_min": "€ 90.652",
+                    "value_max": "€ 144.231",
                     "unit_range": "€ 692 – 1.101/m²",
                 },
                 "quote_valuation": {
-                    "property_type": "Uffici", "scope": "comune", "period": None, "min_label": "692",
-                    "median_label": "897", "max_label": "1.101", "value_min": "€ 90.652", "value": "€ 117.507",
+                    "property_type": "Uffici",
+                    "scope": "comune",
+                    "period": None,
+                    "min_label": "692",
+                    "median_label": "897",
+                    "max_label": "1.101",
+                    "value_min": "€ 90.652",
+                    "value": "€ 117.507",
                     "value_max": "€ 144.231",
                     "zones": [{"code": "R1", "name": "Zona Rurale E Frazioni Minori"}],
                 },

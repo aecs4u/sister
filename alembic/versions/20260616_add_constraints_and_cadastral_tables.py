@@ -28,9 +28,7 @@ def _table_exists(table: str) -> bool:
 def _index_exists(index_name: str) -> bool:
     inspector = sa.inspect(op.get_bind())
     return any(
-        index["name"] == index_name
-        for table in inspector.get_table_names()
-        for index in inspector.get_indexes(table)
+        index["name"] == index_name for table in inspector.get_table_names() for index in inspector.get_indexes(table)
     )
 
 
@@ -50,10 +48,12 @@ def upgrade() -> None:
     if _index_exists("ix_cadastral_subjects_fiscal_code"):
         conn.execute(sa.text("DROP INDEX ix_cadastral_subjects_fiscal_code"))
     if not _index_exists("uq_subject_fiscal_code"):
-        conn.execute(sa.text(
-            "CREATE UNIQUE INDEX uq_subject_fiscal_code "
-            "ON cadastral_subjects (fiscal_code) WHERE fiscal_code IS NOT NULL"
-        ))
+        conn.execute(
+            sa.text(
+                "CREATE UNIQUE INDEX uq_subject_fiscal_code "
+                "ON cadastral_subjects (fiscal_code) WHERE fiscal_code IS NOT NULL"
+            )
+        )
 
     # ── 2. Polymorphic tables: enforce exactly one parent ─────────────────────
 
@@ -149,8 +149,12 @@ def upgrade() -> None:
             sa.PrimaryKeyConstraint("id"),
         )
         op.create_index("ix_cadastral_location_parameters_query_id", "cadastral_location_parameters", ["query_id"])
-        op.create_index("ix_cadastral_location_parameters_inspection_id", "cadastral_location_parameters", ["inspection_id"])
-        op.create_index("ix_cadastral_location_parameters_location_id", "cadastral_location_parameters", ["location_id"])
+        op.create_index(
+            "ix_cadastral_location_parameters_inspection_id", "cadastral_location_parameters", ["inspection_id"]
+        )
+        op.create_index(
+            "ix_cadastral_location_parameters_location_id", "cadastral_location_parameters", ["location_id"]
+        )
 
     if not _table_exists("cadastral_property_properties"):
         op.create_table(
@@ -207,7 +211,9 @@ def upgrade() -> None:
             sa.Column("lands", sa.Integer(), nullable=False),
             sa.PrimaryKeyConstraint("id"),
         )
-        op.create_index("ix_legal_entity_search_geo_summaries_entity_id", "legal_entity_search_geo_summaries", ["entity_id"])
+        op.create_index(
+            "ix_legal_entity_search_geo_summaries_entity_id", "legal_entity_search_geo_summaries", ["entity_id"]
+        )
 
     if not _table_exists("legal_entity_search_properties"):
         op.create_table(
@@ -226,7 +232,9 @@ def upgrade() -> None:
             sa.Column("entity_id", sa.String(), sa.ForeignKey("legal_entity_search_entities.id"), nullable=False),
             sa.PrimaryKeyConstraint("id"),
         )
-        op.create_index("ix_legal_entity_search_properties_location_id", "legal_entity_search_properties", ["location_id"])
+        op.create_index(
+            "ix_legal_entity_search_properties_location_id", "legal_entity_search_properties", ["location_id"]
+        )
 
 
 def downgrade() -> None:

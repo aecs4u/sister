@@ -72,9 +72,7 @@ async def test_recent_activity_is_newest_first_and_filterable():
     rows = await database.get_recent_activity()
     assert [r["action"] for r in rows] == ["documents.import", "documents.rescan"]
     assert rows[0]["status"] == "error" and rows[0]["error"] == "boom"
-    assert [r["action"] for r in await database.get_recent_activity(action="documents.rescan")] == [
-        "documents.rescan"
-    ]
+    assert [r["action"] for r in await database.get_recent_activity(action="documents.rescan")] == ["documents.rescan"]
 
 
 async def test_record_activity_never_raises_when_the_database_is_unusable(monkeypatch):

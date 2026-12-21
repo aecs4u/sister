@@ -17,7 +17,11 @@ async def test_dsn_without_options_gets_the_schema_on_each_transaction(monkeypat
 
     url = make_url(database.DATABASE_DSN)
     assert "options" in url.query  # the fixture DSN selects the throwaway schema this way
-    monkeypatch.setattr(database, "DATABASE_DSN", url.set(query={k: v for k, v in url.query.items() if k != "options"}).render_as_string(hide_password=False))
+    monkeypatch.setattr(
+        database,
+        "DATABASE_DSN",
+        url.set(query={k: v for k, v in url.query.items() if k != "options"}).render_as_string(hide_password=False),
+    )
     monkeypatch.setattr(database, "_engine", None)
     try:
         first = await _search_path(database)

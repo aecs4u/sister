@@ -74,8 +74,11 @@ def _identifier(element) -> dict[str, str]:
 
 
 def _owner(element) -> dict[str, Any]:
-    out: dict[str, Any] = {"IndiceIntestato": element.get("IndiceIntestato", ""), "Nominativo": _text(element.find("Nominativo")),
-                           "CF": _text(element.find("CF"))}
+    out: dict[str, Any] = {
+        "IndiceIntestato": element.get("IndiceIntestato", ""),
+        "Nominativo": _text(element.find("Nominativo")),
+        "CF": _text(element.find("CF")),
+    }
     diritti = element.find("DirittiReali")
     if diritti is not None:
         out["DirittiReali"] = _attrs(diritti)
@@ -105,8 +108,12 @@ def _building(element) -> dict[str, Any]:
         "kind": "building",
         "index": element.get("IndiceImmobile", ""),
         "identifier": _identifier(element.find("DatiIdentificativi/IdentificativoDefinitivo")),
-        "classification": {**_attrs(classification), "Consistenza": _attrs(consistency)} if classification is not None else {},
-        "surface": {**_attrs(surface), "Planimetria": _attrs(surface.find("Planimetria"))} if surface is not None else {},
+        "classification": (
+            {**_attrs(classification), "Consistenza": _attrs(consistency)} if classification is not None else {}
+        ),
+        "surface": (
+            {**_attrs(surface), "Planimetria": _attrs(surface.find("Planimetria"))} if surface is not None else {}
+        ),
         "address": _text(address),
         "related": [_attrs(r) for r in element.findall("MappaliCorrelati/IdentificativoCorrelato")],
     }
@@ -316,9 +323,11 @@ async def _write_mutations(
             mutation_date=parse_it_date(mutation["date"]) or mutation_date_from_source(mutation["source"]),
             source_description=mutation["source"] or None,
             status=status if status in _MUTATION_STATUS else None,
-            reference_cadastral_unit_id=await _unit(session, ref, cadastre_type)
-            if (ref.get("sheet") or ref.get("parcel") or ref.get("municipality_code"))
-            else None,
+            reference_cadastral_unit_id=(
+                await _unit(session, ref, cadastre_type)
+                if (ref.get("sheet") or ref.get("parcel") or ref.get("municipality_code"))
+                else None
+            ),
         )
         session.add(row)
         await session.flush()
@@ -334,7 +343,14 @@ async def _write_mutations(
             if (subject_id, right_id) in seen:
                 continue
             seen.add((subject_id, right_id))
-            session.add(MutationOwner(mutation_id=row.id, position=_int(owner.get("IndiceIntestato")), subject_id=subject_id, right_id=right_id))
+            session.add(
+                MutationOwner(
+                    mutation_id=row.id,
+                    position=_int(owner.get("IndiceIntestato")),
+                    subject_id=subject_id,
+                    right_id=right_id,
+                )
+            )
             owners += 1
     return owners
 
@@ -397,8 +413,12 @@ async def _write_building(
     seen: set[tuple] = set()
     for related in unit["related"]:
         rel_ident = {
-            "province": ident["province"], "municipality": ident["municipality"], "municipality_code": ident["municipality_code"],
-            "subunit": "", "sheet": related.get("Foglio", ""), "parcel": related.get("ParticellaNum", ""),
+            "province": ident["province"],
+            "municipality": ident["municipality"],
+            "municipality_code": ident["municipality_code"],
+            "subunit": "",
+            "sheet": related.get("Foglio", ""),
+            "parcel": related.get("ParticellaNum", ""),
             "section": related.get("SezCensuaria", ""),
         }
         parcel_id = await _unit(session, rel_ident, "T")
@@ -459,9 +479,11 @@ def _subject_fields(subject: dict[str, Any]) -> dict[str, Any]:
         "Nome": subject.get("Nome"),
         "sesso": subject.get("Sesso"),
         "DataNascita": subject.get("DataNascita"),
-        "luogo_nascita": f"{squeeze(subject.get('ComuneNascita'))} ({squeeze(subject.get('Provincia'))})"
-        if subject.get("ComuneNascita") and subject.get("Provincia")
-        else subject.get("ComuneNascita"),
+        "luogo_nascita": (
+            f"{squeeze(subject.get('ComuneNascita'))} ({squeeze(subject.get('Provincia'))})"
+            if subject.get("ComuneNascita") and subject.get("Provincia")
+            else subject.get("ComuneNascita")
+        ),
     }
     fields, _ = normalize_owner(raw)
     if subject.get("CodiceComune"):
@@ -485,7 +507,12 @@ def _generated_at(date_text: str, time_text: str):
     clock = time_text if time_text.isdigit() and len(time_text) == 6 else "000000"
     try:
         return datetime(
-            int(date_text[:4]), int(date_text[4:6]), int(date_text[6:]), int(clock[:2]), int(clock[2:4]), int(clock[4:]),
+            int(date_text[:4]),
+            int(date_text[4:6]),
+            int(date_text[6:]),
+            int(clock[:2]),
+            int(clock[2:4]),
+            int(clock[4:]),
             tzinfo=ZoneInfo("Europe/Rome"),
         )
     except ValueError:
@@ -517,20 +544,24 @@ async def ingest_visura_xml(session, document_id: int, content: str | bytes | No
             from .document_scope import subject_search_scope
 
             scope = subject_search_scope(document.file_name, request_province=request.get("Provincia"))
-            document.subject_search_scope = (
-                scope["search_scope"] if scope["search_scope"] != "unknown" else None
-            )
+            document.subject_search_scope = scope["search_scope"] if scope["search_scope"] != "unknown" else None
             document.subject_search_province = scope["search_province"] or None
         document.title = header.get("Titolo") or document.title
         document.registry_view_type = header.get("TipoVisura") or document.registry_view_type
         document.service_type = header.get("TipoServizio") or document.service_type
         document.generated_at = _generated_at(header.get("Data", ""), header.get("Ora", "")) or document.generated_at
-        document.land_registry_office_id = await get_or_create_office(session, header.get("Provenienza")) or document.land_registry_office_id
+        document.land_registry_office_id = (
+            await get_or_create_office(session, header.get("Provenienza")) or document.land_registry_office_id
+        )
         document.protocol = request.get("Protocollo") or document.protocol
         document.protocol_year = _int(request.get("Anno")) or document.protocol_year
         document.liquidation_protocol = liquidation.get("Protocollo") or document.liquidation_protocol
         document.liquidation_year = _int(liquidation.get("Anno")) or document.liquidation_year
-        document.liquidation_units = _int(liquidation.get("UnitaImmobiliari")) if liquidation.get("UnitaImmobiliari") else document.liquidation_units
+        document.liquidation_units = (
+            _int(liquidation.get("UnitaImmobiliari"))
+            if liquidation.get("UnitaImmobiliari")
+            else document.liquidation_units
+        )
         document.requester = parsed["requester"] or document.requester
         session.add(document)
 
@@ -568,26 +599,41 @@ async def ingest_visura_xml(session, document_id: int, content: str | bytes | No
             if group["units"]:
                 for mutation in group["mutations"]:
                     if not (mutation["reference"].get("sheet") or mutation["reference"].get("parcel")):
-                        mutation["reference"] = {**group["units"][0]["identifier"], "status": mutation["reference"].get("status", "")}
+                        mutation["reference"] = {
+                            **group["units"][0]["identifier"],
+                            "status": mutation["reference"].get("status", ""),
+                        }
             counts["mutations"] += len(group["mutations"])
             counts["owners"] += await _write_mutations(
-                session, document_id, group["mutations"], {"property_group_id": row.id},
-                group["attrs"].get("TipoCatasto") or "F", as_of,
+                session,
+                document_id,
+                group["mutations"],
+                {"property_group_id": row.id},
+                group["attrs"].get("TipoCatasto") or "F",
+                as_of,
             )
     else:
         for unit in parsed["units"]:
             if unit["kind"] == "building":
-                await _write_building(session, document_id, unit, cadastre_type, is_current=True, address=unit["address"] or None)
+                await _write_building(
+                    session, document_id, unit, cadastre_type, is_current=True, address=unit["address"] or None
+                )
                 counts["units"] += 1
             else:
                 parcel_id = await _write_land(session, document_id, unit, cadastre_type)
                 counts["parcels"] += 1
                 mutations = unit.get("mutations", [])
                 counts["mutations"] += len(mutations)
-                counts["owners"] += await _write_mutations(session, document_id, mutations, {"land_parcel_id": parcel_id}, "T", as_of)
+                counts["owners"] += await _write_mutations(
+                    session, document_id, mutations, {"land_parcel_id": parcel_id}, "T", as_of
+                )
         for entry in parsed["history_addresses"]:
             if entry["address"]:
-                session.add(DocumentAddress(document_id=document_id, address_text=entry["address"], situation=entry["situation"] or None))
+                session.add(
+                    DocumentAddress(
+                        document_id=document_id, address_text=entry["address"], situation=entry["situation"] or None
+                    )
+                )
         counts["mutations"] += len(parsed["mutations"])
         counts["owners"] += await _write_mutations(session, document_id, parsed["mutations"], {}, cadastre_type, as_of)
     await session.flush()
@@ -657,7 +703,9 @@ async def backfill_documents(force: bool = False, limit: int | None = None, batc
             for document_id in ids[start : start + batch]:
                 stored = await session.get(DocumentContent, document_id)
                 document = await session.get(Document, document_id)
-                content = _complete_content(stored.content or "", document_file_path(document.file_name) if document else None)
+                content = _complete_content(
+                    stored.content or "", document_file_path(document.file_name) if document else None
+                )
                 if content != stored.content:
                     stored.content = content
                     session.add(stored)

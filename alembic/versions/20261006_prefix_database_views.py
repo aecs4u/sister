@@ -23,9 +23,10 @@ def _rename_views(*, downgrade: bool = False) -> None:
         direction = "suffix"
         target_expression = "'v_' || substr(c.relname, 1, length(c.relname) - 2)"
 
-    views = bind.execute(
-        sa.text(
-            f"""SELECT n.nspname AS schema_name,
+    views = (
+        bind.execute(
+            sa.text(
+                f"""SELECT n.nspname AS schema_name,
                        c.relname AS relation_name,
                        c.relkind AS relation_kind,
                        {target_expression} AS target_name,
@@ -45,28 +46,25 @@ def _rename_views(*, downgrade: bool = False) -> None:
                                           AND length(c.relname) > 9
                       END
                 ORDER BY n.nspname, c.relname"""
-        ),
-        {"direction": direction},
-    ).mappings().all()
+            ),
+            {"direction": direction},
+        )
+        .mappings()
+        .all()
+    )
 
     preparer = bind.dialect.identifier_preparer
     for view in views:
         old_name = view["relation_name"]
         new_name = view["target_name"]
-        qualified_name = (
-            f"{preparer.quote(view['schema_name'])}.{preparer.quote(old_name)}"
-        )
+        qualified_name = f"{preparer.quote(view['schema_name'])}.{preparer.quote(old_name)}"
         if view["target_exists"]:
             raise RuntimeError(
-                f"Cannot rename database view {qualified_name}: "
-                f"{view['schema_name']}.{new_name} already exists"
+                f"Cannot rename database view {qualified_name}: " f"{view['schema_name']}.{new_name} already exists"
             )
 
         relation_type = "MATERIALIZED VIEW" if view["relation_kind"] == "m" else "VIEW"
-        op.execute(
-            f"ALTER {relation_type} {qualified_name} "
-            f"RENAME TO {preparer.quote(new_name)}"
-        )
+        op.execute(f"ALTER {relation_type} {qualified_name} " f"RENAME TO {preparer.quote(new_name)}")
 
 
 def upgrade() -> None:

@@ -67,7 +67,15 @@ def test_clean_requester(raw, expected):
 
 @pytest.mark.parametrize(
     "raw, expected",
-    [("T1 72614", "T72614"), ("T72614", "T72614"), ("t 1 72614", "T72614"), ("T12345", "T12345"), ("T1  72614", "T72614"), (None, "–"), ("X-9", "X-9")],
+    [
+        ("T1 72614", "T72614"),
+        ("T72614", "T72614"),
+        ("t 1 72614", "T72614"),
+        ("T12345", "T12345"),
+        ("T1  72614", "T72614"),
+        (None, "–"),
+        ("X-9", "X-9"),
+    ],
 )
 def test_inspection_ref(raw, expected):
     assert inspection_ref(raw) == expected

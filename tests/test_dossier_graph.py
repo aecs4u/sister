@@ -58,5 +58,7 @@ def test_graph_round_trips_through_json():
 
 
 def test_harvest_ids_finds_nested_codici_fiscali():
-    data = {"results": {"x": {"data": {"soggetto": "PGGPLA52C15H199K", "intestati": [{"Codice fiscale": "03531340960"}]}}}}
+    data = {
+        "results": {"x": {"data": {"soggetto": "PGGPLA52C15H199K", "intestati": [{"Codice fiscale": "03531340960"}]}}}
+    }
     assert graph_mod.harvest_ids(data) == {"PGGPLA52C15H199K", "03531340960"}

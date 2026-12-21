@@ -61,7 +61,9 @@ def test_report_is_uploaded_then_shared_with_the_recipient_only(monkeypatch):
 
     monkeypatch.setattr(aecs4u_storage, "GoogleDriveStorageProvider", FakeProvider)
 
-    link = asyncio.run(drive_share.share_report(b"%PDF-1.7", "report.pdf", "Cliente@Example.com", requested_by="me@x.it"))
+    link = asyncio.run(
+        drive_share.share_report(b"%PDF-1.7", "report.pdf", "Cliente@Example.com", requested_by="me@x.it")
+    )
 
     assert link == FakeStored.url
     assert calls["upload"] == ("report.pdf", "application/pdf", b"%PDF-1.7")

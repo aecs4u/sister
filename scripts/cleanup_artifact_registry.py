@@ -63,6 +63,7 @@ def main() -> int:
     by_package: dict[str, list] = {}
     for img in images:
         by_package.setdefault(img["package"], []).append(img)
+
     def created_at(img: dict) -> datetime:
         return datetime.fromisoformat(img["createTime"].replace("Z", "+00:00"))
 
@@ -78,14 +79,26 @@ def main() -> int:
             if img["version"] not in keep and not same_push and created < cutoff:
                 doomed.append(img)
 
-    print(f"{len(images)} images, {len(keep)} protected digests, {len(doomed)} to delete (older than "
-          f"{args.older_than_days} days)")
+    print(
+        f"{len(images)} images, {len(keep)} protected digests, {len(doomed)} to delete (older than "
+        f"{args.older_than_days} days)"
+    )
     for img in doomed:
         print(("DELETE " if args.apply else "would delete ") + f"{img['package']}@{img['version']} {img['createTime']}")
         if args.apply:
             subprocess.run(
-                ["gcloud", "artifacts", "docker", "images", "delete", f"{img['package']}@{img['version']}",
-                 "--delete-tags", "--quiet", "--project", args.project],
+                [
+                    "gcloud",
+                    "artifacts",
+                    "docker",
+                    "images",
+                    "delete",
+                    f"{img['package']}@{img['version']}",
+                    "--delete-tags",
+                    "--quiet",
+                    "--project",
+                    args.project,
+                ],
                 check=False,
             )
     return 0

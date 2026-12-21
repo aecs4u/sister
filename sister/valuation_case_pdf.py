@@ -82,14 +82,17 @@ def _build_context(case: dict[str, Any], scenario: dict[str, Any]) -> dict[str, 
                 "rights": rights or ["Nessun diritto associato nella visura acquisita"],
             }
         )
-    market_note = ((snapshot.get("market_evidence") or {}).get("note") or
-                   "Quotazioni OMI, annunci e compravendite non sono inclusi nel fascicolo.")
+    market_note = (snapshot.get("market_evidence") or {}).get(
+        "note"
+    ) or "Quotazioni OMI, annunci e compravendite non sono inclusi nel fascicolo."
     conclusion_min = scenario.get("conclusion_min")
     conclusion_max = scenario.get("conclusion_max")
     if conclusion_min is None and conclusion_max is None:
         conclusion = "Nessun intervallo inserito."
     else:
-        conclusion = f"€ {conclusion_min or '—'} – € {conclusion_max or '—'} · inserito dall'utente, non calcolato da SISTER"
+        conclusion = (
+            f"€ {conclusion_min or '—'} – € {conclusion_max or '—'} · inserito dall'utente, non calcolato da SISTER"
+        )
     captured_at = snapshot.get("captured_at")
     if isinstance(captured_at, str):
         captured_at = captured_at[:10]

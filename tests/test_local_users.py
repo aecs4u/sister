@@ -33,7 +33,9 @@ class TestCanonicalUsers:
 
         from sister import database
 
-        user = User.from_local_credentials(email=email, hashed_password=stored, is_superuser=superuser, is_active=active)
+        user = User.from_local_credentials(
+            email=email, hashed_password=stored, is_superuser=superuser, is_active=active
+        )
         if not local:  # a Clerk-only account: no password
             user.hashed_password = None
         async with database._get_session_factory()() as session:

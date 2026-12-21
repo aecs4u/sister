@@ -101,10 +101,12 @@ def _request_job_outcome(response: VisuraResponse) -> tuple[str, str | None]:
     lowered = error.lower()
     categories = (
         (("captcha",), "needs_human", "captcha_required"),
-        (("sessionlockederror", "session locked", "utente gia' in sessione", "utente già in sessione"),
-         "failed", "session_locked"),
-        (("browsernavigationerror", "session expired", "sessione scaduta", "login.jsp"),
-         "failed", "session_expired"),
+        (
+            ("sessionlockederror", "session locked", "utente gia' in sessione", "utente già in sessione"),
+            "failed",
+            "session_locked",
+        ),
+        (("browsernavigationerror", "session expired", "sessione scaduta", "login.jsp"), "failed", "session_expired"),
         (("selectordrift", "selector drift"), "failed", "selector_drift"),
         (("connecttimeout", "portal unavailable", "portal_unavailable"), "failed", "portal_unavailable"),
         (("invalidinput", "invalid input"), "failed", "invalid_input"),
@@ -224,6 +226,7 @@ class VisuraService:
     async def _background_auth(self):
         from .models import AuthenticationError as _AuthError
         from .models import BrowserError as _BrowserError
+
         logger.info("Autenticazione browser in corso...")
         try:
             await self._do_auth()
@@ -356,9 +359,7 @@ class VisuraService:
                                 error="AuthenticationError: browser authentication timed out before portal submission",
                             )
                             await self._store_response(response)
-                            await update_request_job(
-                                request.request_id, "failed", error_kind="auth_timeout"
-                            )
+                            await update_request_job(request.request_id, "failed", error_kind="auth_timeout")
                             self.request_status[request.request_id] = "failed"
                             continue
 
@@ -367,9 +368,7 @@ class VisuraService:
                         logger.info("Richiesta %s già acquisita o non più accodabile", request.request_id)
                         continue
 
-                    marker_saved = await update_request_job(
-                        request.request_id, "running", side_effect_started=True
-                    )
+                    marker_saved = await update_request_job(request.request_id, "running", side_effect_started=True)
                     if marker_saved is False:
                         response = VisuraResponse(
                             request_id=request.request_id,
@@ -644,9 +643,7 @@ class VisuraService:
                     )
                     await self._store_response(response)
                     self.request_status[request_id] = "failed"
-                    await update_request_job(
-                        request_id, "failed", error_kind="interrupted_unknown"
-                    )
+                    await update_request_job(request_id, "failed", error_kind="interrupted_unknown")
                     continue
                 await update_request_job(request_id, "queued", side_effect_started=False)
                 job["status"] = "queued"
@@ -714,9 +711,7 @@ class VisuraService:
             province_value = str(province.get("value") or "")
             records = list(update.get("records") or [])
             if province_value:
-                results = [
-                    row for row in results if str(row.get("provincia_value") or "") != province_value
-                ] + records
+                results = [row for row in results if str(row.get("provincia_value") or "") != province_value] + records
             reported_completed = update.get("completed_province_values")
             if reported_completed is not None:
                 completed_values = set(reported_completed)
@@ -725,9 +720,7 @@ class VisuraService:
                 **{key: value for key, value in update.items() if key not in {"records"}},
                 "completed_province_values": sorted(completed_values),
             }
-            await update_extraction_job(
-                job_id, status="running", progress=progress, results=results
-            )
+            await update_extraction_job(job_id, status="running", progress=progress, results=results)
             return job_id in self._cancelled_extractions
 
         try:
@@ -753,9 +746,7 @@ class VisuraService:
                 await update_extraction_job(job_id, status="paused", progress=progress, results=results)
             raise
         except Exception as exc:
-            await update_extraction_job(
-                job_id, status="failed", progress=progress, results=results, error=str(exc)
-            )
+            await update_extraction_job(job_id, status="failed", progress=progress, results=results, error=str(exc))
         finally:
             self._cancelled_extractions.discard(job_id)
             self._extraction_tasks.pop(job_id, None)
@@ -883,7 +874,13 @@ class VisuraService:
         if record is None:
             return None
         response = self._response_from_db_record(record)
-        logger.info("Cache hit%s for %s %s (key=%s...)", " (stale)" if stale else "", request_type, request.request_id, cache_key[:12])
+        logger.info(
+            "Cache hit%s for %s %s (key=%s...)",
+            " (stale)" if stale else "",
+            request_type,
+            request.request_id,
+            cache_key[:12],
+        )
         return SubmitResult(request_id=record["request_id"], cached=True, response=response, stale=stale)
 
     # ------------------------------------------------------------------
@@ -1121,9 +1118,7 @@ class VisuraService:
         loop = asyncio.get_running_loop()
         deadline = loop.time() + max(0.0, timeout)
         while (
-            request_id in self.pending_request_ids
-            and request_id not in self.response_store
-            and loop.time() < deadline
+            request_id in self.pending_request_ids and request_id not in self.response_store and loop.time() < deadline
         ):
             await asyncio.sleep(0.2)
 

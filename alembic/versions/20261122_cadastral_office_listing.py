@@ -30,8 +30,10 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.ForeignKeyConstraint(
-            ["province_code"], [f"{schema}.territory_province.code"],
-            name="fk_cadastral_office_listing_province_code_territory_province", ondelete="SET NULL",
+            ["province_code"],
+            [f"{schema}.territory_province.code"],
+            name="fk_cadastral_office_listing_province_code_territory_province",
+            ondelete="SET NULL",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_cadastral_office_listing"),
         sa.UniqueConstraint("name", name="uq_cadastral_office_listing_name"),

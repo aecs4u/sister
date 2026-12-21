@@ -30,10 +30,20 @@ _PROPERTIES_DROP = ["cadastre_type", "sheet", "parcel", "subunit"]
 
 # Columns removed from visura_documents (split into visura_documents + document_metadata)
 _DOCUMENTS_DROP = [
-    "oggetto", "richiesta_del",
-    "provincia", "comune", "foglio", "particella", "subalterno", "sezione_urbana", "tipo_catasto",
-    "intestati_json", "dati_immobile_json", "xml_content",
-    "visura_subtype", "situazione_al",
+    "oggetto",
+    "richiesta_del",
+    "provincia",
+    "comune",
+    "foglio",
+    "particella",
+    "subalterno",
+    "sezione_urbana",
+    "tipo_catasto",
+    "intestati_json",
+    "dati_immobile_json",
+    "xml_content",
+    "visura_subtype",
+    "situazione_al",
 ]
 
 
@@ -49,9 +59,7 @@ def _column_exists(table: str, column: str) -> bool:
 def _index_exists(index_name: str) -> bool:
     inspector = sa.inspect(op.get_bind())
     return any(
-        index["name"] == index_name
-        for table in inspector.get_table_names()
-        for index in inspector.get_indexes(table)
+        index["name"] == index_name for table in inspector.get_table_names() for index in inspector.get_indexes(table)
     )
 
 

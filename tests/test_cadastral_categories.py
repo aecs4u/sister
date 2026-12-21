@@ -7,14 +7,17 @@ from sister.cadastral_categories import CATEGORY_DESCRIPTIONS, category_descript
 from sister.cadastral_values import building_multiplier, normalize_category
 
 
-@pytest.mark.parametrize("value, expected", [
-    ("A/2", "Abitazioni di tipo civile"),
-    ("A02", "Abitazioni di tipo civile"),
-    ("A/2: ABITAZIONI DI TIPO CIVILE", "Abitazioni di tipo civile"),  # the portal's own wording is replaced by ours
-    ("C/6", "Stalle, scuderie, rimesse e autorimesse (senza fine di lucro)"),
-    ("D10", "Fabbricati per funzioni produttive connesse alle attività agricole"),
-    ("F/2", "Unità collabente"),
-])
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ("A/2", "Abitazioni di tipo civile"),
+        ("A02", "Abitazioni di tipo civile"),
+        ("A/2: ABITAZIONI DI TIPO CIVILE", "Abitazioni di tipo civile"),  # the portal's own wording is replaced by ours
+        ("C/6", "Stalle, scuderie, rimesse e autorimesse (senza fine di lucro)"),
+        ("D10", "Fabbricati per funzioni produttive connesse alle attività agricole"),
+        ("F/2", "Unità collabente"),
+    ],
+)
 def test_category_description_reads_any_form_of_the_code(value, expected):
     assert category_description(value) == expected
 

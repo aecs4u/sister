@@ -107,9 +107,7 @@ async def project_inspection_summary_data(session, extraction_id: int, data: dic
         )
     )
     await session.execute(
-        delete(MortgageInspectionSummarySubject).where(
-            MortgageInspectionSummarySubject.extraction_id == extraction_id
-        )
+        delete(MortgageInspectionSummarySubject).where(MortgageInspectionSummarySubject.extraction_id == extraction_id)
     )
 
     subjects = 0
@@ -237,9 +235,11 @@ async def backfill_inspection_summaries(
     }
     session_factory = _get_session_factory()
     async with session_factory() as session:
-        statement = select(DocumentExtractionPayload.extraction_id, DocumentExtractionPayload.structured_data).order_by(
-            DocumentExtractionPayload.extraction_id
-        ).where(DocumentExtractionPayload.structured_data.has_key("elenco_sintetico"))
+        statement = (
+            select(DocumentExtractionPayload.extraction_id, DocumentExtractionPayload.structured_data)
+            .order_by(DocumentExtractionPayload.extraction_id)
+            .where(DocumentExtractionPayload.structured_data.has_key("elenco_sintetico"))
+        )
         if extraction_ids:
             statement = statement.where(DocumentExtractionPayload.extraction_id.in_(extraction_ids))
         existing_ids = set((await session.execute(select(MortgageInspectionSummary.extraction_id))).scalars().all())
@@ -258,8 +258,7 @@ async def backfill_inspection_summaries(
         for _, payload in rows:
             summary_data = payload.get("elenco_sintetico") or {}
             stats["subjects"] += sum(
-                isinstance(item, dict)
-                for item in summary_data.get("soggetti_immobili_selezionati") or []
+                isinstance(item, dict) for item in summary_data.get("soggetti_immobili_selezionati") or []
             )
             stats["periods"] += sum(
                 isinstance(item, dict) for item in summary_data.get("situazioni_aggiornamento") or []

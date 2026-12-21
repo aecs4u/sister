@@ -50,10 +50,14 @@ async def list_municipalities(
                 | (func.upper(IstatMunicipality.cadastral_code) == municipality_key)
             )
         rows = (
-            await session.execute(
-                stmt.order_by(func.upper(IstatMunicipality.italian_name), IstatMunicipality.numeric_code)
+            (
+                await session.execute(
+                    stmt.order_by(func.upper(IstatMunicipality.italian_name), IstatMunicipality.numeric_code)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if not rows:
             return []
 
@@ -83,7 +87,9 @@ async def list_municipalities(
 
 async def list_conservatorie() -> list[ConservatoriaOffice]:
     async with _get_session_factory()() as session:
-        result = await session.execute(select(ConservatoriaOffice).order_by(ConservatoriaOffice.name, ConservatoriaOffice.id))
+        result = await session.execute(
+            select(ConservatoriaOffice).order_by(ConservatoriaOffice.name, ConservatoriaOffice.id)
+        )
         return list(result.scalars().all())
 
 
@@ -126,10 +132,14 @@ async def list_conservatoria_municipalities(
                 | (func.upper(IstatMunicipality.cadastral_code) == municipality_key)
             )
         municipalities = (
-            await session.execute(
-                stmt.order_by(func.upper(IstatMunicipality.italian_name), IstatMunicipality.numeric_code)
+            (
+                await session.execute(
+                    stmt.order_by(func.upper(IstatMunicipality.italian_name), IstatMunicipality.numeric_code)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         return [
             {
                 "municipality_code": row.numeric_code,
@@ -170,9 +180,7 @@ async def get_court(identifier: str) -> Court | None:
     if identifier.isdecimal():
         predicates.append(Court.id == int(identifier))
     async with _get_session_factory()() as session:
-        result = await session.execute(
-            select(Court).where(or_(*predicates)).order_by(Court.id).limit(1)
-        )
+        result = await session.execute(select(Court).where(or_(*predicates)).order_by(Court.id).limit(1))
         return result.scalar_one_or_none()
 
 

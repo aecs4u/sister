@@ -233,9 +233,9 @@ def prepare_workflow(payload: dict) -> WorkflowPlan:
             custom_steps = [
                 "search",
                 "intestati",
-                *( ["nota"] if include_history else [] ),
+                *(["nota"] if include_history else []),
                 "ispezioni",
-                *( ["ispezioni_cart", "originali"] if include_history else [] ),
+                *(["ispezioni_cart", "originali"] if include_history else []),
                 "elaborato_planimetrico",
                 "drill_intestati",
                 "owner_expand",
@@ -398,9 +398,7 @@ async def run_workflow_stream(plan: WorkflowPlan, *, base_url: str | None = None
                     # The shared executor uses max_fanout for this loop; honor
                     # the narrower owner-specific budget supplied by the app.
                     executor_params = dict(params)
-                    executor_params["max_fanout"] = min(
-                        params["max_fanout"], params["max_owners"]
-                    )
+                    executor_params["max_fanout"] = min(params["max_fanout"], params["max_owners"])
                 data = await executor(
                     client,
                     executor_params,

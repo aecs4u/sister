@@ -579,7 +579,12 @@ class BatchRunner:
             prior = None  # the query was edited: it is a new request
         request_ids: list[str] = []
         force = item.reuse == "force"
-        if prior and item.command == "azienda" and prior.get("status") == COMPLETED and prior.get("omonimi_totale") is None:
+        if (
+            prior
+            and item.command == "azienda"
+            and prior.get("status") == COMPLETED
+            and prior.get("omonimi_totale") is None
+        ):
             # answered before every registry record of a code was opened: that answer was only the list of records,
             # not the properties. Read it again, whatever the service still has cached.
             prior, force = None, True
@@ -604,9 +609,12 @@ class BatchRunner:
                     **self._entry(item, status),
                     **{k: prior[k] for k in ("request_ids", "result_file") if k in prior},
                 }
-            if (status == INCOMPLETE and prior.get("split") or status == ERROR and TOO_MANY in str(prior.get("error", ""))) and (
-                self._splittable(item)
-            ):
+            if (
+                status == INCOMPLETE
+                and prior.get("split")
+                or status == ERROR
+                and TOO_MANY in str(prior.get("error", ""))
+            ) and (self._splittable(item)):
                 self.emit("start", item, total=total)
                 entry = await self._split(item, total, self._entry(item, ERROR, error=prior.get("error", "")))
                 self._note_session(entry)
@@ -779,12 +787,16 @@ class BatchRunner:
             if not following:
                 break
             try:
-                submitted = await self.client.submit(item.command, {**item.params, "omonimo_da": str(following)}, force=True)
+                submitted = await self.client.submit(
+                    item.command, {**item.params, "omonimo_da": str(following)}, force=True
+                )
                 new_ids = VisuraClient.request_ids(submitted)
                 if not new_ids:
                     raise RuntimeError("il servizio non ha restituito alcun request_id")
                 entry["request_ids"] = [*entry.get("request_ids", []), *new_ids]
-                self._record(self._entry(item, INCOMPLETE, request_ids=entry["request_ids"], omonimo_prossimo=following))
+                self._record(
+                    self._entry(item, INCOMPLETE, request_ids=entry["request_ids"], omonimo_prossimo=following)
+                )
                 self.emit("submitted", item, request_ids=new_ids)
                 part = await self._wait(item, new_ids)
             except Exception as exc:  # noqa: BLE001
@@ -792,7 +804,12 @@ class BatchRunner:
                 return {**entry, "status": INCOMPLETE, "error": detail, "omonimo_prossimo": following}
             entry["results"].update(part.get("results", {}))
             if part["status"] != COMPLETED:
-                return {**entry, "status": INCOMPLETE, "error": part.get("error") or part["status"], "omonimo_prossimo": following}
+                return {
+                    **entry,
+                    "status": INCOMPLETE,
+                    "error": part.get("error") or part["status"],
+                    "omonimo_prossimo": following,
+                }
             following = self._next_record(part)
         entry.pop("error", None)
         if following:

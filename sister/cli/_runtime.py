@@ -48,9 +48,7 @@ def reset_output() -> None:
     console.no_color = None
 
 
-OutputOpt = Annotated[
-    Optional[str], typer.Option("--output", "-o", help="Percorso del file di output (.json)")
-]
+OutputOpt = Annotated[Optional[str], typer.Option("--output", "-o", help="Percorso del file di output (.json)")]
 WaitOpt = Annotated[bool, typer.Option("--wait", "-w", help="Attende il risultato invece di tornare subito")]
 DryRunOpt = Annotated[bool, typer.Option("--dry-run", help="Mostra l'operazione senza inviarla o modificarla")]
 ForceOpt = Annotated[bool, typer.Option("--force", help="Ignora la cache e forza una nuova operazione")]
@@ -80,7 +78,9 @@ def handle_api_error(exc) -> None:
     import typer
     from rich.markup import escape
 
-    console.print(f"[bold red]Errore:[/bold red] sister ha restituito HTTP {exc.status_code}: {escape(str(exc.detail))}")
+    console.print(
+        f"[bold red]Errore:[/bold red] sister ha restituito HTTP {exc.status_code}: {escape(str(exc.detail))}"
+    )
     raise typer.Exit(1)
 
 
@@ -184,7 +184,9 @@ def exit_for_status(*results: dict) -> None:
     """Exit with status 1 when any service result reports an unsuccessful terminal state."""
     import typer
 
-    if any(result.get("status") in {"error", "expired", "needs_human"} for result in results if isinstance(result, dict)):
+    if any(
+        result.get("status") in {"error", "expired", "needs_human"} for result in results if isinstance(result, dict)
+    ):
         raise typer.Exit(1)
 
 

@@ -202,10 +202,16 @@ class VisuraInput(SQLModel):
         "tipo_catasto": "cadastre_type",
     }
 
-    province: str = Field(..., validation_alias=AliasChoices("province", "provincia"), min_length=1, description="Province name")
-    municipality: str = Field(..., validation_alias=AliasChoices("municipality", "comune"), min_length=1, description="Municipality name")
+    province: str = Field(
+        ..., validation_alias=AliasChoices("province", "provincia"), min_length=1, description="Province name"
+    )
+    municipality: str = Field(
+        ..., validation_alias=AliasChoices("municipality", "comune"), min_length=1, description="Municipality name"
+    )
     sheet: str = Field(..., validation_alias=AliasChoices("sheet", "foglio"), min_length=1, description="Sheet number")
-    parcel: str = Field(..., validation_alias=AliasChoices("parcel", "particella"), min_length=1, description="Parcel number")
+    parcel: str = Field(
+        ..., validation_alias=AliasChoices("parcel", "particella"), min_length=1, description="Parcel number"
+    )
     section: Optional[str] = Field(None, validation_alias=AliasChoices("section", "sezione"))
     urban_section: Optional[str] = Field(None, validation_alias=AliasChoices("urban_section", "sezione_urbana"))
     subunit: Optional[str] = Field(None, validation_alias=AliasChoices("subunit", "subalterno"))
@@ -248,17 +254,27 @@ class VisuraIntestatiInput(SQLModel):
         "sezione_urbana": "urban_section",
     }
 
-    province: str = Field(..., validation_alias=AliasChoices("province", "provincia"), min_length=1, description="Province name")
-    municipality: str = Field(..., validation_alias=AliasChoices("municipality", "comune"), min_length=1, description="Municipality name")
+    province: str = Field(
+        ..., validation_alias=AliasChoices("province", "provincia"), min_length=1, description="Province name"
+    )
+    municipality: str = Field(
+        ..., validation_alias=AliasChoices("municipality", "comune"), min_length=1, description="Municipality name"
+    )
     sheet: str = Field(..., validation_alias=AliasChoices("sheet", "foglio"), min_length=1, description="Sheet number")
-    parcel: str = Field(..., validation_alias=AliasChoices("parcel", "particella"), min_length=1, description="Parcel number")
+    parcel: str = Field(
+        ..., validation_alias=AliasChoices("parcel", "particella"), min_length=1, description="Parcel number"
+    )
     cadastre_type: Optional[str] = Field(
         None,
         validation_alias=AliasChoices("cadastre_type", "tipo_catasto"),
         pattern=r"^[TF]$",
         description="'T' = Terreni, 'F' = Fabbricati (default T)",
     )
-    subunit: Optional[str] = Field(None, validation_alias=AliasChoices("subunit", "subalterno"), description="Subunit number (required for Fabbricati)")
+    subunit: Optional[str] = Field(
+        None,
+        validation_alias=AliasChoices("subunit", "subalterno"),
+        description="Subunit number (required for Fabbricati)",
+    )
     section: Optional[str] = Field(None, validation_alias=AliasChoices("section", "sezione"))
     urban_section: Optional[str] = Field(None, validation_alias=AliasChoices("urban_section", "sezione_urbana"))
     request_documents: bool = False
@@ -319,7 +335,11 @@ class VisuraSoggettoInput(SQLModel):
         pattern=r"^[TFE]$",
         description="'T' = Terreni, 'F' = Fabbricati, 'E' = Entrambi (default)",
     )
-    province: Optional[str] = Field(None, validation_alias=AliasChoices("province", "provincia"), description="Province (omit for nationwide search)")
+    province: Optional[str] = Field(
+        None,
+        validation_alias=AliasChoices("province", "provincia"),
+        description="Province (omit for nationwide search)",
+    )
 
     form_fields: Dict[str, Any] = Field(
         default_factory=dict,
@@ -385,14 +405,23 @@ class VisuraPersonaGiuridicaInput(SQLModel):
         "provincia": "province",
     }
 
-    identifier: str = Field(..., validation_alias=AliasChoices("identifier", "identificativo"), min_length=1, description="P.IVA (11 cifre) o denominazione azienda")
+    identifier: str = Field(
+        ...,
+        validation_alias=AliasChoices("identifier", "identificativo"),
+        min_length=1,
+        description="P.IVA (11 cifre) o denominazione azienda",
+    )
     cadastre_type: Optional[str] = Field(
         None,
         validation_alias=AliasChoices("cadastre_type", "tipo_catasto"),
         pattern=r"^[TFE]$",
         description="'T' = Terreni, 'F' = Fabbricati, 'E' = Entrambi",
     )
-    province: Optional[str] = Field(None, validation_alias=AliasChoices("province", "provincia"), description="Province (omit for nationwide search)")
+    province: Optional[str] = Field(
+        None,
+        validation_alias=AliasChoices("province", "provincia"),
+        description="Province (omit for nationwide search)",
+    )
 
     form_fields: Dict[str, Any] = Field(
         default_factory=dict,
@@ -447,16 +476,24 @@ class ElencoImmobiliInput(SQLModel):
         "sezione": "section",
     }
 
-    province: str = Field(..., validation_alias=AliasChoices("province", "provincia"), min_length=1, description="Province name")
-    municipality: str = Field(..., validation_alias=AliasChoices("municipality", "comune"), min_length=1, description="Municipality name")
+    province: str = Field(
+        ..., validation_alias=AliasChoices("province", "provincia"), min_length=1, description="Province name"
+    )
+    municipality: str = Field(
+        ..., validation_alias=AliasChoices("municipality", "comune"), min_length=1, description="Municipality name"
+    )
     cadastre_type: Optional[str] = Field(
         None,
         validation_alias=AliasChoices("cadastre_type", "tipo_catasto"),
         pattern=r"^[TF]$",
         description="'T' = Terreni, 'F' = Fabbricati",
     )
-    sheet: Optional[str] = Field(None, validation_alias=AliasChoices("sheet", "foglio"), description="Sheet number (optional, filters by sheet)")
-    section: Optional[str] = Field(None, validation_alias=AliasChoices("section", "sezione"), description="Section (optional)")
+    sheet: Optional[str] = Field(
+        None, validation_alias=AliasChoices("sheet", "foglio"), description="Sheet number (optional, filters by sheet)"
+    )
+    section: Optional[str] = Field(
+        None, validation_alias=AliasChoices("section", "sezione"), description="Section (optional)"
+    )
 
     form_fields: Dict[str, Any] = Field(
         default_factory=dict,
@@ -579,21 +616,45 @@ class IspezioneIpotecariaInput(SQLModel):
         "anno_nota": "note_year",
     }
 
-    search_type: str = Field(..., validation_alias=AliasChoices("search_type", "tipo_ricerca"), description="Search type: immobile, persona_fisica, persona_giuridica, nota")
-    province: str = Field(..., validation_alias=AliasChoices("province", "provincia"), min_length=1, description="Province name")
-    municipality: Optional[str] = Field(None, validation_alias=AliasChoices("municipality", "comune"), description="Municipality name")
+    search_type: str = Field(
+        ...,
+        validation_alias=AliasChoices("search_type", "tipo_ricerca"),
+        description="Search type: immobile, persona_fisica, persona_giuridica, nota",
+    )
+    province: str = Field(
+        ..., validation_alias=AliasChoices("province", "provincia"), min_length=1, description="Province name"
+    )
+    municipality: Optional[str] = Field(
+        None, validation_alias=AliasChoices("municipality", "comune"), description="Municipality name"
+    )
     cadastre_type: Optional[str] = Field(
         None,
         validation_alias=AliasChoices("cadastre_type", "tipo_catasto"),
         pattern=r"^[TF]$",
         description="'T' = Terreni, 'F' = Fabbricati",
     )
-    fiscal_code: Optional[str] = Field(None, validation_alias=AliasChoices("fiscal_code", "codice_fiscale"), description="Codice fiscale (for persona_fisica)")
-    identifier: Optional[str] = Field(None, validation_alias=AliasChoices("identifier", "identificativo"), description="P.IVA or company name (for persona_giuridica)")
-    sheet: Optional[str] = Field(None, validation_alias=AliasChoices("sheet", "foglio"), description="Sheet number (for immobile)")
-    parcel: Optional[str] = Field(None, validation_alias=AliasChoices("parcel", "particella"), description="Parcel number (for immobile)")
-    note_number: Optional[str] = Field(None, validation_alias=AliasChoices("note_number", "numero_nota"), description="Note number (for nota)")
-    note_year: Optional[str] = Field(None, validation_alias=AliasChoices("note_year", "anno_nota"), description="Note year (for nota)")
+    fiscal_code: Optional[str] = Field(
+        None,
+        validation_alias=AliasChoices("fiscal_code", "codice_fiscale"),
+        description="Codice fiscale (for persona_fisica)",
+    )
+    identifier: Optional[str] = Field(
+        None,
+        validation_alias=AliasChoices("identifier", "identificativo"),
+        description="P.IVA or company name (for persona_giuridica)",
+    )
+    sheet: Optional[str] = Field(
+        None, validation_alias=AliasChoices("sheet", "foglio"), description="Sheet number (for immobile)"
+    )
+    parcel: Optional[str] = Field(
+        None, validation_alias=AliasChoices("parcel", "particella"), description="Parcel number (for immobile)"
+    )
+    note_number: Optional[str] = Field(
+        None, validation_alias=AliasChoices("note_number", "numero_nota"), description="Note number (for nota)"
+    )
+    note_year: Optional[str] = Field(
+        None, validation_alias=AliasChoices("note_year", "anno_nota"), description="Note year (for nota)"
+    )
     auto_confirm: bool = Field(False, description="Auto-confirm cost without prompting")
 
     @field_validator("search_type", mode="before")

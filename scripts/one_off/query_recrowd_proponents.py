@@ -17,9 +17,7 @@ from sister.environment import load_environment  # noqa: E402
 load_environment()
 
 SISTER_URL = "http://localhost:8025"
-OUTPUT_PATH = (
-    PROJECT_ROOT / "outputs" / f"recrowd_soggetto_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
-)
+OUTPUT_PATH = PROJECT_ROOT / "outputs" / f"recrowd_soggetto_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
 POLL_INTERVAL = 5  # seconds between status checks
 TIMEOUT = 300  # max seconds to wait per query
 
@@ -44,7 +42,8 @@ def get_proponents() -> list[dict]:
     try:
         with engine.connect() as conn:
             result = conn.execute(
-                text("""
+                text(
+                    """
                     SELECT p.organization_name,
                            COALESCE(d.vat_code, p.vat_number) AS vat_number
                     FROM recrowd_proponents p
@@ -52,7 +51,8 @@ def get_proponents() -> list[dict]:
                     WHERE COALESCE(d.vat_code, p.vat_number) IS NOT NULL
                       AND COALESCE(d.vat_code, p.vat_number) != ''
                     ORDER BY p.organization_name
-                """)
+                """
+                )
             )
             return [dict(row) for row in result.mappings()]
     finally:

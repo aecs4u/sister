@@ -26,7 +26,11 @@ def test_parse_table_keeps_the_radio_value_and_drops_the_blank_radio_column():
 
     rows = utils.parse_table(html)
 
-    assert rows[0] == {"Foglio": "RA/103", "Particella": "1714", "visImmSel": "634568#634568#F#RA/103#1714#H199##2# #RAVENNA"}
+    assert rows[0] == {
+        "Foglio": "RA/103",
+        "Particella": "1714",
+        "visImmSel": "634568#634568#F#RA/103#1714#H199##2# #RAVENNA",
+    }
     assert rows[1]["visImmSel"] == "x#x#T#1#2#G273###" and "" not in rows[1]
 
 
@@ -84,15 +88,9 @@ def test_only_zero_cost_receipts_can_be_saved_without_paid_consent():
 def test_paid_richieste_save_rechecks_the_quoted_amount_and_row_text():
     from decimal import Decimal
 
-    assert utils._paid_save_cost_matches(
-        {"costo": "4,00 €"}, Decimal("4.00"), "4,00 €"
-    )
-    assert not utils._paid_save_cost_matches(
-        {"costo": "8,00 €"}, Decimal("4.00"), "4,00 €"
-    )
-    assert not utils._paid_save_cost_matches(
-        {"costo": "4,00"}, Decimal("4.00"), "4,00 €"
-    )
+    assert utils._paid_save_cost_matches({"costo": "4,00 €"}, Decimal("4.00"), "4,00 €")
+    assert not utils._paid_save_cost_matches({"costo": "8,00 €"}, Decimal("4.00"), "4,00 €")
+    assert not utils._paid_save_cost_matches({"costo": "4,00"}, Decimal("4.00"), "4,00 €")
 
 
 def test_open_richieste_view_selects_category_and_whole_period():
@@ -152,29 +150,40 @@ def test_extract_result_tables_skips_unrelated_tables():
 
 
 def test_descriptive_filename_uses_subject_and_property_metadata():
-    assert utils._descriptive_filename(
-        {
-            "tipo": "visura_soggetto",
-            "visura_subtype": "storica",
-            "tipo_catasto": "E",
-            "identificativo": "01234567890",
-        }
-    ) == "vs_sto_01234567890_CE"
-    assert utils._descriptive_filename(
-        {
-            "tipo": "visura_terreni",
-            "visura_subtype": "sintetica",
-            "tipo_catasto": "T",
-            "provincia": "Roma",
-            "foglio": "001",
-            "particella": "02",
-            "subalterno": "7",
-        }
-    ) == "vi_sin_ter_ROMA_FG001_PT02_SUB7"
+    assert (
+        utils._descriptive_filename(
+            {
+                "tipo": "visura_soggetto",
+                "visura_subtype": "storica",
+                "tipo_catasto": "E",
+                "identificativo": "01234567890",
+            }
+        )
+        == "vs_sto_01234567890_CE"
+    )
+    assert (
+        utils._descriptive_filename(
+            {
+                "tipo": "visura_terreni",
+                "visura_subtype": "sintetica",
+                "tipo_catasto": "T",
+                "provincia": "Roma",
+                "foglio": "001",
+                "particella": "02",
+                "subalterno": "7",
+            }
+        )
+        == "vi_sin_ter_ROMA_FG001_PT02_SUB7"
+    )
 
 
 def test_subject_filename_carries_the_office_so_results_of_different_offices_do_not_share_a_name():
-    base = {"tipo": "visura_soggetto", "visura_subtype": "attuale", "tipo_catasto": "E", "identificativo": "RSSMRA85M01H501Z"}
+    base = {
+        "tipo": "visura_soggetto",
+        "visura_subtype": "attuale",
+        "tipo_catasto": "E",
+        "identificativo": "RSSMRA85M01H501Z",
+    }
 
     ravenna = utils._descriptive_filename({**base, "provincia": "ra"})
     palermo = utils._descriptive_filename({**base, "provincia": "PA"})
@@ -186,7 +195,12 @@ def test_subject_filename_carries_the_office_so_results_of_different_offices_do_
 
 
 def test_subject_filename_always_names_its_cadastre():
-    base = {"tipo": "visura_soggetto", "visura_subtype": "attuale", "identificativo": "RSSMRA85M01H501Z", "provincia": "RA"}
+    base = {
+        "tipo": "visura_soggetto",
+        "visura_subtype": "attuale",
+        "identificativo": "RSSMRA85M01H501Z",
+        "provincia": "RA",
+    }
 
     assert utils._descriptive_filename({**base, "tipo_catasto": "E"}) == "vs_att_RSSMRA85M01H501Z_RA_CE"
     assert utils._descriptive_filename({**base, "tipo_catasto": "F"}) == "vs_att_RSSMRA85M01H501Z_RA_CF"
@@ -206,7 +220,9 @@ def test_historical_subject_filename_carries_the_situation_date_when_it_is_not_t
         "situazione_al": "26/12/2023",
     }
 
-    assert utils._descriptive_filename(parsed, requested_at="26/06/2026 22:53") == "vs_sto_03870361205_BO_CE_al2023-12-26"
+    assert (
+        utils._descriptive_filename(parsed, requested_at="26/06/2026 22:53") == "vs_sto_03870361205_BO_CE_al2023-12-26"
+    )
     assert utils._descriptive_filename({**parsed, "situazione_al": "26/06/2026"}, requested_at="26/06/2026") == (
         "vs_sto_03870361205_BO_CE"
     )
@@ -214,7 +230,10 @@ def test_historical_subject_filename_carries_the_situation_date_when_it_is_not_t
     assert utils._descriptive_filename({**parsed, "visura_subtype": "attuale"}, requested_at="26/06/2026") == (
         "vs_att_03870361205_BO_CE"
     )
-    assert utils._document_key("vs_sto_03870361205_BO_CE_al2023-12-26_2026-06-26") == "vs_sto_03870361205_BO_CE_al2023-12-26"
+    assert (
+        utils._document_key("vs_sto_03870361205_BO_CE_al2023-12-26_2026-06-26")
+        == "vs_sto_03870361205_BO_CE_al2023-12-26"
+    )
 
 
 def test_unique_document_stem_adds_the_practice_id_on_collision(tmp_path):
@@ -323,7 +342,7 @@ def test_pending_documents_lists_only_what_was_not_requested():
 # --- explicit confirmation that SISTER accepted a document request --------------------------------------------
 
 ACCEPTED_PAGE = (
-    'Ti trovi in: Home dei Servizi / Attesa Convenzione: ROSSI MARIO (CONSULTAZIONI - PROFILO B) '
+    "Ti trovi in: Home dei Servizi / Attesa Convenzione: ROSSI MARIO (CONSULTAZIONI - PROFILO B) "
     'Codice di Richiesta: C00075022026 Richiesta inoltrata: Verificare i risultati nella sezione "Richieste".'
 )
 REJECTED_PAGE = (
@@ -393,7 +412,8 @@ def test_unconfirmed_requests_are_recorded_and_listed_separately_from_pending():
     assert step["documents"] == {"immobile": "requested", "soggetto": "unconfirmed"}
     assert step["portal_codes"] == {"immobile": "C1234567"}
     assert utils._unconfirmed_documents([step]) == [
-        {"result_index": 4, "kind": "soggetto", "reason": "captcha_rejected"}]
+        {"result_index": 4, "kind": "soggetto", "reason": "captcha_rejected"}
+    ]
     assert utils._pending_documents([step]) == []
 
 
@@ -462,9 +482,9 @@ _COMPANY_VISURA = (
     b'<VisuraSoggettoAttuale><TitoloVisura Titolo="Visura attuale soggetto" SituazioneAl="20261022"/>'
     b'<DatiRichiesta TipoCatasto="E" Provincia="PA" Protocollo="T359476" Anno="2026"><SoggettoIndividuato>'
     b'<SoggettoPNF CodiceFiscale="00110110822" Denominazione="S.I.A.T. S.P.A." Sede="PALERMO (PA)"/>'
-    b'</SoggettoIndividuato></DatiRichiesta><GruppoUnitaImmobiliari><ImmobileFabbricatiS><DatiIdentificativi>'
+    b"</SoggettoIndividuato></DatiRichiesta><GruppoUnitaImmobiliari><ImmobileFabbricatiS><DatiIdentificativi>"
     b'<IdentificativoDefinitivo Foglio="5" ParticellaNum="1" Subalterno="6"/></DatiIdentificativi>'
-    b'</ImmobileFabbricatiS></GruppoUnitaImmobiliari></VisuraSoggettoAttuale>'
+    b"</ImmobileFabbricatiS></GruppoUnitaImmobiliari></VisuraSoggettoAttuale>"
 )
 
 
@@ -483,8 +503,20 @@ def test_province_elenco_reads_the_province_table():
     from sister.utils import _province_elenco
 
     rows = [
-        {"Provincia": "MILANO", "Fabbricati": "2", "Terreni": "0", "Comuni": "lista", "omonimonazionale": "MI#MILANO   "},
-        {"Provincia": "PALERMO", "Fabbricati": "74", "Terreni": "4", "Comuni": "lista", "omonimonazionale": "PA#PALERMO  "},
+        {
+            "Provincia": "MILANO",
+            "Fabbricati": "2",
+            "Terreni": "0",
+            "Comuni": "lista",
+            "omonimonazionale": "MI#MILANO   ",
+        },
+        {
+            "Provincia": "PALERMO",
+            "Fabbricati": "74",
+            "Terreni": "4",
+            "Comuni": "lista",
+            "omonimonazionale": "PA#PALERMO  ",
+        },
         {"Provincia": "", "Fabbricati": "", "Terreni": ""},
     ]
     assert _province_elenco(rows) == [

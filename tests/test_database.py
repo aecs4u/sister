@@ -53,10 +53,7 @@ async def test_browse_metadata_select_does_not_load_archived_xml():
         await session.flush()
         document_id = document.id
         session.add(DocumentContent(document_id=document_id, content="<Sensitive>archived XML</Sensitive>"))
-        session.add_all(
-            Document(file_name=f"metadata-only-extra-{index}.xml", file_size=24)
-            for index in range(101)
-        )
+        session.add_all(Document(file_name=f"metadata-only-extra-{index}.xml", file_size=24) for index in range(101))
         await session.commit()
 
     sql = str(database._document_select(include_content=False)).lower()
@@ -83,48 +80,50 @@ async def test_get_user_manual_property_valuations_reads_all_sources_in_one_resu
     user_id = "valuation-reader@example.com"
     asset_key = "a" * 64
     async with database._get_session_factory()() as session:
-        session.add_all([
-            ManualPropertyValuation(
-                user_id=user_id,
-                asset_key=asset_key,
-                provider="immobiliare",
-                value_min=Decimal("180000.00"),
-                value_max=Decimal("210000.00"),
-                source_date=date(2026, 10, 1),
-                source_url="https://example.test/immobiliare",
-                notes="first source",
-            ),
-            ManualPropertyValuation(
-                user_id=user_id,
-                asset_key=asset_key,
-                provider="idealista",
-                value_min=Decimal("175000.00"),
-                value_max=None,
-            ),
-            PropertyValuationPreference(
-                user_id=user_id,
-                asset_key=asset_key,
-                preferred_source="idealista",
-            ),
-            PropertyAffrancationAmount(
-                user_id=user_id,
-                asset_key=asset_key,
-                amount=Decimal("12500.00"),
-            ),
-            PropertyOmiOverride(
-                user_id=user_id,
-                asset_key=asset_key,
-                value_min=Decimal("1900.00"),
-                value_max=Decimal("2200.00"),
-            ),
-            PropertyOmiSelection(
-                user_id=user_id,
-                asset_key=asset_key,
-                zone_code="B12",
-                typology_code=20,
-                is_manual=True,
-            ),
-        ])
+        session.add_all(
+            [
+                ManualPropertyValuation(
+                    user_id=user_id,
+                    asset_key=asset_key,
+                    provider="immobiliare",
+                    value_min=Decimal("180000.00"),
+                    value_max=Decimal("210000.00"),
+                    source_date=date(2026, 10, 1),
+                    source_url="https://example.test/immobiliare",
+                    notes="first source",
+                ),
+                ManualPropertyValuation(
+                    user_id=user_id,
+                    asset_key=asset_key,
+                    provider="idealista",
+                    value_min=Decimal("175000.00"),
+                    value_max=None,
+                ),
+                PropertyValuationPreference(
+                    user_id=user_id,
+                    asset_key=asset_key,
+                    preferred_source="idealista",
+                ),
+                PropertyAffrancationAmount(
+                    user_id=user_id,
+                    asset_key=asset_key,
+                    amount=Decimal("12500.00"),
+                ),
+                PropertyOmiOverride(
+                    user_id=user_id,
+                    asset_key=asset_key,
+                    value_min=Decimal("1900.00"),
+                    value_max=Decimal("2200.00"),
+                ),
+                PropertyOmiSelection(
+                    user_id=user_id,
+                    asset_key=asset_key,
+                    zone_code="B12",
+                    typology_code=20,
+                    is_manual=True,
+                ),
+            ]
+        )
         await session.commit()
 
     statements = []
@@ -290,9 +289,20 @@ async def test_subject_document_ids_for_fiscal_codes_batches_normalized_codes():
 
 @pytest.mark.asyncio
 async def test_init_db_creates_tables():
-    tables = [r["tablename"] for r in await _rows("SELECT tablename FROM pg_tables WHERE schemaname = current_schema()")]
+    tables = [
+        r["tablename"] for r in await _rows("SELECT tablename FROM pg_tables WHERE schemaname = current_schema()")
+    ]
 
-    for table in ("cadastral_unit", "comune_pre_istat", "subject", "request", "request_result", "property", "result_owner", "document"):
+    for table in (
+        "cadastral_unit",
+        "comune_pre_istat",
+        "subject",
+        "request",
+        "request_result",
+        "property",
+        "result_owner",
+        "document",
+    ):
         assert table in tables
     assert "comune" not in tables
     shared = await _rows(
@@ -592,7 +602,13 @@ async def test_find_responses_filter_by_tipo_catasto():
 async def test_find_responses_filters_by_status_in_sql():
     for rid, par in (("done", "1"), ("bad", "2"), ("waiting", "3")):
         await database.save_request(
-            request_id=rid, request_type="visura", tipo_catasto="F", provincia="Roma", comune="ROMA", foglio="1", particella=par
+            request_id=rid,
+            request_type="visura",
+            tipo_catasto="F",
+            provincia="Roma",
+            comune="ROMA",
+            foglio="1",
+            particella=par,
         )
     await database.save_response(request_id="done", success=True, tipo_catasto="F", data={"ok": True})
     await database.save_response(request_id="bad", success=False, tipo_catasto="F", data={}, error="portal down")

@@ -39,8 +39,8 @@ async def run(path: Path, admins: set[str], apply: bool) -> dict[str, int | bool
                 continue
 
             matches = (
-                await session.execute(select(User).where(func.lower(User.email) == key).limit(2))
-            ).scalars().all()
+                (await session.execute(select(User).where(func.lower(User.email) == key).limit(2))).scalars().all()
+            )
             if len(matches) > 1:
                 result["conflicts"] += 1
                 continue

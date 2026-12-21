@@ -48,12 +48,8 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     schema = _schema()
-    op.drop_constraint(
-        "uq_ade_charge_allocation_receipt_line", "ade_charge_allocation", schema=schema, type_="unique"
-    )
-    op.drop_constraint(
-        "uq_mortgage_search_charge_allocation", "mortgage_search_charge", schema=schema, type_="unique"
-    )
+    op.drop_constraint("uq_ade_charge_allocation_receipt_line", "ade_charge_allocation", schema=schema, type_="unique")
+    op.drop_constraint("uq_mortgage_search_charge_allocation", "mortgage_search_charge", schema=schema, type_="unique")
     op.drop_constraint(
         "fk_mortgage_search_charge_allocation_id_ade_charge_allocation",
         "mortgage_search_charge",

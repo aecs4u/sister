@@ -13,8 +13,14 @@ from sister.omi_quotes import _latest_period, omi_dsn, select_quote
 
 def quote(code, label, state="NORMALE", prevalent="P", low=1000.0, high=1400.0):
     return {
-        "cod_tipologia": code, "tipologia": label, "stato_conservazione": state, "stato_prevalente": prevalent,
-        "prezzo_min": low, "prezzo_max": high, "periodo": "2025S1", "superficie": "L",
+        "cod_tipologia": code,
+        "tipologia": label,
+        "stato_conservazione": state,
+        "stato_prevalente": prevalent,
+        "prezzo_min": low,
+        "prezzo_max": high,
+        "periodo": "2025S1",
+        "superficie": "L",
     }
 
 
@@ -44,31 +50,46 @@ def test_garage_falls_back_from_box_to_autorimesse():
 
 
 def test_prevalent_state_wins_over_other_states():
-    quotes = [quote(20, "Abitazioni civili", state="OTTIMO", prevalent="P", low=2000.0, high=2500.0),
-              quote(20, "Abitazioni civili", state="NORMALE", prevalent="", low=1500.0, high=1900.0)]
+    quotes = [
+        quote(20, "Abitazioni civili", state="OTTIMO", prevalent="P", low=2000.0, high=2500.0),
+        quote(20, "Abitazioni civili", state="NORMALE", prevalent="", low=1500.0, high=1900.0),
+    ]
     chosen, _ = select_quote(quotes, "A02")
     assert chosen["stato_conservazione"] == "OTTIMO"
 
 
 def test_without_a_prevalent_flag_the_single_normal_state_is_used():
-    quotes = [quote(20, "Abitazioni civili", state="OTTIMO", prevalent=""),
-              quote(20, "Abitazioni civili", state="NORMALE", prevalent="")]
+    quotes = [
+        quote(20, "Abitazioni civili", state="OTTIMO", prevalent=""),
+        quote(20, "Abitazioni civili", state="NORMALE", prevalent=""),
+    ]
     chosen, _ = select_quote(quotes, "A02")
     assert chosen["stato_conservazione"] == "NORMALE"
 
 
 def test_ambiguous_states_are_not_guessed():
-    quotes = [quote(20, "Abitazioni civili", state="OTTIMO", prevalent="P"),
-              quote(20, "Abitazioni civili", state="NORMALE", prevalent="P")]
+    quotes = [
+        quote(20, "Abitazioni civili", state="OTTIMO", prevalent="P"),
+        quote(20, "Abitazioni civili", state="NORMALE", prevalent="P"),
+    ]
     chosen, reason = select_quote(quotes, "A02")
     assert chosen is None and "non determinabile" in reason
 
 
 def test_latest_period_keeps_only_the_newest_semester_and_normalises_rows():
     def row(anno, semestre, state=" normale "):
-        return {"anno": anno, "semestre": semestre, "zona": "D1", "cod_tipologia": 20, "tipologia": "Abitazioni civili",
-                "stato_conservazione": state, "stato_prevalente": "P", "prezzo_min": 1.0, "prezzo_max": 2.0,
-                "superficie_nl_compravendita": "L"}
+        return {
+            "anno": anno,
+            "semestre": semestre,
+            "zona": "D1",
+            "cod_tipologia": 20,
+            "tipologia": "Abitazioni civili",
+            "stato_conservazione": state,
+            "stato_prevalente": "P",
+            "prezzo_min": 1.0,
+            "prezzo_max": 2.0,
+            "superficie_nl_compravendita": "L",
+        }
 
     quotes = _latest_period([row(2024, 2), row(2025, 1), row(2024, 1)])
     assert [q["periodo"] for q in quotes] == ["2025S1"]
@@ -255,15 +276,28 @@ async def test_failed_query_closes_connection_without_disabling_other_comuni(quo
 
 
 ALL_RESIDENTIAL = [
-    quote(19, "Abitazioni signorili", low=3000.0, high=4000.0), quote(20, "Abitazioni civili", low=2000.0, high=2600.0),
-    quote(21, "Abitazioni di tipo economico", low=1500.0, high=1900.0), quote(1, "Ville e Villini", low=2300.0, high=3000.0),
-    quote(14, "Posti auto coperti"), quote(15, "Posti auto scoperti", low=500.0, high=700.0),
+    quote(19, "Abitazioni signorili", low=3000.0, high=4000.0),
+    quote(20, "Abitazioni civili", low=2000.0, high=2600.0),
+    quote(21, "Abitazioni di tipo economico", low=1500.0, high=1900.0),
+    quote(1, "Ville e Villini", low=2300.0, high=3000.0),
+    quote(14, "Posti auto coperti"),
+    quote(15, "Posti auto scoperti", low=500.0, high=700.0),
 ]
 
 
 @pytest.mark.parametrize(
     "category, code",
-    [("A01", 19), ("A02", 20), ("A03", 20), ("A04", 21), ("A05", 21), ("A06", 21), ("A07", 1), ("A08", 19), ("C07", 14)],
+    [
+        ("A01", 19),
+        ("A02", 20),
+        ("A03", 20),
+        ("A04", 21),
+        ("A05", 21),
+        ("A06", 21),
+        ("A07", 1),
+        ("A08", 19),
+        ("C07", 14),
+    ],
 )
 def test_residential_categories_use_the_typology_the_agenzia_assigns(category, code):
     chosen, reason = select_quote(ALL_RESIDENTIAL, category)

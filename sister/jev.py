@@ -136,9 +136,7 @@ def _build_payload(
         raise ValueError("Jev is restricted to cadastral location dropdowns")
     if not 2 <= len(candidates) <= 255:
         raise ValueError("Jev Choice requires between 2 and 255 candidates")
-    if _contains_personal_identifier(requested) or any(
-        _contains_personal_identifier(label) for _, label in candidates
-    ):
+    if _contains_personal_identifier(requested) or any(_contains_personal_identifier(label) for _, label in candidates):
         raise ValueError("Jev page description must not contain fiscal or VAT identifiers")
 
     candidate_ids: dict[str, str] = {}

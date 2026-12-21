@@ -158,11 +158,15 @@ async def import_statement_detail_file(statement_key: str, path: str | Path) -> 
         row.detail_data = detail
         row.detail_checked_at = datetime.now(timezone.utc)
         await session.commit()
-    return {"statement_key": statement_key, "identified": detail["identified"], "identifiers": {
-        "inspections": detail["inspection_numbers"],
-        "requests": detail["portal_request_ids"],
-        "registers": detail["registers"],
-    }}
+    return {
+        "statement_key": statement_key,
+        "identified": detail["identified"],
+        "identifiers": {
+            "inspections": detail["inspection_numbers"],
+            "requests": detail["portal_request_ids"],
+            "registers": detail["registers"],
+        },
+    }
 
 
 async def import_receipt_text(
@@ -274,10 +278,7 @@ async def rebuild_ledger() -> dict[str, Any]:
                 )
             ).scalars()
         )
-        entries = {
-            entry.statement_key: entry
-            for entry in (await session.execute(select(AdeLedgerEntry))).scalars()
-        }
+        entries = {entry.statement_key: entry for entry in (await session.execute(select(AdeLedgerEntry))).scalars()}
         balance = Decimal("0.00")
         total_credit = Decimal("0.00")
         total_debit = Decimal("0.00")
@@ -490,9 +491,7 @@ async def allocate_statement_charge(
         elif evidence == "single_inspection_amount":
             searches = list(
                 (
-                    await session.execute(
-                        select(MortgageSearch).where(MortgageSearch.inspection_date == row.posted_on)
-                    )
+                    await session.execute(select(MortgageSearch).where(MortgageSearch.inspection_date == row.posted_on))
                 ).scalars()
             )
             if len(searches) != 1 or searches[0].id != search_id:
@@ -532,8 +531,10 @@ async def allocate_statement_charge(
                         await session.execute(
                             select(MortgageSearchFormality.id).where(
                                 MortgageSearchFormality.search_id == search_id,
-                                MortgageSearchFormality.registro_particolare == str(register.get("registro_particolare") or ""),
-                                MortgageSearchFormality.registro_generale == str(register.get("registro_generale") or ""),
+                                MortgageSearchFormality.registro_particolare
+                                == str(register.get("registro_particolare") or ""),
+                                MortgageSearchFormality.registro_generale
+                                == str(register.get("registro_generale") or ""),
                             )
                         )
                     ).scalar_one_or_none()
@@ -593,7 +594,14 @@ async def allocate_statement_charge(
 
 async def get_ade_ledger_admin_data(*, limit: int = 100, offset: int = 0) -> dict[str, Any]:
     from .database import _get_session_factory
-    from .db_models import AdeChargeAllocation, AdeLedgerEntry, AdeReceipt, AdeReceiptLine, AdeStatementImport, AdeStatementRow
+    from .db_models import (
+        AdeChargeAllocation,
+        AdeLedgerEntry,
+        AdeReceipt,
+        AdeReceiptLine,
+        AdeStatementImport,
+        AdeStatementRow,
+    )
 
     page_size = max(1, min(int(limit), 500))
     start = max(0, int(offset))
@@ -610,12 +618,16 @@ async def get_ade_ledger_admin_data(*, limit: int = 100, offset: int = 0) -> dic
         )
         imports = list(
             (
-                await session.execute(select(AdeStatementImport).order_by(AdeStatementImport.imported_at.desc()).limit(10))
+                await session.execute(
+                    select(AdeStatementImport).order_by(AdeStatementImport.imported_at.desc()).limit(10)
+                )
             ).scalars()
         )
         receipts = list(
             (
-                await session.execute(select(AdeReceipt).order_by(AdeReceipt.receipt_date.desc(), AdeReceipt.id.desc()).limit(20))
+                await session.execute(
+                    select(AdeReceipt).order_by(AdeReceipt.receipt_date.desc(), AdeReceipt.id.desc()).limit(20)
+                )
             ).scalars()
         )
         receipt_lines = (
@@ -626,27 +638,39 @@ async def get_ade_ledger_admin_data(*, limit: int = 100, offset: int = 0) -> dic
                 .limit(200)
             )
         ).all()
-        statement_rows = {
-            row.statement_key: row
-            for row in (
-                await session.execute(
-                    select(AdeStatementRow).where(AdeStatementRow.statement_key.in_([entry.statement_key for entry in entries]))
-                )
-            ).scalars()
-        } if entries else {}
+        statement_rows = (
+            {
+                row.statement_key: row
+                for row in (
+                    await session.execute(
+                        select(AdeStatementRow).where(
+                            AdeStatementRow.statement_key.in_([entry.statement_key for entry in entries])
+                        )
+                    )
+                ).scalars()
+            }
+            if entries
+            else {}
+        )
         allocations_by_key: dict[str, list[AdeChargeAllocation]] = {}
         for allocation in (
-            await session.execute(
-                select(AdeChargeAllocation).where(
-                    AdeChargeAllocation.statement_key.in_([entry.statement_key for entry in entries])
+            (
+                await session.execute(
+                    select(AdeChargeAllocation).where(
+                        AdeChargeAllocation.statement_key.in_([entry.statement_key for entry in entries])
+                    )
                 )
-            )
-        ).scalars() if entries else []:
+            ).scalars()
+            if entries
+            else []
+        ):
             allocations_by_key.setdefault(allocation.statement_key, []).append(allocation)
         total_credit = Decimal("0.00")
         total_debit = Decimal("0.00")
         movement_rows = (
-            await session.execute(select(AdeLedgerEntry.entry_type, func.sum(AdeLedgerEntry.amount)).group_by(AdeLedgerEntry.entry_type))
+            await session.execute(
+                select(AdeLedgerEntry.entry_type, func.sum(AdeLedgerEntry.amount)).group_by(AdeLedgerEntry.entry_type)
+            )
         ).all()
         for entry_type, amount in movement_rows:
             if entry_type == "topup":
@@ -720,11 +744,20 @@ async def get_ade_ledger_admin_data(*, limit: int = 100, offset: int = 0) -> dic
         )
         unattributed_total = Decimal(unattributed_query.scalar_one() or 0)
         latest_import = imports[0] if imports else None
-        expected_balance = Decimal(latest_import.closing_balance) if latest_import and latest_import.closing_balance is not None else None
+        expected_balance = (
+            Decimal(latest_import.closing_balance)
+            if latest_import and latest_import.closing_balance is not None
+            else None
+        )
         return {
             "entries": entry_data,
             "receipts": [
-                {"id": row.id, "receipt_date": row.receipt_date, "amount": row.amount, "source_filename": row.source_filename}
+                {
+                    "id": row.id,
+                    "receipt_date": row.receipt_date,
+                    "amount": row.amount,
+                    "source_filename": row.source_filename,
+                }
                 for row in receipts
             ],
             "receipt_lines": [

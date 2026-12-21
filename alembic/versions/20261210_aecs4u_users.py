@@ -64,9 +64,9 @@ def _merge_legacy_user(
     if not password_hash.startswith("pbkdf2_sha256$"):
         raise RuntimeError("Cannot migrate a local account with an unsupported password hash")
 
-    existing = bind.execute(
-        sa.select(user_table).where(sa.func.lower(user_table.c.email) == email_key)
-    ).mappings().all()
+    existing = (
+        bind.execute(sa.select(user_table).where(sa.func.lower(user_table.c.email) == email_key)).mappings().all()
+    )
     if len(existing) > 1:
         raise RuntimeError("Cannot migrate a local account with duplicate canonical email rows")
 
@@ -166,15 +166,12 @@ def downgrade() -> None:
         for user in local_rows:
             email = str(user["email"]).strip()
             username_key = email.casefold()
-            exists = bind.execute(
-                sa.select(legacy.c.username_key).where(legacy.c.username_key == username_key)
-            ).first()
+            exists = bind.execute(sa.select(legacy.c.username_key).where(legacy.c.username_key == username_key)).first()
             if exists:
                 continue
             metadata_value = user["public_metadata"] or {}
             bind.execute(
-                sa.insert(legacy)
-                .values(
+                sa.insert(legacy).values(
                     username_key=email.casefold(),
                     username=email,
                     password_hash=user["hashed_password"],

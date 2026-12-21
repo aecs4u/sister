@@ -125,9 +125,13 @@ def floor_plan_validate(
     calibration: Optional[Path] = typer.Option(None, "--calibration", help="File JSON di calibrazione"),
     rooms: Optional[Path] = typer.Option(None, "--rooms", help="File JSON con locali e poligoni"),
     property_index: int = typer.Option(0, "--property-index", min=0, help="Immobile in data.immobili da confrontare"),
-    visura_area_m2: Optional[float] = typer.Option(None, "--visura-area-m2", min=0, help="Sostituisce la superficie estratta"),
+    visura_area_m2: Optional[float] = typer.Option(
+        None, "--visura-area-m2", min=0, help="Sostituisce la superficie estratta"
+    ),
     tolerance_m2: float = typer.Option(1.0, "--tolerance-m2", min=0, help="Tolleranza assoluta in metri quadrati"),
-    tolerance_percent: float = typer.Option(0.05, "--tolerance-percent", min=0, help="Tolleranza relativa (0.05 = 5%%)"),
+    tolerance_percent: float = typer.Option(
+        0.05, "--tolerance-percent", min=0, help="Tolleranza relativa (0.05 = 5%%)"
+    ),
     output: Optional[Path] = typer.Option(None, "--output", "-o", help="Scrive il rapporto JSON"),
 ):
     """Alias deprecato per `sister documents floor-plan-validate`."""

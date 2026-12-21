@@ -191,12 +191,12 @@ def build(unit):
                 if sill:
                     segment("Finestra", pos, length, 0, sill / 100, "e1e6e5", "52a8b8")
                 start = pos + length
-    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left - 20} {top - 45} {width + 40} {height + 90}"
+    svg = f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="{left - 20} {top - 45} {width + 40} {height + 90}"
         font-family="system-ui,sans-serif" font-size="10" text-anchor="middle" fill="#203c45">
         <text x="{left + width / 2}" y="{top - 19}" font-size="14">Dante · Sub {unit} · Piano terzo · Ipotesi da TAV.02</text>
         {"".join(shapes)}{"".join(labels)}
         <text x="{left + width / 2}" y="{top + height + 25}">Interno ≈ {area:.1f} m² · Stima grafica indicativa · Balconi esclusi</text>
-        </svg>'''
+        </svg>"""
     (OUT / f"sub{unit}.svg").write_text(svg)
     (OUT / f"sub{unit}.glb").write_bytes(glb(nodes, colors))
 

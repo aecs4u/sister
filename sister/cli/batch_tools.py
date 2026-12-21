@@ -19,7 +19,9 @@ def batch_run_session(
     grace_seconds: float = typer.Option(60, "--grace-seconds", help="Secondi di tolleranza per una riga gia' avviata"),
     port: int = typer.Option(8027, "--port", help="Porta del servizio SISTER"),
     preflight_cf: str | None = typer.Option(None, "--preflight-cf", help="Codice fiscale per la ricerca di verifica"),
-    stop_stale_service: bool = typer.Option(False, "--stop-stale-service", help="Ferma un servizio SISTER residuo sulla porta"),
+    stop_stale_service: bool = typer.Option(
+        False, "--stop-stale-service", help="Ferma un servizio SISTER residuo sulla porta"
+    ),
     cdp: str | None = typer.Option(None, "--cdp", help="Endpoint Chrome DevTools"),
     email_progress: bool = typer.Option(False, "--email-progress", help="Invia il riepilogo della sessione via email"),
     email_to: str = typer.Option("demo@aecs4u.com", "--email-to", help="Destinatario del riepilogo"),
@@ -102,7 +104,9 @@ def batch_build_list(
 @batch_app.command("prune-list")
 def batch_prune_list(
     list_file: Path = typer.Argument(..., help="Lista Markdown da controllare"),
-    dry_run: bool = typer.Option(True, "--dry-run/--apply", help="Mostra le righe da rimuovere senza riscrivere il file"),
+    dry_run: bool = typer.Option(
+        True, "--dry-run/--apply", help="Mostra le righe da rimuovere senza riscrivere il file"
+    ),
 ):
     """Rimuove dalla lista le righe gia' risposte, creando prima una copia di sicurezza."""
     from ..command_tools import prune_code_list
@@ -156,7 +160,9 @@ def batch_run_list(
     preflight_cf: str | None = typer.Option(None, "--preflight-cf", help="Codice fiscale per verificare la sessione"),
     email_progress: bool = typer.Option(False, "--email-progress", help="Invia il riepilogo via email"),
     email_to: str = typer.Option("demo@aecs4u.com", "--email-to", help="Destinatario del riepilogo"),
-    stop_stale_service: bool = typer.Option(False, "--stop-stale-service", help="Ferma il servizio residuo sulla porta"),
+    stop_stale_service: bool = typer.Option(
+        False, "--stop-stale-service", help="Ferma il servizio residuo sulla porta"
+    ),
     minutes: float = typer.Option(26, "--minutes", min=1, help="Minuti dal login prima di fermare nuove righe"),
     logged_in_at: str | None = typer.Option(None, "--logged-in-at", help="Ora HH:MM del login"),
     grace_seconds: float = typer.Option(60, "--grace-seconds", min=0, help="Tolleranza per la riga già avviata"),
@@ -169,10 +175,14 @@ def batch_run_list(
         None, "--extra", help="Dati aggiuntivi da leggere oltre alla lista"
     ),
     captcha_free: bool = typer.Option(False, "--captcha-free", help="Evita le pagine che richiedono CAPTCHA"),
-    dry_run: bool = typer.Option(False, "--dry-run", help="Prepara il piano in una cartella temporanea e non avvia il servizio"),
+    dry_run: bool = typer.Option(
+        False, "--dry-run", help="Prepara il piano in una cartella temporanea e non avvia il servizio"
+    ),
     keep_answered: bool = typer.Option(False, "--keep-answered", help="Mantiene nel piano le righe gia' risposte"),
     probe: bool = typer.Option(False, "--probe", help="Verifica la sessione con una scheda temporanea"),
-    resume: bool = typer.Option(False, "--resume", hidden=True, help="Riprende il batch più recente (comportamento predefinito)"),
+    resume: bool = typer.Option(
+        False, "--resume", hidden=True, help="Riprende il batch più recente (comportamento predefinito)"
+    ),
 ):
     """Prepara una lista Markdown e la esegue nella sessione SISTER già aperta."""
     from ..command_tools import run_list

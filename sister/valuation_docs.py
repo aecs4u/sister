@@ -71,7 +71,9 @@ def valuation_page_context() -> dict[str, Any]:
                 "category": _category_label(category),
                 "typologies": [OMI_TYPOLOGY_LABELS[code] for code in codes],
             }
-            for category, codes in sorted(OMI_TYPOLOGY_BY_CATEGORY.items(), key=lambda item: _category_sort_key(item[0]))
+            for category, codes in sorted(
+                OMI_TYPOLOGY_BY_CATEGORY.items(), key=lambda item: _category_sort_key(item[0])
+            )
         ],
         "omi_unvalued": OMI_UNVALUED_CATEGORIES,
         "example_building": {

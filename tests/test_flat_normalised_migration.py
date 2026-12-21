@@ -95,13 +95,17 @@ def test_every_foreign_key_column_is_indexed():
         table, body = match.groups()
         primary = re.search(r"PRIMARY KEY \(([^)]*)\)", body)
         leading_pk = primary.group(1).split(",")[0].strip() if primary else None
-        unique_leading = {m.split(",")[0].strip() for m in re.findall(r"UNIQUE(?: NULLS NOT DISTINCT)? \(([^)]*)\)", body)}
+        unique_leading = {
+            m.split(",")[0].strip() for m in re.findall(r"UNIQUE(?: NULLS NOT DISTINCT)? \(([^)]*)\)", body)
+        }
         for line in body.splitlines():
             ref = re.match(r"\s+(\w+) \w+(?:\(\d+\))? (?:NOT NULL )?REFERENCES sister_\w+\.(\w+)", line)
             if not ref:
                 continue
             column = ref.group(1)
-            covered = (table, column) in indexed or column == leading_pk or column in unique_leading or "PRIMARY KEY" in line
+            covered = (
+                (table, column) in indexed or column == leading_pk or column in unique_leading or "PRIMARY KEY" in line
+            )
             assert covered, f"{table}.{column} has a foreign key but no index"
 
 

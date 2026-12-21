@@ -352,7 +352,7 @@ def lot_parts(dossier_id: str) -> dict[str, dict[str, str]]:
     members = lot_members(dossier_id)
     declared = (local or {}).get("parts")
     parts: dict[str, dict[str, str]] = {}
-    for child, spec in (declared.items() if isinstance(declared, dict) else ()):
+    for child, spec in declared.items() if isinstance(declared, dict) else ():
         child = str(child).strip().upper()
         parent = str((spec or {}).get("of") or "").strip().upper() if isinstance(spec, dict) else ""
         kind = str(spec.get("kind") or "") if isinstance(spec, dict) else ""
@@ -375,7 +375,12 @@ def unit_parts(dossier_id: str) -> dict[str, dict[str, str]]:
         if not isinstance(spec, dict) or str(spec.get("of") or "").strip().upper() != dossier_id:
             continue
         kind = str(spec.get("kind") or "")
-        if DOSSIER_ID_RE.fullmatch(child) and not LOT_ID_RE.fullmatch(child) and child != dossier_id and kind in COMMERCIAL_RULES:
+        if (
+            DOSSIER_ID_RE.fullmatch(child)
+            and not LOT_ID_RE.fullmatch(child)
+            and child != dossier_id
+            and kind in COMMERCIAL_RULES
+        ):
             parts[child] = {"of": dossier_id, "kind": kind, "label": str(spec.get("label") or "").strip()}
     return dict(list(parts.items())[:MAX_LOT_MEMBERS])
 

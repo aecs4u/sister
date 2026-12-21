@@ -46,7 +46,9 @@ def test_plain_table_gets_a_view_and_upgrade_is_repeatable(istat_schema):
     with engine.connect() as conn:
         assert conn.execute(text(f'SELECT name FROM "{schema}".ft_municipalities')).scalar_one() == "Roma"
         listed = conn.execute(
-            text("SELECT 1 FROM information_schema.tables WHERE table_schema = :s AND table_name = 'ft_municipalities'"),
+            text(
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = :s AND table_name = 'ft_municipalities'"
+            ),
             {"s": schema},
         ).scalar_one_or_none()
     assert listed == 1  # what init_db checks
@@ -61,7 +63,9 @@ def test_existing_ft_municipalities_is_left_alone(istat_schema):
         conn.execute(text(f'CREATE TABLE "{schema}".ft_municipalities (numeric_code int PRIMARY KEY)'))
     _run(engine, schema, "upgrade")
     with engine.connect() as conn:
-        kind = conn.execute(text(f"SELECT relkind FROM pg_class WHERE oid = '\"{schema}\".ft_municipalities'::regclass")).scalar_one()
+        kind = conn.execute(
+            text(f"SELECT relkind FROM pg_class WHERE oid = '\"{schema}\".ft_municipalities'::regclass")
+        ).scalar_one()
     assert kind == "r"
     _run(engine, schema, "downgrade")  # never drops something that is not our view
 

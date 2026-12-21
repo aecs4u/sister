@@ -77,8 +77,12 @@ _TIPO_CATASTO = _f("tipoCatasto", "tipo_catasto", "select", "T = Terreni, F = Fa
 # "Tipo richiesta" of the subject forms (radio A = Attualità, S = Storica); set by utils._select_tipo_richiesta, which fails when
 # Storica is asked for and the form has no such control (a silent Attualità would be a wrong answer)
 _TIPO_RICHIESTA = _f(
-    "tipo_richiesta", "tipo_richiesta", "radio", "Scegli se richiedere la situazione attuale o lo storico.",
-    {"attualita": "A", "storica": "S"}, handled=True,
+    "tipo_richiesta",
+    "tipo_richiesta",
+    "radio",
+    "Scegli se richiedere la situazione attuale o lo storico.",
+    {"attualita": "A", "storica": "S"},
+    handled=True,
 )
 _COMUNE_CAT = _f("comuneCat", "comune", "select", "Comune", handled=True)
 _COMUNE_DENOM = _f("denomComune", "comune", "select", "Comune", handled=True)
@@ -872,9 +876,7 @@ def documents_note(spec: QueryForm) -> str:
     if spec.documents == "always":
         return "Richiede documenti a SISTER: serve il CAPTCHA (a mano) e una richiesta ripetuta puo' essere addebitata di nuovo."
     if spec.documents == "optional":
-        return (
-            "Richiede anche i documenti (CAPTCHA a mano, possibile addebito) salvo --richiedi-documenti false."
-        )
+        return "Richiede anche i documenti (CAPTCHA a mano, possibile addebito) salvo --richiedi-documenti false."
     return ""
 
 
@@ -955,7 +957,10 @@ def validate_params(command: str, params: dict) -> None:
         if fld.requires and params.get(fld.param) not in (None, ""):
             mode_param, mode_value = fld.requires
             chosen = params.get(mode_param)
-            if chosen not in (None, ""):  # a mode left out has its default; only an explicit other mode is a contradiction
+            if chosen not in (
+                None,
+                "",
+            ):  # a mode left out has its default; only an explicit other mode is a contradiction
                 mode_field = by_param.get(mode_param)
                 chosen = str(chosen).strip().lower()
                 if mode_field is not None:  # the portal value ("1") stands for its name ("storica")

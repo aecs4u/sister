@@ -109,7 +109,9 @@ def _apply_table_migrations(engine, schema: str, istat_schema: str) -> None:
     os.environ["DATABASE_ARCHIVE_SCHEMA"] = schema + "_archive"
     try:
         with engine.begin() as conn:
-            with Operations.context(MigrationContext.configure(conn, opts={"sister_schema": schema, "istat_schema": istat_schema})):
+            with Operations.context(
+                MigrationContext.configure(conn, opts={"sister_schema": schema, "istat_schema": istat_schema})
+            ):
                 for migration in migrations:
                     migration.upgrade()
     finally:
@@ -135,17 +137,16 @@ def _apply_table_migrations(engine, schema: str, istat_schema: str) -> None:
             )
         )
         conn.execute(
-            text(
-                "CREATE INDEX ix_sister_request_jobs_status_lease "
-                "ON sister_request_jobs (status, lease_until)"
-            )
+            text("CREATE INDEX ix_sister_request_jobs_status_lease " "ON sister_request_jobs (status, lease_until)")
         )
     migration_path = migration_dir / "20261028_istat_municipalities.py"
     spec = importlib.util.spec_from_file_location("_20261028_istat_municipalities_migration", migration_path)
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
     with engine.begin() as conn:
-        with Operations.context(MigrationContext.configure(conn, opts={"sister_schema": schema, "istat_schema": istat_schema})):
+        with Operations.context(
+            MigrationContext.configure(conn, opts={"sister_schema": schema, "istat_schema": istat_schema})
+        ):
             migration.upgrade()
             # that migration drops comune columns CASCADE, which takes the views on them along; in a real upgrade it runs
             # before the later revisions, here after: create those views again (every upgrade() is idempotent)
@@ -181,14 +182,18 @@ def _apply_flat_schema(engine, schema: str, archive_schema: str, istat_schema: s
 
     with engine.begin() as conn:
         postgis_schema = conn.execute(
-            text("SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'postgis'")
+            text(
+                "SELECT n.nspname FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'postgis'"
+            )
         ).scalar()
         schema_sql = render("02_schema.sql")
         if postgis_schema:
             conn.execute(text(f'SET LOCAL search_path = "{schema}", "{postgis_schema}"'))
         else:
             schema_sql = schema_sql.replace("geom geometry,", "geom text,")
-            schema_sql = _re.sub(r"^CREATE INDEX ix_parcel_geometry_cache_geom[^;]*;\n", "", schema_sql, flags=_re.MULTILINE)
+            schema_sql = _re.sub(
+                r"^CREATE INDEX ix_parcel_geometry_cache_geom[^;]*;\n", "", schema_sql, flags=_re.MULTILINE
+            )
         conn.execute(text(schema_sql))
         conn.execute(text(render("05_views.sql")))
 
@@ -225,9 +230,15 @@ def pg_test_schema():
             )
             if source_municipalities is None:
                 pytest.skip(f"DB tests need {source_istat_schema}.ft_municipalities for ISTAT references")
-            orphans = conn.execute(
-                text("SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'sister\\_test\\_%'")
-            ).scalars().all()
+            orphans = (
+                conn.execute(
+                    text(
+                        "SELECT schema_name FROM information_schema.schemata WHERE schema_name LIKE 'sister\\_test\\_%'"
+                    )
+                )
+                .scalars()
+                .all()
+            )
     except Exception as exc:  # server down, bad credentials, ...
         admin.dispose()
         pytest.skip(f"PostgreSQL not reachable for DB tests: {type(exc).__name__}: {str(exc).splitlines()[0][:160]}")
@@ -248,8 +259,8 @@ def pg_test_schema():
         conn.execute(
             text(
                 f'CREATE TABLE "{istat_schema}".municipalities AS '
-                f'SELECT numeric_code, name, italian_name, other_language_name, province_abbreviation, cadastral_code '
-                f'FROM {source}.{source_municipalities}'
+                f"SELECT numeric_code, name, italian_name, other_language_name, province_abbreviation, cadastral_code "
+                f"FROM {source}.{source_municipalities}"
             )
         )
         conn.execute(text(f'ALTER TABLE "{istat_schema}".municipalities ADD PRIMARY KEY (numeric_code)'))
@@ -293,7 +304,9 @@ async def fresh_db(pg_test_schema, monkeypatch):
                 {"s": schema, "a": archive_schema},
             ).all()
             if tables:
-                conn.execute(text("TRUNCATE " + ", ".join(f'"{sch}"."{t}"' for sch, t in tables) + " RESTART IDENTITY CASCADE"))
+                conn.execute(
+                    text("TRUNCATE " + ", ".join(f'"{sch}"."{t}"' for sch, t in tables) + " RESTART IDENTITY CASCADE")
+                )
     finally:
         engine.dispose()
 

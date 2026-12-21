@@ -72,7 +72,9 @@ _documents = itertools.count(1)
 
 async def _document(session, xml: str) -> int:
     await ensure_lookup(session, "document_type", "visura")
-    row = Document(document_type="visura", file_format="P7M", file_name=f"x{next(_documents)}.p7m")  # file names are unique
+    row = Document(
+        document_type="visura", file_format="P7M", file_name=f"x{next(_documents)}.p7m"
+    )  # file names are unique
     session.add(row)
     await session.flush()
     session.add(DocumentContent(document_id=row.id, content=xml))
@@ -103,17 +105,25 @@ async def test_ingest_fabbricati_storica_fills_unit_owners_and_header():
         ).one()
         # class and unit are stored normalised: "04" → "4", "vani" → "VANI"
         assert tuple(classification) == ("A/4", "4", Decimal("557.77"), Decimal("6.0"), "VANI", "1")
-        assert await _scalar(session, "SELECT total_area_sqm FROM building_unit WHERE document_id = :d AND is_current", d=doc) == 120
-        assert await _scalar(session, "SELECT address_text FROM building_unit WHERE document_id = :d AND is_current", d=doc) == (
-            "VIA EL ALAMEIN n. 2 Piano T-1"
+        assert (
+            await _scalar(
+                session, "SELECT total_area_sqm FROM building_unit WHERE document_id = :d AND is_current", d=doc
+            )
+            == 120
         )
-        assert await _scalar(session, "SELECT count(*) FROM document_address WHERE document_id = :d", d=doc) == 1
         assert await _scalar(
-            session,
-            "SELECT count(*) FROM building_unit_related_parcel r JOIN building_unit u ON u.id = r.building_unit_id "
-            "WHERE u.document_id = :d",
-            d=doc,
-        ) == 1
+            session, "SELECT address_text FROM building_unit WHERE document_id = :d AND is_current", d=doc
+        ) == ("VIA EL ALAMEIN n. 2 Piano T-1")
+        assert await _scalar(session, "SELECT count(*) FROM document_address WHERE document_id = :d", d=doc) == 1
+        assert (
+            await _scalar(
+                session,
+                "SELECT count(*) FROM building_unit_related_parcel r JOIN building_unit u ON u.id = r.building_unit_id "
+                "WHERE u.document_id = :d",
+                d=doc,
+            )
+            == 1
+        )
         # the one-half owner with an end date keeps start/end of the right
         right = (
             await session.execute(
@@ -163,14 +173,18 @@ async def test_ingest_soggetto_fills_subject_groups_units_and_land():
         assert tuple(subject) == ("RSSMRA70A01H501Z", "ROSSI", "MARIO", date(1970, 1, 1), "ROMA", "H501")
         assert await _scalar(session, "SELECT count(*) FROM property_group WHERE document_id = :d", d=doc) == 2
         categories = (
-            await session.execute(
-                text(
-                    "SELECT u.category FROM building_unit u "
-                    "JOIN property_group g ON g.id = u.property_group_id WHERE g.document_id = :d ORDER BY u.unit_index"
-                ),
-                {"d": doc},
+            (
+                await session.execute(
+                    text(
+                        "SELECT u.category FROM building_unit u "
+                        "JOIN property_group g ON g.id = u.property_group_id WHERE g.document_id = :d ORDER BY u.unit_index"
+                    ),
+                    {"d": doc},
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         assert categories == ["A/4", "C/6"]
         assert await _scalar(session, "SELECT land_quality FROM land_parcel_classification") == "ULIVETO"
         assert await _scalar(session, "SELECT total_area_sqm FROM building_unit WHERE total_area_sqm = 120") == 120
@@ -187,9 +201,7 @@ async def test_ingest_terreni_attuale_and_company_owner():
         assert await _scalar(session, "SELECT count(*) FROM land_parcel_classification") == 2
         owner = (
             await session.execute(
-                text(
-                    "SELECT s.subject_type, s.gender FROM mutation_owner o JOIN subject s ON s.id = o.subject_id"
-                )
+                text("SELECT s.subject_type, s.gender FROM mutation_owner o JOIN subject s ON s.id = o.subject_id")
             )
         ).one()
         assert tuple(owner) == ("legal_entity", None)
@@ -292,7 +304,9 @@ async def test_a_new_visura_is_not_dropped_as_duplicate_of_another_document_of_t
     await _save_documents_to_db([plan])
     await _save_documents_to_db([storica])
     await _save_documents_to_db([storica])  # the same download again is still skipped
-    await _save_documents_to_db([_downloaded("vi_sto_PA_FG9_PT1452_SUB5_bis.p7m", "storica", "10/10/2026")])  # same kind+date
+    await _save_documents_to_db(
+        [_downloaded("vi_sto_PA_FG9_PT1452_SUB5_bis.p7m", "storica", "10/10/2026")]
+    )  # same kind+date
 
     async with database._get_session_factory()() as session:
         names = (await session.execute(text("SELECT file_name FROM document ORDER BY id"))).scalars().all()

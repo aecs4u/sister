@@ -219,9 +219,7 @@ async def test_worker_survives_a_crashing_request_and_continues(main_module):
     ],
 )
 def test_request_outcomes_have_stable_categories(error, expected_status, expected_kind, main_module):
-    response = main_module.VisuraResponse(
-        request_id="r_category", success=False, cadastre_type="F", error=error
-    )
+    response = main_module.VisuraResponse(request_id="r_category", success=False, cadastre_type="F", error=error)
     assert _request_job_outcome(response) == (expected_status, expected_kind)
 
 
@@ -482,8 +480,14 @@ async def test_paid_inspection_cache_requires_explicit_reuse(main_module, monkey
     monkeypatch.setattr(services_mod, "find_cached_response", fake_check_cache)
     service = _service(main_module)
     request = IspezioneIpotecariaRequest(
-        request_id="paid_new", search_type="immobile", province="Roma", municipality="ROMA",
-        cadastre_type="F", sheet="1", parcel="2", auto_confirm=False,
+        request_id="paid_new",
+        search_type="immobile",
+        province="Roma",
+        municipality="ROMA",
+        cadastre_type="F",
+        sheet="1",
+        parcel="2",
+        auto_confirm=False,
     )
 
     queued = await service.add_ispezione_ipotecaria_request(request)
@@ -508,9 +512,7 @@ async def test_paid_inspection_force_overrides_cache_reuse(main_module, monkeypa
 
     monkeypatch.setattr(services_mod, "find_cached_response", fake_check_cache)
     service = _service(main_module)
-    request = IspezioneIpotecariaRequest(
-        request_id="paid_forced", search_type="nota", province="Roma", note_number="4"
-    )
+    request = IspezioneIpotecariaRequest(request_id="paid_forced", search_type="nota", province="Roma", note_number="4")
 
     queued = await service.add_ispezione_ipotecaria_request(request, force=True, reuse_cached=True)
     assert queued.request_id == "paid_forced"

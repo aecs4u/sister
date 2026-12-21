@@ -22,6 +22,7 @@ def fixture_payloads(ctx: typer.Context) -> None:
 
     command = ["bash", str(project_root / "scripts" / "sister_fixture_payload_commands.sh"), *ctx.args]
     try:
+
         def invoke():
             if _runtime.json_output_enabled():
                 result = subprocess.run(command, cwd=project_root, capture_output=True, text=True, check=False)

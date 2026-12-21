@@ -155,7 +155,10 @@ async def test_mortgage_projection_is_idempotent_and_keeps_paid_actions(fresh_db
         await session.commit()
     json_fallback_render = await database.get_subject_mortgage_formalities("RSSMRA70A01H501Z")
     assert len(json_fallback_render) == 1
-    assert json_fallback_render[0]["formalities"][0]["registro_particolare"] == typed_render[0]["formalities"][0]["registro_particolare"]
+    assert (
+        json_fallback_render[0]["formalities"][0]["registro_particolare"]
+        == typed_render[0]["formalities"][0]["registro_particolare"]
+    )
     assert json_fallback_render[0]["cost_summary"] == ""
 
 
@@ -320,7 +323,9 @@ async def test_paid_quotes_apply_ownership_format_and_staleness_rules(fresh_db):
     from sister import ade_tariff, database
 
     async with database._get_session_factory()() as session:
-        request_pk = await database._upsert_request(session, "mortgage-quote-test", "ipotecaria_persona_fisica", None, None)
+        request_pk = await database._upsert_request(
+            session, "mortgage-quote-test", "ipotecaria_persona_fisica", None, None
+        )
         search = MortgageSearch(
             request_id=request_pk,
             inspection_number="T 23456",
@@ -355,9 +360,7 @@ async def test_paid_quotes_apply_ownership_format_and_staleness_rules(fresh_db):
         )
         session.add_all([first, second])
         await session.flush()
-        await session.execute(
-            pg_insert(DocumentType).values(code="ispezione_ipotecaria").on_conflict_do_nothing()
-        )
+        await session.execute(pg_insert(DocumentType).values(code="ispezione_ipotecaria").on_conflict_do_nothing())
         document = Document(document_type="ispezione_ipotecaria", file_name="owned-note.pdf")
         session.add(document)
         await session.flush()
@@ -427,7 +430,9 @@ async def test_paid_flow_token_expiry_and_uncertain_action_reconciliation(fresh_
 
     monkeypatch.setenv("SISTER_MORTGAGE_CONFIRM_SECRET", "test-only-confirmation-secret-123")
     async with database._get_session_factory()() as session:
-        request_pk = await database._upsert_request(session, "mortgage-flow-test", "ipotecaria_persona_fisica", None, None)
+        request_pk = await database._upsert_request(
+            session, "mortgage-flow-test", "ipotecaria_persona_fisica", None, None
+        )
         await session.commit()
 
     flow = await mortgage_flow.create_flow_record(
@@ -491,7 +496,9 @@ async def test_stale_open_paid_action_becomes_uncertain_and_stays_blocking(fresh
 
     monkeypatch.setenv("SISTER_MORTGAGE_CONFIRM_SECRET", "test-only-confirmation-secret-123")
     async with database._get_session_factory()() as session:
-        request_pk = await database._upsert_request(session, "mortgage-stale-action-test", "ipotecaria_persona_fisica", None, None)
+        request_pk = await database._upsert_request(
+            session, "mortgage-stale-action-test", "ipotecaria_persona_fisica", None, None
+        )
         await session.commit()
     flow = await mortgage_flow.create_flow_record(
         request_id=request_pk,
@@ -503,11 +510,11 @@ async def test_stale_open_paid_action_becomes_uncertain_and_stays_blocking(fresh
     quote = {"step": "accept", "amount": "6.40", "source": "cost_page"}
     token = mortgage_flow.issue_confirmation_token(flow["id"], "accept", quote)["token"]
     action = await mortgage_flow.record_paid_action_intent(flow["id"], token, "admin@example.test")
-    stale_at = datetime.now(timezone.utc) - timedelta(
-        seconds=mortgage_flow._PAID_ACTION_RECOVERY_TIMEOUT_SECONDS + 1
-    )
+    stale_at = datetime.now(timezone.utc) - timedelta(seconds=mortgage_flow._PAID_ACTION_RECOVERY_TIMEOUT_SECONDS + 1)
     async with database._get_session_factory()() as session:
-        await session.execute(update(MortgagePaidAction).where(MortgagePaidAction.id == action["id"]).values(confirmed_at=stale_at))
+        await session.execute(
+            update(MortgagePaidAction).where(MortgagePaidAction.id == action["id"]).values(confirmed_at=stale_at)
+        )
         await session.commit()
 
     status = await mortgage_flow.flow_status(flow["id"])
@@ -529,7 +536,9 @@ async def test_note_paid_action_persists_intent_then_attaches_exact_portal_reque
 
     monkeypatch.setenv("SISTER_MORTGAGE_CONFIRM_SECRET", "test-only-confirmation-secret-123")
     async with database._get_session_factory()() as session:
-        request_pk = await database._upsert_request(session, "mortgage-note-action-test", "ipotecaria_persona_fisica", None, None)
+        request_pk = await database._upsert_request(
+            session, "mortgage-note-action-test", "ipotecaria_persona_fisica", None, None
+        )
         search = MortgageSearch(
             request_id=request_pk,
             inspection_number="T 77777",
@@ -793,9 +802,7 @@ def test_mortgage_search_flow_template_renders_paid_save_quote_and_optional_reco
                     "result": {},
                 }
             ],
-            "pending_requests": [
-                {"kind": "note", "status": "available", "portal_request_id": "REQ-888"}
-            ],
+            "pending_requests": [{"kind": "note", "status": "available", "portal_request_id": "REQ-888"}],
         },
         preview=None,
         quote=None,
@@ -808,9 +815,7 @@ def test_mortgage_search_flow_template_renders_paid_save_quote_and_optional_reco
                 "new_cost": "4.00",
                 "estimate": False,
                 "source": "richieste_row",
-                "lines": [
-                    {"quantity": 1, "kind": "note", "ordinals": [3], "amount": "4.00"}
-                ],
+                "lines": [{"quantity": 1, "kind": "note", "ordinals": [3], "amount": "4.00"}],
                 "already_owned": [],
                 "blocked": [],
             },
@@ -918,7 +923,9 @@ async def test_api_note_and_title_quotes_issue_bound_consent_tokens(monkeypatch)
     assert quoted["quote"]["already_owned"] == [{"ordinal": 2}]
     assert quoted["executor_available"] is True
     assert quoted["confirmable"] is True
-    assert mortgage_flow.verify_confirmation_token(quoted["token"], flow_id=9)["quote"]["portal_items"][0]["ordinal"] == 4
+    assert (
+        mortgage_flow.verify_confirmation_token(quoted["token"], flow_id=9)["quote"]["portal_items"][0]["ordinal"] == 4
+    )
 
     async def fake_title_quote(search_id, ordinal, fmt):
         assert (search_id, ordinal, fmt) == (41, 3, "PDF")
@@ -1013,7 +1020,9 @@ async def test_admin_homonym_choice_projects_accepted_inspection(monkeypatch):
         "1#0#ROSSI#MARIO#RSSMRA70A01H501Z#RAVENNA#01/01/1970#RA",
         "2#0#ROSSI#MARIO#RSSMRA70A01H501Z#RAVENNA#02/02/1970#RA",
     ]
-    state_payload = {"last_portal_result": {"homonym_values": values, "homonyms": [{}, {"codice_fiscale": "RSSMRA70A01H501Z"}]}}
+    state_payload = {
+        "last_portal_result": {"homonym_values": values, "homonyms": [{}, {"codice_fiscale": "RSSMRA70A01H501Z"}]}
+    }
     flow = {
         "id": 7,
         "state": "running",

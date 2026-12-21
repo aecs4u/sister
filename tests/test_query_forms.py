@@ -62,7 +62,13 @@ def test_command_names_are_normalised():
 # --------------------------------------------------------------------------------------------------
 
 _NOT_INPUTS = {
-    "output", "wait", "dry_run", "force", "redownload", "deprecated_yes", "help",
+    "output",
+    "wait",
+    "dry_run",
+    "force",
+    "redownload",
+    "deprecated_yes",
+    "help",
     # hidden options that carry a deprecated flag (``query_forms.LEGACY_FLAGS``) are not form inputs
     *(f"legacy_{param}" for param in LEGACY_FLAGS),
 }
@@ -108,8 +114,14 @@ def variants(query: str) -> list[dict[str, str]]:
 
 
 _CLIENT_METHODS = (
-    "search", "intestati", "soggetto", "persona_giuridica", "elenco_immobili", "generic_search",
-    "mortgage_search_start", "ispezione_ipotecaria",
+    "search",
+    "intestati",
+    "soggetto",
+    "persona_giuridica",
+    "elenco_immobili",
+    "generic_search",
+    "mortgage_search_start",
+    "ispezione_ipotecaria",
 )
 
 
@@ -177,7 +189,9 @@ def test_cli_options_reach_the_client(query, monkeypatch):
         assert not not_sent, f"sister query {query}: options not passed on: {sorted(not_sent)}"
         covered |= set(expected)
     missing = {p.name for p in command.params} - _NOT_INPUTS - covered
-    assert missing <= {p.name for p in command.params if p.name not in param_names(query)}, f"{query}: never tried: {sorted(missing)}"
+    assert missing <= {
+        p.name for p in command.params if p.name not in param_names(query)
+    }, f"{query}: never tried: {sorted(missing)}"
 
 
 # --------------------------------------------------------------------------------------------------
@@ -228,7 +242,9 @@ async def _submit_and_check(client, service, query, params):
         received = {"provincia"} if getattr(request, "province", None) else set()
         if getattr(request, "fiscal_code", None):
             received.add("codice_fiscale")
-        assert set(params) - received == set(), f"{query}: lost on the way to the service: {sorted(set(params) - received)}"
+        assert (
+            set(params) - received == set()
+        ), f"{query}: lost on the way to the service: {sorted(set(params) - received)}"
         return
     if hasattr(request, "params"):  # generic request: every input travels in params
         received = set(request.params) | {"provincia", "comune", "tipo_catasto"}
@@ -311,7 +327,9 @@ def test_form_help_and_choice_labels_are_user_facing_italian():
         ("nota", "Nota"),
     ]
     workflows = {group.id: group for group in get_workflow_groups()}
-    property_options = next(param.options for param in workflows["wf-due-diligence"].params if param.name == "tipo_catasto")
+    property_options = next(
+        param.options for param in workflows["wf-due-diligence"].params if param.name == "tipo_catasto"
+    )
     entity_options = next(param.options for param in workflows["wf-portfolio"].params if param.name == "tipo_catasto")
     assert property_options[0] == ("", "Entrambi (T+F)")
     assert entity_options[0] == ("", "Entrambi (E)")
@@ -432,7 +450,10 @@ def test_web_proxies_send_the_api_key(main_module, monkeypatch):
         ("soggetto-immobili", {"codice_fiscale": "02471840997", "tipo_catasto": "X"}),
         ("soggetto-documento", {"codice_fiscale": "02471840997", "tipo_richiesta": "ieri"}),
         ("soggetto-documento", {"codice_fiscale": "02471840997", "vista": "completa"}),
-        ("visura-storica", {"provincia": "Roma", "comune": "ROMA", "foglio": "1", "particella": "2", "tipo_catasto": "Z"}),
+        (
+            "visura-storica",
+            {"provincia": "Roma", "comune": "ROMA", "foglio": "1", "particella": "2", "tipo_catasto": "Z"},
+        ),
     ],
 )
 def test_values_the_portal_does_not_know_are_rejected(command, params):

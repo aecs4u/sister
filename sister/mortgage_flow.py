@@ -16,7 +16,14 @@ from typing import Any, Awaitable, Callable
 from sqlalchemy import select, update
 
 from .database import _get_session_factory
-from .db_models import Document, MortgagePaidAction, MortgageSearchFlow, MortgageSearchFormality, MortgageSearchRequest, Request
+from .db_models import (
+    Document,
+    MortgagePaidAction,
+    MortgageSearchFlow,
+    MortgageSearchFormality,
+    MortgageSearchRequest,
+    Request,
+)
 
 _TOKEN_TTL_SECONDS = 300
 _PAID_ACTION_RECOVERY_TIMEOUT_SECONDS = 300
@@ -121,7 +128,12 @@ async def create_flow_record(
         )
         session.add(flow)
         await session.flush()
-        result = {"id": int(flow.id), "request_id": flow.request_id, "state": flow.state, "current_step": flow.current_step}
+        result = {
+            "id": int(flow.id),
+            "request_id": flow.request_id,
+            "state": flow.state,
+            "current_step": flow.current_step,
+        }
         await session.commit()
         return result
 
@@ -146,17 +158,13 @@ async def record_paid_action_intent(flow_id: int, token: str, confirmed_by: str)
     async with _get_session_factory()() as session:
         flow = (
             await session.execute(
-                select(MortgageSearchFlow)
-                .where(MortgageSearchFlow.id == int(flow_id))
-                .with_for_update()
+                select(MortgageSearchFlow).where(MortgageSearchFlow.id == int(flow_id)).with_for_update()
             )
         ).scalar_one_or_none()
         if flow is None:
             raise MortgageFlowError("flow_not_found")
         existing_token = (
-            await session.execute(
-                select(MortgagePaidAction.id).where(MortgagePaidAction.token_digest == token_digest)
-            )
+            await session.execute(select(MortgagePaidAction.id).where(MortgagePaidAction.token_digest == token_digest))
         ).scalar_one_or_none()
         if existing_token is not None:
             raise MortgageFlowError("confirmation_token_already_used")
@@ -197,13 +205,17 @@ async def record_paid_action_intent(flow_id: int, token: str, confirmed_by: str)
             ):
                 raise MortgageFlowError("paid_quote_items_invalid")
             formality_rows = (
-                await session.execute(
-                    select(MortgageSearchFormality).where(
-                        MortgageSearchFormality.search_id == flow.search_id,
-                        MortgageSearchFormality.ordinal.in_(ordinals),
+                (
+                    await session.execute(
+                        select(MortgageSearchFormality).where(
+                            MortgageSearchFormality.search_id == flow.search_id,
+                            MortgageSearchFormality.ordinal.in_(ordinals),
+                        )
                     )
                 )
-            ).scalars().all()
+                .scalars()
+                .all()
+            )
             formality_by_ordinal = {int(row.ordinal): row for row in formality_rows}
             if set(formality_by_ordinal) != set(ordinals) or any(
                 formality_by_ordinal[ordinal].portal_selection_value != item["selection_value"]
@@ -211,15 +223,22 @@ async def record_paid_action_intent(flow_id: int, token: str, confirmed_by: str)
             ):
                 raise MortgageFlowError("paid_quote_formalities_changed")
             existing_requests = (
-                await session.execute(
-                    select(MortgageSearchRequest).where(
-                        MortgageSearchRequest.search_id == flow.search_id,
-                        MortgageSearchRequest.formality_id.in_([row.id for row in formality_rows]),
-                        MortgageSearchRequest.kind == step.removesuffix("s"),
+                (
+                    await session.execute(
+                        select(MortgageSearchRequest).where(
+                            MortgageSearchRequest.search_id == flow.search_id,
+                            MortgageSearchRequest.formality_id.in_([row.id for row in formality_rows]),
+                            MortgageSearchRequest.kind == step.removesuffix("s"),
+                        )
                     )
                 )
-            ).scalars().all()
-            if any(row.status in {"intended", "requested", "available", "downloaded", "uncertain"} for row in existing_requests):
+                .scalars()
+                .all()
+            )
+            if any(
+                row.status in {"intended", "requested", "available", "downloaded", "uncertain"}
+                for row in existing_requests
+            ):
                 raise MortgageFlowError("formality_request_already_owned_or_pending")
         elif step == "richieste_save":
             if flow.state not in {"accepted", "running"} or flow.current_step not in {"formalita", "richieste_list"}:
@@ -283,7 +302,13 @@ async def record_paid_action_intent(flow_id: int, token: str, confirmed_by: str)
         elif step == "richieste_save":
             request_row.paid_action_id = action.id
         await session.flush()
-        result = {"id": int(action.id), "flow_id": int(flow.id), "search_id": flow.search_id, "step": step, "state": action.state}
+        result = {
+            "id": int(action.id),
+            "flow_id": int(flow.id),
+            "search_id": flow.search_id,
+            "step": step,
+            "state": action.state,
+        }
         await session.commit()
         return result
 
@@ -294,9 +319,7 @@ async def complete_paid_request_save(action_id: int, portal_request_id: str, doc
     async with _get_session_factory()() as session:
         action = (
             await session.execute(
-                select(MortgagePaidAction)
-                .where(MortgagePaidAction.id == int(action_id))
-                .with_for_update()
+                select(MortgagePaidAction).where(MortgagePaidAction.id == int(action_id)).with_for_update()
             )
         ).scalar_one_or_none()
         if action is None or action.step != "richieste_save" or action.state not in {"intended", "clicked"}:
@@ -339,9 +362,7 @@ async def attach_paid_action_requests(action_id: int, portal_rows: list[dict[str
     async with _get_session_factory()() as session:
         action = (
             await session.execute(
-                select(MortgagePaidAction)
-                .where(MortgagePaidAction.id == int(action_id))
-                .with_for_update()
+                select(MortgagePaidAction).where(MortgagePaidAction.id == int(action_id)).with_for_update()
             )
         ).scalar_one_or_none()
         if action is None or action.step not in {"notes", "title"} or action.state not in {"intended", "clicked"}:
@@ -367,10 +388,14 @@ async def attach_paid_action_requests(action_id: int, portal_rows: list[dict[str
         ):
             raise MortgageFlowError("portal_request_mapping_incomplete")
         requests = (
-            await session.execute(
-                select(MortgageSearchRequest).where(MortgageSearchRequest.paid_action_id == action.id)
+            (
+                await session.execute(
+                    select(MortgageSearchRequest).where(MortgageSearchRequest.paid_action_id == action.id)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         request_by_ordinal = {}
         for item in items:
             formality = (
@@ -386,7 +411,10 @@ async def attach_paid_action_requests(action_id: int, portal_rows: list[dict[str
         if len(requests) != len(expected):
             raise MortgageFlowError("portal_request_mapping_incomplete")
         for request in requests:
-            ordinal = next((value for value, formality_id in request_by_ordinal.items() if formality_id == request.formality_id), None)
+            ordinal = next(
+                (value for value, formality_id in request_by_ordinal.items() if formality_id == request.formality_id),
+                None,
+            )
             if ordinal is None or ordinal not in by_ordinal:
                 raise MortgageFlowError("portal_request_mapping_incomplete")
             request.portal_request_id, request.status = by_ordinal[ordinal]
@@ -402,7 +430,9 @@ async def attach_paid_action_requests(action_id: int, portal_rows: list[dict[str
         await session.commit()
 
 
-async def _transition_action(action_id: int, *, from_states: set[str], state: str, result: dict[str, Any] | None = None) -> None:
+async def _transition_action(
+    action_id: int, *, from_states: set[str], state: str, result: dict[str, Any] | None = None
+) -> None:
     now = datetime.now(timezone.utc)
     async with _get_session_factory()() as session:
         action = await session.get(MortgagePaidAction, int(action_id))
@@ -491,16 +521,16 @@ async def execute_paid_action(
     return {**action, "state": "uncertain", "result": outcome}
 
 
-async def reconcile_paid_action(action_id: int, *, resolution: str, reconciled_by: str, evidence: dict[str, Any]) -> dict[str, Any]:
+async def reconcile_paid_action(
+    action_id: int, *, resolution: str, reconciled_by: str, evidence: dict[str, Any]
+) -> dict[str, Any]:
     if resolution not in {"confirmed", "not_executed"}:
         raise MortgageFlowError("invalid_reconciliation_resolution")
     now = datetime.now(timezone.utc)
     async with _get_session_factory()() as session:
         action = (
             await session.execute(
-                select(MortgagePaidAction)
-                .where(MortgagePaidAction.id == int(action_id))
-                .with_for_update()
+                select(MortgagePaidAction).where(MortgagePaidAction.id == int(action_id)).with_for_update()
             )
         ).scalar_one_or_none()
         if action is None:
@@ -511,7 +541,12 @@ async def reconcile_paid_action(action_id: int, *, resolution: str, reconciled_b
         action.reconciled_at = now
         action.result = {
             **(action.result or {}),
-            "reconciliation": {"resolution": resolution, "by": reconciled_by, "at": now.isoformat(), "evidence": evidence},
+            "reconciliation": {
+                "resolution": resolution,
+                "by": reconciled_by,
+                "at": now.isoformat(),
+                "evidence": evidence,
+            },
         }
         flow = await session.get(MortgageSearchFlow, action.flow_id)
         if action.step == "richieste_save":
@@ -557,7 +592,9 @@ async def reconcile_paid_action(action_id: int, *, resolution: str, reconciled_b
                     "filename": document.file_name,
                 }
         if flow:
-            flow.state = "running" if resolution == "confirmed" else ("preview" if action.step == "accept" else "accepted")
+            flow.state = (
+                "running" if resolution == "confirmed" else ("preview" if action.step == "accept" else "accepted")
+            )
             if action.step == "accept":
                 flow.current_step = "accept" if resolution == "confirmed" else "preview"
             elif action.step in {"notes", "title"}:
@@ -577,24 +614,26 @@ async def flow_status(flow_id: int) -> dict[str, Any]:
     async with _get_session_factory()() as session:
         flow = (
             await session.execute(
-                select(MortgageSearchFlow)
-                .where(MortgageSearchFlow.id == int(flow_id))
-                .with_for_update()
+                select(MortgageSearchFlow).where(MortgageSearchFlow.id == int(flow_id)).with_for_update()
             )
         ).scalar_one_or_none()
         if flow is None:
             raise MortgageFlowError("flow_not_found")
         now = datetime.now(timezone.utc)
         actions = (
-            await session.execute(
-                select(MortgagePaidAction)
-                .where(
-                    MortgagePaidAction.flow_id == flow.id,
-                    MortgagePaidAction.state.in_({"intended", "clicked"}),
+            (
+                await session.execute(
+                    select(MortgagePaidAction)
+                    .where(
+                        MortgagePaidAction.flow_id == flow.id,
+                        MortgagePaidAction.state.in_({"intended", "clicked"}),
+                    )
+                    .with_for_update()
                 )
-                .with_for_update()
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         cutoff = now - timedelta(seconds=_PAID_ACTION_RECOVERY_TIMEOUT_SECONDS)
         for action in actions:
             started_at = action.clicked_at or action.confirmed_at
@@ -613,15 +652,27 @@ async def flow_status(flow_id: int) -> dict[str, Any]:
             await session.execute(select(Request.request_ref).where(Request.id == flow.request_id))
         ).scalar_one_or_none()
         actions = (
-            await session.execute(
-                select(MortgagePaidAction).where(MortgagePaidAction.flow_id == flow.id).order_by(MortgagePaidAction.id)
+            (
+                await session.execute(
+                    select(MortgagePaidAction)
+                    .where(MortgagePaidAction.flow_id == flow.id)
+                    .order_by(MortgagePaidAction.id)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         pending = (
-            await session.execute(
-                select(MortgageSearchRequest).where(MortgageSearchRequest.search_id == flow.search_id)
+            (
+                await session.execute(
+                    select(MortgageSearchRequest).where(MortgageSearchRequest.search_id == flow.search_id)
+                )
             )
-        ).scalars().all() if flow.search_id is not None else []
+            .scalars()
+            .all()
+            if flow.search_id is not None
+            else []
+        )
         return {
             "id": int(flow.id),
             "request_id": flow.request_id,
@@ -634,10 +685,16 @@ async def flow_status(flow_id: int) -> dict[str, Any]:
             "current_step": flow.current_step,
             "state_payload": flow.state_payload,
             "actions": [
-                {"id": int(action.id), "step": action.step, "state": action.state, "quote": action.quote,
-                 "confirmed_by": action.confirmed_by, "confirmed_at": action.confirmed_at.isoformat(),
-                 "clicked_at": action.clicked_at.isoformat() if action.clicked_at else None,
-                 "result": action.result}
+                {
+                    "id": int(action.id),
+                    "step": action.step,
+                    "state": action.state,
+                    "quote": action.quote,
+                    "confirmed_by": action.confirmed_by,
+                    "confirmed_at": action.confirmed_at.isoformat(),
+                    "clicked_at": action.clicked_at.isoformat() if action.clicked_at else None,
+                    "result": action.result,
+                }
                 for action in actions
             ],
             "pending_requests": [

@@ -59,8 +59,7 @@ class CookieCSRFMiddleware:
         replay = receive
         path = request.url.path
         is_exempt_path = any(
-            path.startswith(prefix)
-            and not (prefix == "/api/" and path.startswith("/api/ui/"))
+            path.startswith(prefix) and not (prefix == "/api/" and path.startswith("/api/ui/"))
             for prefix in self.exempt_paths
         )
         if (

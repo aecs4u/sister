@@ -44,38 +44,47 @@ async def test_paid_subject_purchase_is_replay_safe_and_reactivation_is_tracked(
     user = "id:buyer@example.test"
     kind = "person"
     code = "RSSMRA80A01H501U"
-    assert await database.complete_subject_purchase(
-        user,
-        kind,
-        code,
-        source="stripe",
-        payment_ref="cs_entity_1",
-        created_by="stripe",
-        amount=Decimal("9.90"),
-        currency="EUR",
-    ) == "created"
-    assert await database.complete_subject_purchase(
-        user,
-        kind,
-        code,
-        source="stripe",
-        payment_ref="cs_entity_1",
-        created_by="stripe",
-        amount=Decimal("9.90"),
-        currency="EUR",
-    ) == "replay"
+    assert (
+        await database.complete_subject_purchase(
+            user,
+            kind,
+            code,
+            source="stripe",
+            payment_ref="cs_entity_1",
+            created_by="stripe",
+            amount=Decimal("9.90"),
+            currency="EUR",
+        )
+        == "created"
+    )
+    assert (
+        await database.complete_subject_purchase(
+            user,
+            kind,
+            code,
+            source="stripe",
+            payment_ref="cs_entity_1",
+            created_by="stripe",
+            amount=Decimal("9.90"),
+            currency="EUR",
+        )
+        == "replay"
+    )
     assert await database.has_subject_access(user, kind, code)
     assert await database.revoke_subject_access(user, kind, code, "admin", "request")
-    assert await database.complete_subject_purchase(
-        user,
-        kind,
-        code,
-        source="wallet",
-        payment_ref="wallet:tx-2",
-        created_by="wallet",
-        amount=Decimal("8"),
-        currency="CREDITS",
-    ) == "created"
+    assert (
+        await database.complete_subject_purchase(
+            user,
+            kind,
+            code,
+            source="wallet",
+            payment_ref="wallet:tx-2",
+            created_by="wallet",
+            amount=Decimal("8"),
+            currency="CREDITS",
+        )
+        == "created"
+    )
     rows = await database.list_subject_purchases()
     assert [row["payment_ref"] for row in rows] == ["wallet:tx-2", "cs_entity_1"]
     assert await database.has_subject_access(user, kind, code)
@@ -87,16 +96,19 @@ async def test_paid_subject_purchase_already_owned_is_recorded_for_refund_review
     kind = "company"
     code = "00112580535"
     await database.grant_subject_access(user, kind, code, "admin")
-    assert await database.complete_subject_purchase(
-        user,
-        kind,
-        code,
-        source="stripe",
-        payment_ref="cs_duplicate_entity",
-        created_by="stripe",
-        amount=Decimal("14.90"),
-        currency="EUR",
-    ) == "already_owned"
+    assert (
+        await database.complete_subject_purchase(
+            user,
+            kind,
+            code,
+            source="stripe",
+            payment_ref="cs_duplicate_entity",
+            created_by="stripe",
+            amount=Decimal("14.90"),
+            currency="EUR",
+        )
+        == "already_owned"
+    )
     rows = await database.list_subject_purchases()
     assert len(rows) == 1 and rows[0]["status"] == "refund_required"
     assert await database.has_subject_access(user, kind, code)
@@ -131,7 +143,10 @@ async def test_subject_checkout_fulfilment_grants_access_and_deduplicates_webhoo
     )
     (purchase,) = await database.list_subject_purchases()
     assert (purchase["source"], purchase["amount"], purchase["currency"], purchase["status"]) == (
-        "stripe", Decimal("9.90"), "EUR", "completed"
+        "stripe",
+        Decimal("9.90"),
+        "EUR",
+        "completed",
     )
     assert [event["action"] for event in events] == ["subject.purchase.completed"]
 
@@ -253,9 +268,7 @@ async def test_granted_subject_map_ignores_another_subjects_cached_key(monkeypat
     monkeypatch.setattr(web, "_hub_map_key", lambda _: "authorized-subject")
     increment = AsyncMock(return_value={"done": True})
     monkeypatch.setattr(web, "_hub_map_increment", increment)
-    await web._subject_parcel_map_data(
-        "00112580535", r"\d{11}", "other-subject", 0, profile={"code": "00112580535"}
-    )
+    await web._subject_parcel_map_data("00112580535", r"\d{11}", "other-subject", 0, profile={"code": "00112580535"})
     increment.assert_awaited_once_with("authorized-subject", 0)
 
 
@@ -277,10 +290,14 @@ async def test_subject_access_migration_round_trip():
             migration.downgrade()
             migration.upgrade()
             migration.upgrade()
-        context = MigrationContext.configure(connection, opts={
-            "include_object": lambda obj, name, type_, reflected, compare_to:
-                (name == "subject_access" if type_ == "table" else True),
-        })
+        context = MigrationContext.configure(
+            connection,
+            opts={
+                "include_object": lambda obj, name, type_, reflected, compare_to: (
+                    name == "subject_access" if type_ == "table" else True
+                ),
+            },
+        )
         assert compare_metadata(context, SQLModel.metadata) == []
 
     async with database._get_engine().begin() as connection:
@@ -307,7 +324,11 @@ async def test_subject_purchase_migration_matches_model():
             migration.upgrade()
         context = MigrationContext.configure(
             connection,
-            opts={"include_object": lambda obj, name, type_, reflected, compare_to: name == "subject_purchase" if type_ == "table" else True},
+            opts={
+                "include_object": lambda obj, name, type_, reflected, compare_to: (
+                    name == "subject_purchase" if type_ == "table" else True
+                )
+            },
         )
         assert compare_metadata(context, SQLModel.metadata) == []
 

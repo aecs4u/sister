@@ -293,7 +293,9 @@ def _derivation(element) -> dict[str, Any]:
     if element is None:
         return {"description": "", "annotations": [], "other_units": [], "other_units_label": ""}
     annotations = [
-        squeeze(a.get("Descrizione") or a.text) for a in element.iter("Annotazione") if squeeze(a.get("Descrizione") or a.text)
+        squeeze(a.get("Descrizione") or a.text)
+        for a in element.iter("Annotazione")
+        if squeeze(a.get("Descrizione") or a.text)
     ]
     others = element.find("AltriImmobili")
     return {
@@ -422,8 +424,14 @@ def _merge_split_acts(mutations: list[dict[str, Any]]) -> list[dict[str, Any]]:
     for mutation in mutations:
         mutation.setdefault(
             "segments",
-            [{"reference": mutation["reference"], "start": mutation["start"], "end": mutation["end"],
-              "ongoing": mutation["ongoing"]}],
+            [
+                {
+                    "reference": mutation["reference"],
+                    "start": mutation["start"],
+                    "end": mutation["end"],
+                    "ongoing": mutation["ongoing"],
+                }
+            ],
         )
         newer = merged[-1] if merged else None
         if (
@@ -524,7 +532,9 @@ def _history(body, family: str, as_of: str) -> list[dict[str, Any]]:
             if block.tag == "DatiClassamentoF":
                 payload = _classification_f(block)
             else:
-                payload = _classification_t(block.find("ClassamentoT")) if block.find("ClassamentoT") is not None else {}
+                payload = (
+                    _classification_t(block.find("ClassamentoT")) if block.find("ClassamentoT") is not None else {}
+                )
         elif kind == "superficie":
             payload = _surface(block)
         elif kind == "identificativi":
@@ -574,11 +584,15 @@ def _history(body, family: str, as_of: str) -> list[dict[str, Any]]:
     out.sort(key=key, reverse=True)
     for entry in out:
         entry["facets"] = [
-            {"kind": k, "label": _KIND_LABELS[k], "records": entry["parts"][k]} for k in _KIND_ORDER if k in entry["parts"]
+            {"kind": k, "label": _KIND_LABELS[k], "records": entry["parts"][k]}
+            for k in _KIND_ORDER
+            if k in entry["parts"]
         ]
         derivations = entry.pop("_derivations")
-        same = all(d["description"] == derivations[0]["description"] and d["annotations"] == derivations[0]["annotations"]
-                   for d in derivations)
+        same = all(
+            d["description"] == derivations[0]["description"] and d["annotations"] == derivations[0]["annotations"]
+            for d in derivations
+        )
         entry["derived"] = derivations[0] if same and derivations[0]["description"] else None
         entry["current"] = bool(entry["period"]["ongoing"])
         # The badge describes the period: a closed period of the current identifier is "superato", not "attuale"
@@ -638,8 +652,16 @@ def build_visura_view(content: str | bytes | None) -> dict[str, Any] | None:
         current_owners = [o for u in units for o in u["current_owners"]]
         if current_owners:
             ownership = [
-                {"index": "", "act": {"text": "Intestazione attuale", "type": "", "date": ""}, "reference": {},
-                 "owners": current_owners, "ongoing": True, "start": "", "end": "", "current": True}
+                {
+                    "index": "",
+                    "act": {"text": "Intestazione attuale", "type": "", "date": ""},
+                    "reference": {},
+                    "owners": current_owners,
+                    "ongoing": True,
+                    "start": "",
+                    "end": "",
+                    "current": True,
+                }
             ]
     for unit in units:
         if not unit["current_owners"]:
@@ -657,9 +679,14 @@ def build_visura_view(content: str | bytes | None) -> dict[str, Any] | None:
             "date": _ymd(title.get("Data", "")),
             "time": _hms(title.get("Ora", "")),
         },
-        "request": {**_attrs(request), "identifier": _identifier(request.find("ImmobileIndividuato/IdentificativoDefinitivo"))
-                    if request is not None and request.find("ImmobileIndividuato/IdentificativoDefinitivo") is not None
-                    else {}},
+        "request": {
+            **_attrs(request),
+            "identifier": (
+                _identifier(request.find("ImmobileIndividuato/IdentificativoDefinitivo"))
+                if request is not None and request.find("ImmobileIndividuato/IdentificativoDefinitivo") is not None
+                else {}
+            ),
+        },
         "liquidation": _attrs(body.find("DatiLiquidazione")),
         "requester": _attrs(body.find("Richiedente")).get("Descrizione", ""),
         "units": units,

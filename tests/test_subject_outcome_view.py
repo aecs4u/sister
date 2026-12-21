@@ -29,13 +29,21 @@ def _create_view(sync_url, schema):
 
 async def _ask(request_id, code, *, tipo="T", success=None, error=None, subject_query=None):
     await database.save_request(
-        request_id=request_id, request_type="soggetto_immobili", tipo_catasto=tipo, provincia="NAZIONALE",
-        comune="", foglio="", particella=code, cache_key=None,
+        request_id=request_id,
+        request_type="soggetto_immobili",
+        tipo_catasto=tipo,
+        provincia="NAZIONALE",
+        comune="",
+        foglio="",
+        particella=code,
+        cache_key=None,
     )
     payload = {"request_id": request_id, "cadastre_type": tipo, "params": {"codice_fiscale": code, "azienda": "true"}}
     async with database._get_session_factory()() as session:
         await session.execute(
-            text("INSERT INTO sister_request_jobs (request_id, request_type, payload_json) VALUES (:r, 'soggetto_immobili', :p)"),
+            text(
+                "INSERT INTO sister_request_jobs (request_id, request_type, payload_json) VALUES (:r, 'soggetto_immobili', :p)"
+            ),
             {"r": request_id, "p": json.dumps(payload)},
         )
         await session.commit()
@@ -49,7 +57,9 @@ async def _outcomes(sync_url, schema):
     try:
         with engine.connect() as conn:
             rows = conn.execute(
-                text(f'SELECT fiscal_code, outcome, attempts, searched_types FROM "{schema}".v_subject_search_outcome ORDER BY 1')
+                text(
+                    f'SELECT fiscal_code, outcome, attempts, searched_types FROM "{schema}".v_subject_search_outcome ORDER BY 1'
+                )
             ).all()
     finally:
         engine.dispose()
@@ -61,7 +71,9 @@ async def test_outcome_view_uses_job_payload_and_new_outcomes(pg_test_schema):
     schema, _, sync_url = pg_test_schema
     _create_view(sync_url, schema)
 
-    too_many = "Pagina inattesa dopo la ricerca (https://x/RicercaVisPNF.do): Superato il limite massimo di 400 elementi."
+    too_many = (
+        "Pagina inattesa dopo la ricerca (https://x/RicercaVisPNF.do): Superato il limite massimo di 400 elementi."
+    )
     await _ask("a1", "00000000018", error=too_many)  # no subject in the answer: the code comes from the job
     await _ask("a2", "00000000018", error=too_many)
     await _ask("b1", "01234567890", success=True, subject_query="01234567890", tipo="E")

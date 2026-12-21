@@ -35,12 +35,28 @@ def test_creates_the_missing_table_and_a_second_run_changes_nothing(pg_test_sche
         inspector = inspect(engine)
         assert inspector.has_table("sezioni_extraction_jobs")
         columns = {c["name"] for c in inspector.get_columns("sezioni_extraction_jobs")}
-        assert columns == {"job_id", "cadastre_type", "max_provinces", "status", "progress_json", "results_json", "error", "created_at", "updated_at"}
-        assert "ix_sezioni_extraction_jobs_status" in {i["name"] for i in inspector.get_indexes("sezioni_extraction_jobs")}
+        assert columns == {
+            "job_id",
+            "cadastre_type",
+            "max_provinces",
+            "status",
+            "progress_json",
+            "results_json",
+            "error",
+            "created_at",
+            "updated_at",
+        }
+        assert "ix_sezioni_extraction_jobs_status" in {
+            i["name"] for i in inspector.get_indexes("sezioni_extraction_jobs")
+        }
 
         with engine.begin() as conn:
-            conn.execute(text("INSERT INTO sezioni_extraction_jobs (job_id, cadastre_type, max_provinces, status, created_at, updated_at) "
-                              "VALUES ('keep', 'T', 1, 'queued', 'x', 'x')"))
+            conn.execute(
+                text(
+                    "INSERT INTO sezioni_extraction_jobs (job_id, cadastre_type, max_provinces, status, created_at, updated_at) "
+                    "VALUES ('keep', 'T', 1, 'queued', 'x', 'x')"
+                )
+            )
         _upgrade(engine)  # already there: left alone, rows kept
         with engine.connect() as conn:
             assert conn.execute(text("SELECT count(*) FROM sezioni_extraction_jobs")).scalar_one() == 1

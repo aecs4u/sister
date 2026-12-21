@@ -93,8 +93,18 @@ def test_requests_json_emits_the_filtered_rows(monkeypatch):
 @pytest.mark.parametrize(
     ("args", "method", "kwargs", "expected"),
     [
-        (["requests", "get", "request-1"], "get_result", {"request_id": "request-1"}, {"request_id": "request-1", "status": "completed"}),
-        (["requests", "wait", "request-1"], "wait_for_result", {"request_id": "request-1"}, {"request_id": "request-1", "status": "completed"}),
+        (
+            ["requests", "get", "request-1"],
+            "get_result",
+            {"request_id": "request-1"},
+            {"request_id": "request-1", "status": "completed"},
+        ),
+        (
+            ["requests", "wait", "request-1"],
+            "wait_for_result",
+            {"request_id": "request-1"},
+            {"request_id": "request-1", "status": "completed"},
+        ),
     ],
 )
 def test_request_lookup_commands_emit_one_json_document(monkeypatch, args, method, kwargs, expected):
@@ -142,7 +152,21 @@ def test_preset_workflow_json(monkeypatch):
     monkeypatch.setattr(VisuraClient, "workflow", fake_workflow)
     result = runner.invoke(
         app,
-        ["--json", "workflow", "run", "--preset", "due-diligence", "-P", "Trieste", "-C", "TRIESTE", "-F", "9", "-p", "166"],
+        [
+            "--json",
+            "workflow",
+            "run",
+            "--preset",
+            "due-diligence",
+            "-P",
+            "Trieste",
+            "-C",
+            "TRIESTE",
+            "-F",
+            "9",
+            "-p",
+            "166",
+        ],
     )
 
     assert result.exit_code == 0, result.stderr
@@ -153,7 +177,22 @@ def test_preset_workflow_json(monkeypatch):
 def test_preset_workflow_dry_run_is_json(monkeypatch):
     result = runner.invoke(
         app,
-        ["--json", "workflow", "run", "--preset", "due-diligence", "-P", "Trieste", "-C", "TRIESTE", "-F", "9", "-p", "166", "--dry-run"],
+        [
+            "--json",
+            "workflow",
+            "run",
+            "--preset",
+            "due-diligence",
+            "-P",
+            "Trieste",
+            "-C",
+            "TRIESTE",
+            "-F",
+            "9",
+            "-p",
+            "166",
+            "--dry-run",
+        ],
     )
 
     assert result.exit_code == 0, result.stderr
@@ -244,7 +283,12 @@ def test_db_migrate_json_emits_status(monkeypatch):
     ("args", "operation", "operation_args", "expected"),
     [
         (["ade", "statement", "import"], "import_statement_file", ("path",), {"import_id": 1, "rows_added": 2}),
-        (["ade", "statement", "detail-import"], "import_statement_detail_file", ("statement_key", "path"), {"statement_key": "s1", "details_added": 2}),
+        (
+            ["ade", "statement", "detail-import"],
+            "import_statement_detail_file",
+            ("statement_key", "path"),
+            {"statement_key": "s1", "details_added": 2},
+        ),
         (["ade", "receipt", "import"], "import_receipt_file", ("path",), {"receipt_id": 7, "status": "imported"}),
     ],
 )
@@ -269,11 +313,15 @@ def test_ade_import_commands_emit_one_json_document(monkeypatch, tmp_path, args,
         assert path == source
         return expected
 
-    monkeypatch.setattr(ade_ledger, operation, {
-        "import_statement_file": fake_statement,
-        "import_statement_detail_file": fake_detail,
-        "import_receipt_file": fake_receipt,
-    }[operation])
+    monkeypatch.setattr(
+        ade_ledger,
+        operation,
+        {
+            "import_statement_file": fake_statement,
+            "import_statement_detail_file": fake_detail,
+            "import_receipt_file": fake_receipt,
+        }[operation],
+    )
     monkeypatch.setattr(ade._runtime, "run_db", lambda factory: asyncio.run(factory()))
     command_args = ["--json", *args]
     if operation == "import_statement_detail_file":

@@ -99,11 +99,15 @@ class CadastralLocationParameters(SQLModel, table=True):
 
     __table_args__ = (
         sa.Index(
-            "uq_location_params_query_id", "query_id", unique=True,
+            "uq_location_params_query_id",
+            "query_id",
+            unique=True,
             postgresql_where=sa.text("query_id IS NOT NULL"),
         ),
         sa.Index(
-            "uq_location_params_inspection_id", "inspection_id", unique=True,
+            "uq_location_params_inspection_id",
+            "inspection_id",
+            unique=True,
             postgresql_where=sa.text("inspection_id IS NOT NULL"),
         ),
     )
@@ -287,9 +291,7 @@ class CadastralLegalEntitySearchProperty(SQLModel, table=True):
             select(CadastralQuery)
             .options(
                 joinedload(CadastralQuery.parameter),
-                joinedload(CadastralQuery.entities).joinedload(
-                    CadastralLegalEntitySearchEntity.properties
-                ),
+                joinedload(CadastralQuery.entities).joinedload(CadastralLegalEntitySearchEntity.properties),
             )
             .where(CadastralQuery.id == query_id)
         )

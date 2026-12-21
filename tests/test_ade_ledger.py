@@ -196,12 +196,18 @@ def test_ade_ledger_migration_round_trips(fresh_db, pg_test_schema):
     from sqlalchemy import create_engine, inspect
 
     schema, _async_dsn, sync_url = pg_test_schema
-    migration_path = Path(__file__).resolve().parent.parent / "alembic" / "versions" / "20261206_ade_statement_ledger.py"
-    charge_projection_path = Path(__file__).resolve().parent.parent / "alembic" / "versions" / "20261207_mortgage_charge_allocation.py"
+    migration_path = (
+        Path(__file__).resolve().parent.parent / "alembic" / "versions" / "20261206_ade_statement_ledger.py"
+    )
+    charge_projection_path = (
+        Path(__file__).resolve().parent.parent / "alembic" / "versions" / "20261207_mortgage_charge_allocation.py"
+    )
     spec = importlib.util.spec_from_file_location("ade_statement_migration", migration_path)
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
-    projection_spec = importlib.util.spec_from_file_location("mortgage_charge_allocation_migration", charge_projection_path)
+    projection_spec = importlib.util.spec_from_file_location(
+        "mortgage_charge_allocation_migration", charge_projection_path
+    )
     projection = importlib.util.module_from_spec(projection_spec)
     projection_spec.loader.exec_module(projection)
     engine = create_engine(sync_url)
@@ -262,7 +268,9 @@ async def test_receipt_allocation_requires_matching_statement_amount_and_preserv
         source_sha256=hashlib.sha256(text.encode()).hexdigest(),
     )
     async with database._get_session_factory()() as session:
-        request_pk = await database._upsert_request(session, "ade-allocation-search", "ipotecaria_persona_fisica", None, None)
+        request_pk = await database._upsert_request(
+            session, "ade-allocation-search", "ipotecaria_persona_fisica", None, None
+        )
         search = MortgageSearch(
             request_id=request_pk,
             inspection_number="T 99999",
@@ -304,7 +312,9 @@ async def test_receipt_allocation_requires_matching_statement_amount_and_preserv
     assert duplicate["duplicate"] is True
     assert duplicate["charge_id"] == allocations[0]["charge_id"]
     async with database._get_session_factory()() as session:
-        charges = list((await session.execute(select(MortgageSearchCharge).order_by(MortgageSearchCharge.id))).scalars())
+        charges = list(
+            (await session.execute(select(MortgageSearchCharge).order_by(MortgageSearchCharge.id))).scalars()
+        )
         assert [(row.kind, row.amount, row.basis) for row in charges] == [
             ("inspection", Decimal("6.40"), "receipt"),
             ("note", Decimal("28.00"), "receipt"),
@@ -361,9 +371,7 @@ async def test_topup_links_only_to_a_validated_matching_pagopa_source_row(fresh_
     await ade_ledger.link_validated_pagopa("201~19/10/2026~RM~0~~", payment_id, linked_by="admin@example.test")
     async with database._get_session_factory()() as session:
         entry = (
-            await session.execute(
-                select(AdeLedgerEntry).where(AdeLedgerEntry.statement_key == "201~19/10/2026~RM~0~~")
-            )
+            await session.execute(select(AdeLedgerEntry).where(AdeLedgerEntry.statement_key == "201~19/10/2026~RM~0~~"))
         ).scalar_one()
         assert entry.pagopa_payment_id == payment_id
         assert entry.linked_by == "admin@example.test"
@@ -380,7 +388,9 @@ async def test_statement_detail_must_identify_search_before_charge_allocation(fr
         source_sha256=hashlib.sha256(html.encode()).hexdigest(),
     )
     async with database._get_session_factory()() as session:
-        request_pk = await database._upsert_request(session, "ade-detail-search", "ipotecaria_persona_fisica", None, None)
+        request_pk = await database._upsert_request(
+            session, "ade-detail-search", "ipotecaria_persona_fisica", None, None
+        )
         search = MortgageSearch(
             request_id=request_pk,
             inspection_number="T 99999",

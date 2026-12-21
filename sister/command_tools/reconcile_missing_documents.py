@@ -71,9 +71,7 @@ async def extraction_counts() -> dict[int, int]:
     engine = _get_engine()
     async with engine.connect() as conn:
         rows = (
-            await conn.execute(
-                text("SELECT document_id, count(*) FROM document_extraction GROUP BY document_id")
-            )
+            await conn.execute(text("SELECT document_id, count(*) FROM document_extraction GROUP BY document_id"))
         ).all()
     await engine.dispose()
     return {r[0]: r[1] for r in rows}

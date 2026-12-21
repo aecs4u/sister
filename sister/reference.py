@@ -138,7 +138,9 @@ async def ensure_lookup(session: AsyncSession, table: str, code: Any, descriptio
             {"c": value, "d": clean(description)},
         )
     else:
-        await session.execute(text(f"INSERT INTO {table} (code) VALUES (:c) ON CONFLICT (code) DO NOTHING"), {"c": value})  # noqa: S608
+        await session.execute(
+            text(f"INSERT INTO {table} (code) VALUES (:c) ON CONFLICT (code) DO NOTHING"), {"c": value}
+        )  # noqa: S608
     return value
 
 
@@ -159,7 +161,9 @@ async def get_or_create_comune(
     must resolve uniquely, with a province sigla used when supplied. When the province is absent, homonyms remain
     unresolved.
     """
-    cache = session.info.setdefault("_comune_cache", {})  # the ISTAT table is static: one lookup per distinct place per save
+    cache = session.info.setdefault(
+        "_comune_cache", {}
+    )  # the ISTAT table is static: one lookup per distinct place per save
     cache_key = (name, province, cadastral_code)
     if cache_key in cache:
         return cache[cache_key]
@@ -193,7 +197,9 @@ async def _resolve_comune(session: AsyncSession, name: Any, province: Any, cadas
 
     if code:
         row = await session.execute(
-            select(IstatMunicipality.numeric_code).where(func.upper(func.trim(IstatMunicipality.cadastral_code)) == code).limit(1)
+            select(IstatMunicipality.numeric_code)
+            .where(func.upper(func.trim(IstatMunicipality.cadastral_code)) == code)
+            .limit(1)
         )
         numeric_code = row.scalar_one_or_none()
         if numeric_code is not None:
@@ -294,7 +300,9 @@ async def get_or_create_subject(
     born = date_of_birth if isinstance(date_of_birth, date) else parse_it_date(date_of_birth)
     birth_comune_id = None
     if clean(birth_municipality) or belfiore_code(birth_municipality_code):
-        birth_comune_id = await get_or_create_comune(session, birth_municipality, birth_province, birth_municipality_code)
+        birth_comune_id = await get_or_create_comune(
+            session, birth_municipality, birth_province, birth_municipality_code
+        )
     birth_municipality_text = place_name(birth_municipality) if birth_comune_id is None else None
     birth_province_code = province_code(birth_province) if birth_municipality_text else None
     sex = (clean(gender) or "").upper()
@@ -304,8 +312,21 @@ async def get_or_create_subject(
         kind = None
 
     cache = session.info.setdefault("_subject_cache", {})
-    subject_key = (code, name, last, first, sex, born, birth_comune_id, birth_municipality_text, birth_province_code, kind)
-    if subject_key in cache:  # the same owner on every property of a result: the update only fills blanks, so once is enough
+    subject_key = (
+        code,
+        name,
+        last,
+        first,
+        sex,
+        born,
+        birth_comune_id,
+        birth_municipality_text,
+        birth_province_code,
+        kind,
+    )
+    if (
+        subject_key in cache
+    ):  # the same owner on every property of a result: the update only fills blanks, so once is enough
         return cache[subject_key]
     existing = None
     if code:
@@ -409,7 +430,9 @@ async def get_or_create_subject_record(
     )
     if found is not None:
         return found.id
-    subject_id = await get_or_create_subject(session, fiscal_code=code, subject_type="legal_entity" if code.isdigit() else None)
+    subject_id = await get_or_create_subject(
+        session, fiscal_code=code, subject_type="legal_entity" if code.isdigit() else None
+    )
     municipality, province = parse_seat(seat_text)
     row = await _one(
         session,
@@ -506,7 +529,9 @@ async def get_or_create_office(session: AsyncSession, name: Any) -> Optional[int
     if value is None:
         return None
     row = await _one(
-        session, "INSERT INTO land_registry_office (name) VALUES (:n) ON CONFLICT (name) DO NOTHING RETURNING id", n=value
+        session,
+        "INSERT INTO land_registry_office (name) VALUES (:n) ON CONFLICT (name) DO NOTHING RETURNING id",
+        n=value,
     )
     if row is None:
         row = await _one(session, "SELECT id FROM land_registry_office WHERE name = :n", n=value)

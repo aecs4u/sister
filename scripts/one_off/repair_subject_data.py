@@ -71,7 +71,13 @@ def build_plan(rows: list[dict], today: date) -> tuple[list[dict], list[dict]]:
     for row in rows:
         changes, row_notes = plan_subject(row, today)
         if changes:
-            plan.append({"id": row["id"], "fiscal_code": row["fiscal_code"], "changes": {k: list(v) for k, v in changes.items()}})
+            plan.append(
+                {
+                    "id": row["id"],
+                    "fiscal_code": row["fiscal_code"],
+                    "changes": {k: list(v) for k, v in changes.items()},
+                }
+            )
         if row_notes:
             notes.append({"id": row["id"], "fiscal_code": row["fiscal_code"], "notes": row_notes})
     return plan, notes
@@ -90,8 +96,14 @@ async def apply_plan(plan: list[dict], *, revert: bool) -> int:
                 wanted, current = (old, new) if revert else (new, old)
                 if column == "date_of_birth":  # the plan carries dd/mm/yyyy text, the column is a date
                     wanted, current = parse_it_date(wanted), parse_it_date(current)
-                assignment, still_holds = _UPDATES[column]  # only touch what still holds the value the plan was made from
-                guard = " AND EXISTS (SELECT 1 FROM comune WHERE cadastral_code = :wanted)" if column == "birth_municipality_code" and wanted else ""
+                assignment, still_holds = _UPDATES[
+                    column
+                ]  # only touch what still holds the value the plan was made from
+                guard = (
+                    " AND EXISTS (SELECT 1 FROM comune WHERE cadastral_code = :wanted)"
+                    if column == "birth_municipality_code" and wanted
+                    else ""
+                )
                 result = await conn.execute(
                     text(f"UPDATE subject SET {assignment} WHERE id = :id AND {still_holds}{guard}"),  # noqa: S608
                     {"wanted": wanted, "current": current, "id": entry["id"]},

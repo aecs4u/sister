@@ -20,7 +20,9 @@ def test_pvp_dsn_uses_selected_sister_connection(monkeypatch):
 
     monkeypatch.delenv("PVP_DATABASE_DSN", raising=False)
     monkeypatch.setenv("DATABASE_DSN", "postgresql://old.invalid/wrong")
-    monkeypatch.setattr(database, "DATABASE_DSN", "postgresql+psycopg://user@localhost/sister?options=-csearch_path%3Dsister")
+    monkeypatch.setattr(
+        database, "DATABASE_DSN", "postgresql+psycopg://user@localhost/sister?options=-csearch_path%3Dsister"
+    )
     target = make_url(auto.pvp_dsn())
     assert target.host == "localhost" and target.username == "user"
     assert target.database == "pvp" and not target.query
@@ -34,11 +36,18 @@ def test_pvp_dsn_preserves_explicit_override(monkeypatch):
 
 def test_pvp_tags_add_one_tag_per_role_and_group_the_rare_ones():
     assert auto.pvp_tags(["DELEGATO"]) == {"PVP", "PVP: delegato"}
-    assert auto.pvp_tags(["delegato", "CUSTODE", "CURATOR"]) == {"PVP", "PVP: delegato", "PVP: custode", "PVP: curatore"}
+    assert auto.pvp_tags(["delegato", "CUSTODE", "CURATOR"]) == {
+        "PVP",
+        "PVP: delegato",
+        "PVP: custode",
+        "PVP: curatore",
+    }
     assert auto.pvp_tags(["LIQUGIU", "LIQUIDAT", "COMMLIQUID", "GESTLIQU"]) == {"PVP", "PVP: liquidatore"}
     assert auto.pvp_tags(["COMMGIU", "COMISIO"]) == {"PVP", "PVP: commissario"}
     assert auto.pvp_tags(["SOGGSPV", "IVG", "", None]) == {"PVP", "PVP: altro"}
-    assert all(len(tag) <= database.SUBJECT_TAG_MAX_LENGTH for tag in {*auto.PVP_ROLE_TAGS.values(), auto.TAG_PVP_OTHER})
+    assert all(
+        len(tag) <= database.SUBJECT_TAG_MAX_LENGTH for tag in {*auto.PVP_ROLE_TAGS.values(), auto.TAG_PVP_OTHER}
+    )
 
 
 @pytest.mark.parametrize(
@@ -123,26 +132,47 @@ async def _exec(sql: str, **params):
 
 
 async def _seed():
-    for code, name in ((ROSSI, "ROSSI MARIO"), (VERDI, "VERDI LUIGI"), (BIANCHI, "BIANCHI LAURA"), (ACME, "ACME SRL"), (BETA, "")):
+    for code, name in (
+        (ROSSI, "ROSSI MARIO"),
+        (VERDI, "VERDI LUIGI"),
+        (BIANCHI, "BIANCHI LAURA"),
+        (ACME, "ACME SRL"),
+        (BETA, ""),
+    ):
         await _exec("INSERT INTO subject (fiscal_code, name) VALUES (:c, :n)", c=code, n=name or code)
         await _exec(
             "INSERT INTO request (request_ref, created_at, responded_at, success, subject_query) VALUES (:r, now(), now(), true, :c)",
-            r=f"soggetto_E_{code}", c=code,
+            r=f"soggetto_E_{code}",
+            c=code,
         )
 
 
 @pytest.mark.usefixtures("fresh_db")
 async def test_auction_owners_are_the_owners_of_pvp_tagged_requests():
     await _seed()
-    await _exec("INSERT INTO request_type (code, label, description) VALUES ('visura_storica', 'V', 'V') ON CONFLICT DO NOTHING")
+    await _exec(
+        "INSERT INTO request_type (code, label, description) VALUES ('visura_storica', 'V', 'V') ON CONFLICT DO NOTHING"
+    )
     for ref, tag, owner in (("pvp_1", "PVP", VERDI), ("other_1", "ALTRO", ROSSI)):
-        request_pk = (await _exec(
-            "INSERT INTO request (request_ref, request_type, created_at, responded_at, success) VALUES (:r, 'visura_storica', now(), now(), true) RETURNING id", r=ref
-        )).scalar_one()
+        request_pk = (
+            await _exec(
+                "INSERT INTO request (request_ref, request_type, created_at, responded_at, success) VALUES (:r, 'visura_storica', now(), now(), true) RETURNING id",
+                r=ref,
+            )
+        ).scalar_one()
         await _exec("INSERT INTO request_tag (request_id, tag) VALUES (:r, :t)", r=request_pk, t=tag)
-        result_pk = (await _exec("INSERT INTO request_result (request_id, result_index) VALUES (:r, 0) RETURNING id", r=request_pk)).scalar_one()
+        result_pk = (
+            await _exec(
+                "INSERT INTO request_result (request_id, result_index) VALUES (:r, 0) RETURNING id", r=request_pk
+            )
+        ).scalar_one()
         subject_pk = (await _exec("SELECT id FROM subject WHERE fiscal_code = :c", c=owner)).scalar_one()
-        await _exec("INSERT INTO result_owner (request_id, result_id, owner_index, subject_id) VALUES (:r, :res, 0, :s)", r=request_pk, res=result_pk, s=subject_pk)
+        await _exec(
+            "INSERT INTO result_owner (request_id, result_id, owner_index, subject_id) VALUES (:r, :res, 0, :s)",
+            r=request_pk,
+            res=result_pk,
+            s=subject_pk,
+        )
     assert await auto.auction_owner_codes([ROSSI, VERDI, BIANCHI]) == {VERDI}
     assert await auto.auction_owner_codes([ROSSI, BIANCHI]) == set()
 
@@ -151,7 +181,9 @@ async def test_auction_owners_are_the_owners_of_pvp_tagged_requests():
 async def test_plan_apply_and_revert_only_touch_what_the_script_added(tmp_path, monkeypatch):
     await _seed()
     path = tmp_path / "politici.md"
-    path.write_text(POLITICIANS.replace("Bianchi Laura", "Totalmente Diverso"), encoding="utf-8")  # a name that disagrees
+    path.write_text(
+        POLITICIANS.replace("Bianchi Laura", "Totalmente Diverso"), encoding="utf-8"
+    )  # a name that disagrees
 
     async def no_pvp(_codes):
         return {ROSSI: {"DELEGATO", "CUSTODE"}}
@@ -159,13 +191,22 @@ async def test_plan_apply_and_revert_only_touch_what_the_script_added(tmp_path, 
     monkeypatch.setattr(auto, "pvp_roles", no_pvp)
     plan, skipped = await auto.build_plan(path, only=("pvp", "politici", "catasto"))
     assert skipped == [{"code": BIANCHI, "archive": "BIANCHI LAURA", "list": "Totalmente Diverso"}]
-    assert plan[("person", ROSSI)] == {"PVP", "PVP: delegato", "PVP: custode", "Politici", "Politici: Regione", "Politici: Comune"}
+    assert plan[("person", ROSSI)] == {
+        "PVP",
+        "PVP: delegato",
+        "PVP: custode",
+        "Politici",
+        "Politici: Regione",
+        "Politici: Comune",
+    }
     assert plan[("person", VERDI)] == {"Politici", "Politici: Regione"}
     assert ("person", BIANCHI) not in plan
     assert plan[("company", BETA)] == {auto.TAG_NOT_IN_CADASTRE}  # no name, no property, one search
     assert ("company", ACME) not in plan  # named
 
-    await database.set_subject_tags("person", VERDI, ["politici", "Mio tag"], "id:someone")  # already there, written by a user
+    await database.set_subject_tags(
+        "person", VERDI, ["politici", "Mio tag"], "id:someone"
+    )  # already there, written by a user
     rows = await auto.new_rows(plan)
     assert {"kind": "person", "code": VERDI, "tag": "Politici"} not in rows  # the user's "politici" counts as present
     assert {"kind": "person", "code": VERDI, "tag": "Politici: Regione"} in rows

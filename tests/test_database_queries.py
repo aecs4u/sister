@@ -23,8 +23,17 @@ from tests.fixtures import (
 )
 
 
-async def _request(request_id, *, tipo="F", provincia="Trieste", comune="TRIESTE", foglio="9", particella="166",
-                   cache_key=None, request_type="visura"):
+async def _request(
+    request_id,
+    *,
+    tipo="F",
+    provincia="Trieste",
+    comune="TRIESTE",
+    foglio="9",
+    particella="166",
+    cache_key=None,
+    request_type="visura",
+):
     await database.save_request(
         request_id=request_id,
         request_type=request_type,
@@ -276,14 +285,16 @@ async def test_find_subject_document_associations_uses_all_normalized_relationsh
     assert "join known_properties" in sql
     assert "coalesce(v.document_type, '') <> 'visura_soggetto'" in sql
     assert found[101]["sources"] == {"subject", "property"}
-    assert found[101]["properties"] == [{
-        "province": "RA",
-        "municipality": "RAVENNA",
-        "section": "RA",
-        "sheet": "103",
-        "parcel": "1714",
-        "subunit": "8",
-    }]
+    assert found[101]["properties"] == [
+        {
+            "province": "RA",
+            "municipality": "RAVENNA",
+            "section": "RA",
+            "sheet": "103",
+            "parcel": "1714",
+            "subunit": "8",
+        }
+    ]
     assert found[202] == {"sources": {"mortgage_party"}, "properties": []}
 
 

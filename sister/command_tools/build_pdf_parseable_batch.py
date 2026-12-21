@@ -172,7 +172,11 @@ def request_for(path: Path, info: dict, names_by_code: dict, municipalities_by_s
             if province:
                 request["provincia"] = province
             historic = name.startswith(("vs_sin_", "vs_sto_"))
-            note = "Fresh SISTER subject JSON; it does not reproduce the PDF's historical snapshot." if historic else "Fresh SISTER subject JSON; source PDF may be a dated export."
+            note = (
+                "Fresh SISTER subject JSON; it does not reproduce the PDF's historical snapshot."
+                if historic
+                else "Fresh SISTER subject JSON; source PDF may be a dated export."
+            )
             return request, note
         if info.get("identificativo"):
             request = {
@@ -199,7 +203,11 @@ def request_for(path: Path, info: dict, names_by_code: dict, municipalities_by_s
         }
         if info.get("subalterno"):
             request["subalterno"] = info["subalterno"]
-        note = "Fresh SISTER property JSON; a historical PDF's original date/period is not replayed." if "_sto_" in name else "Fresh SISTER property JSON."
+        note = (
+            "Fresh SISTER property JSON; a historical PDF's original date/period is not replayed."
+            if "_sto_" in name
+            else "Fresh SISTER property JSON."
+        )
         return request, note
 
     if name.startswith(("mappa_", "elab_plan_")):

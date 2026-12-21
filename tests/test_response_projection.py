@@ -68,8 +68,10 @@ def test_project_response_of_single_property_adopts_top_level_owners():
 
 
 def test_project_response_keeps_top_level_owners_unlinked_for_several_properties():
-    data = {"immobili": [{"Foglio": "1", "Particella": "1"}, {"Foglio": "1", "Particella": "2"}],
-            "intestati": [{"Nominativo": "ROSSI", "Codice fiscale": "RSSMRA70A01H501Z"}]}
+    data = {
+        "immobili": [{"Foglio": "1", "Particella": "1"}, {"Foglio": "1", "Particella": "2"}],
+        "intestati": [{"Nominativo": "ROSSI", "Codice fiscale": "RSSMRA70A01H501Z"}],
+    }
     properties, unlinked, results = database._project_response("r1", "F", data)
 
     assert all(not p.owners for p in properties) and len(unlinked) == 1 and results == []
@@ -92,8 +94,10 @@ def test_project_response_of_subject_query_makes_the_subject_the_owner_of_each_r
 
 def test_project_response_ignores_owner_junk_and_duplicates():
     owner = {"Nominativo": "ROSSI", "Codice fiscale": "RSSMRA70A01H501Z", "Quota": "1/1"}
-    data = {"immobili": [{"Foglio": "1", "Particella": "1"}],
-            "results": [{"result_index": 1, "intestati": [owner, dict(owner), "junk"]}]}
+    data = {
+        "immobili": [{"Foglio": "1", "Particella": "1"}],
+        "results": [{"result_index": 1, "intestati": [owner, dict(owner), "junk"]}],
+    }
     (only,), _, _ = database._project_response("r1", "F", data)
 
     assert len(only.owners) == 1
@@ -104,8 +108,13 @@ def test_project_response_ignores_owner_junk_and_duplicates():
 
 async def _save(request_id: str, data: dict, tipo: str = "F") -> None:
     await database.save_request(
-        request_id=request_id, request_type="visura", tipo_catasto=tipo, provincia="Ravenna", comune="RAVENNA",
-        foglio="103", particella="1714",
+        request_id=request_id,
+        request_type="visura",
+        tipo_catasto=tipo,
+        provincia="Ravenna",
+        comune="RAVENNA",
+        foglio="103",
+        particella="1714",
     )
     await database.save_response(request_id, True, tipo, data=data)
 
@@ -132,8 +141,12 @@ async def test_owner_property_view_input_is_exact_for_a_visura_response():
     await _save("v1", _two_property_visura())
 
     async with database._get_session_factory()() as session:
-        by_result = (await session.execute(text("SELECT count(*) FROM v_property_owner WHERE link_scope = 'result'"))).scalar_one()
-        by_request = (await session.execute(text("SELECT count(*) FROM v_property_owner WHERE link_scope = 'request'"))).scalar_one()
+        by_result = (
+            await session.execute(text("SELECT count(*) FROM v_property_owner WHERE link_scope = 'result'"))
+        ).scalar_one()
+        by_request = (
+            await session.execute(text("SELECT count(*) FROM v_property_owner WHERE link_scope = 'request'"))
+        ).scalar_one()
     assert by_result == 2  # not 2 owners x 2 properties
     assert by_request == 0  # every owner has its result, so the request-wide fallback does not apply
 
@@ -193,8 +206,17 @@ async def test_backfill_relinks_old_rows_and_ties_documents_to_their_response():
 
 
 def test_terreni_row_uses_the_portal_columns_for_area_and_incomes():
-    row = {"Foglio": "101", "Particella": "2", "Qualità": "ENTE URBANO", "Classe": "", "ha": "1", "are": "0", "ca": "24",
-           "Reddito dominicale": "Euro: 12,34", "Reddito agrario": "9,87"}
+    row = {
+        "Foglio": "101",
+        "Particella": "2",
+        "Qualità": "ENTE URBANO",
+        "Classe": "",
+        "ha": "1",
+        "are": "0",
+        "ca": "24",
+        "Reddito dominicale": "Euro: 12,34",
+        "Reddito agrario": "9,87",
+    }
 
     prop, loc, _ = database._property_row("r1", "T", row)
 
@@ -204,21 +226,33 @@ def test_terreni_row_uses_the_portal_columns_for_area_and_incomes():
 
 
 def test_each_row_of_a_mixed_response_keeps_its_own_catasto():
-    data = {"immobili": [{"Foglio": "1", "Particella": "1", "_tipo_catasto": "F"},
-                         {"Foglio": "1", "Particella": "2", "_tipo_catasto": "T"},
-                         {"Foglio": "1", "Particella": "3", "Catasto": "F"}]}
+    data = {
+        "immobili": [
+            {"Foglio": "1", "Particella": "1", "_tipo_catasto": "F"},
+            {"Foglio": "1", "Particella": "2", "_tipo_catasto": "T"},
+            {"Foglio": "1", "Particella": "3", "Catasto": "F"},
+        ]
+    }
 
     props, _, _ = database._project_response("r1", "E", data)
 
     assert [(p.prop["property_type"], p.location["cadastre_type"]) for p in props] == [
-        ("building", "F"), ("land", "T"), ("building", "F")]
+        ("building", "F"),
+        ("land", "T"),
+        ("building", "F"),
+    ]
 
 
 def test_project_response_stores_the_immobili_of_each_owner():
     data = _two_property_visura()
     data["results"][0]["immobili_intestatari"] = [
         {
-            "intestato": {"codice_fiscale": "RSSMRA80A01H501U", "nome": "ROSSI MARIO", "titolarita": "Proprieta'", "quota": "1/2"},
+            "intestato": {
+                "codice_fiscale": "RSSMRA80A01H501U",
+                "nome": "ROSSI MARIO",
+                "titolarita": "Proprieta'",
+                "quota": "1/2",
+            },
             "immobili": [
                 {"Foglio": "7", "Particella": "9", "Sub": "3", "Titolarità": "Proprieta' per 1/1", "provincia": "RA"},
                 {"Foglio": "7", "Particella": "9", "Sub": "3", "Titolarità": "Proprieta' per 1/1", "provincia": "RA"},
@@ -243,8 +277,15 @@ async def test_owner_immobili_reach_the_tables_with_their_own_province_and_owner
         {
             "intestato": {"codice_fiscale": "RSSMRA70A01H501Z", "nome": "ROSSI MARIO", "quota": "1/2"},
             "immobili": [
-                {"Catasto": "F", "Titolarità": "Proprieta' per 1/3", "Ubicazione": "MENFI(AG) CONTRADA GURRA n. SNC Piano T",
-                 "Foglio": "59", "Particella": "627", "Sub": "", "Rendita": "Euro: 93,07"},
+                {
+                    "Catasto": "F",
+                    "Titolarità": "Proprieta' per 1/3",
+                    "Ubicazione": "MENFI(AG) CONTRADA GURRA n. SNC Piano T",
+                    "Foglio": "59",
+                    "Particella": "627",
+                    "Sub": "",
+                    "Rendita": "Euro: 93,07",
+                },
             ],
         }
     ]

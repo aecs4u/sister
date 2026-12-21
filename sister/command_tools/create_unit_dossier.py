@@ -24,8 +24,7 @@ FLOORPLAN = Path(
     "condominio_dante/8/flat-floorplan/floorplan.svg"
 )
 SWEET_HOME_3D = Path(
-    "/data/aecs4u.it/aecs4u-energy/uploads/emanuele.cannizzaro@gmail.com/"
-    "condominio_dante/8/flat-floorplan/flat.sh3d"
+    "/data/aecs4u.it/aecs4u-energy/uploads/emanuele.cannizzaro@gmail.com/" "condominio_dante/8/flat-floorplan/flat.sh3d"
 )
 MODEL_DIR = Path("/mnt/data")
 
@@ -89,11 +88,7 @@ def build_sources(bundle_path: Path) -> list[dict[str, str]]:
             "description": "Archivio con visualizzatore e modello per consultazione offline.",
         },
     ]
-    return [
-        {**entry, "path": str(entry["path"])}
-        for entry in candidates
-        if Path(entry["path"]).is_file()
-    ]
+    return [{**entry, "path": str(entry["path"])} for entry in candidates if Path(entry["path"]).is_file()]
 
 
 def build_offline_bundle(target: Path) -> None:
@@ -182,4 +177,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-

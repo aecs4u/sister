@@ -8,7 +8,7 @@ from sister.command_tools.build_unit_model import Geometry, build_glb, build_svg
 
 def _doc(glb: bytes) -> dict:
     length = struct.unpack("<I", glb[12:16])[0]
-    return json.loads(glb[20:20 + length])
+    return json.loads(glb[20 : 20 + length])
 
 
 def _spec(**extra) -> dict:
@@ -92,8 +92,18 @@ def test_external_stairs_and_window_heights():
     assert geometry.openings[0]["heights"] == (2.05, 2.8)
     doc = _doc(build_glb(geometry))
     nodes = {node["name"]: node for node in doc["nodes"]}
-    assert {"Rampa — muratura", "Rampa — pedate", "Ripiano — muratura", "Parapetto", "Pilastrini", "Vasi in pietra",
-            "Ringhiera", "Arco", "Siepe", "A — volta rampante"} <= set(nodes)
+    assert {
+        "Rampa — muratura",
+        "Rampa — pedate",
+        "Ripiano — muratura",
+        "Parapetto",
+        "Pilastrini",
+        "Vasi in pietra",
+        "Ringhiera",
+        "Arco",
+        "Siepe",
+        "A — volta rampante",
+    } <= set(nodes)
     assert nodes["Siepe"]["extras"]["layer"] == "site"
     # The window piece of the north wall leaves the void between 2.05 and 2.8 m.
     pieces = geometry.wall_pieces(geometry.walls[0])

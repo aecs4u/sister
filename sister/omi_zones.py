@@ -38,7 +38,8 @@ def omi_boundary_features(province: str) -> tuple[dict[str, Any], ...]:
         province_label = province_name(province_sigla) if province_sigla else province.strip()
         collection = zone_boundaries(province_label or province)
         features = tuple(
-            feature for feature in ((collection or {}).get("features") or [])
+            feature
+            for feature in ((collection or {}).get("features") or [])
             if isinstance(feature, dict) and isinstance(feature.get("geometry"), dict)
         )
         if features:
@@ -57,7 +58,8 @@ def omi_boundary_features(province: str) -> tuple[dict[str, Any], ...]:
                 continue
             collection = kmz_to_geojson(path)
             return tuple(
-                feature for feature in ((collection or {}).get("features") or [])
+                feature
+                for feature in ((collection or {}).get("features") or [])
                 if isinstance(feature, dict) and isinstance(feature.get("geometry"), dict)
             )
     except Exception as exc:  # Missing optional geometry must never hide the cadastral map.
@@ -84,10 +86,7 @@ def omi_boundary_geometries(province: str) -> tuple[tuple[dict[str, Any], Any], 
 
 def omi_zone_code(properties: dict[str, Any]) -> str:
     """OMI boundary code from the local KML mirror's property variants."""
-    normalized = {
-        re.sub(r"[^a-z0-9]", "", str(key).lower()): value
-        for key, value in properties.items()
-    }
+    normalized = {re.sub(r"[^a-z0-9]", "", str(key).lower()): value for key, value in properties.items()}
     for key in ("zona", "codzona", "zonaomi", "zonecode", "name"):
         value = normalized.get(key)
         if value is None:
@@ -133,8 +132,10 @@ def omi_zone_ranking(
             continue
         zone_min_x, zone_min_y, zone_max_x, zone_max_y = zone_geometry.bounds
         if (
-            zone_max_x < parcel_min_x or parcel_max_x < zone_min_x
-            or zone_max_y < parcel_min_y or parcel_max_y < zone_min_y
+            zone_max_x < parcel_min_x
+            or parcel_max_x < zone_min_x
+            or zone_max_y < parcel_min_y
+            or parcel_max_y < zone_min_y
         ):
             continue
         zone = omi_zone_code(properties)

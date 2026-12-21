@@ -107,12 +107,10 @@ def normalize_and_validate_json(path: Path, schema_name: str, source_filename: s
 
 async def load_work() -> tuple[list[tuple[str, str, list[Document]]], int, int]:
     async with _get_session_factory()() as session:
-        docs = (await session.execute(
-            select(Document).where(Document.file_format == "PDF")
-        )).scalars().all()
-        existing_rows = (await session.execute(
-            select(DocumentExtraction.document_id, DocumentExtraction.schema_name)
-        )).all()
+        docs = (await session.execute(select(Document).where(Document.file_format == "PDF"))).scalars().all()
+        existing_rows = (
+            await session.execute(select(DocumentExtraction.document_id, DocumentExtraction.schema_name))
+        ).all()
 
     existing = {(document_id, schema_name) for document_id, schema_name in existing_rows}
     grouped: dict[tuple[str, str], list[Document]] = defaultdict(list)

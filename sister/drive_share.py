@@ -40,8 +40,12 @@ def _credentials():
     from google.oauth2.credentials import Credentials
 
     return Credentials(
-        None, refresh_token=refresh_token, token_uri="https://oauth2.googleapis.com/token",
-        client_id=client_id, client_secret=client_secret, scopes=[DRIVE_SCOPE],
+        None,
+        refresh_token=refresh_token,
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=client_id,
+        client_secret=client_secret,
+        scopes=[DRIVE_SCOPE],
     )
 
 
@@ -62,14 +66,19 @@ async def share_report(pdf: bytes, filename: str, recipient: str, *, requested_b
             credentials, folder_name=os.getenv("GDRIVE_FOLDER_NAME", "").strip() or "SISTER report"
         )
         stored = await provider.upload(
-            filename, pdf, "application/pdf", filename=filename,
+            filename,
+            pdf,
+            "application/pdf",
+            filename=filename,
             metadata={"source": "sister", "requested_by": requested_by[:100]},
         )
 
         def grant():  # only this address, as a reader, and no notification from Drive
             provider._get_service().permissions().create(
-                fileId=stored.key, body={"type": "user", "role": "reader", "emailAddress": recipient},
-                sendNotificationEmail=False, fields="id",
+                fileId=stored.key,
+                body={"type": "user", "role": "reader", "emailAddress": recipient},
+                sendNotificationEmail=False,
+                fields="id",
             ).execute()
 
         await provider._run_sync(grant)

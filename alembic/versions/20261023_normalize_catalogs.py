@@ -80,23 +80,16 @@ def _restore_owner_views(definitions: dict[str, str], *, use_catalog: bool) -> N
 
         if use_catalog:
             for field_name in ("right_type", "right_code", "right_description"):
-                definition = definition.replace(
-                    f"{table_alias}.{field_name}", f"right_catalog.{field_name}"
-                )
+                definition = definition.replace(f"{table_alias}.{field_name}", f"right_catalog.{field_name}")
             owner_table = (
-                "sister.ownership_rights"
-                if "LEFT JOIN sister.ownership_rights " in definition
-                else "ownership_rights"
+                "sister.ownership_rights" if "LEFT JOIN sister.ownership_rights " in definition else "ownership_rights"
             )
             catalog_table = (
                 "sister.ownership_right_catalog"
                 if "sister.ownership_rights " in owner_table
                 else "ownership_right_catalog"
             )
-            old_join = (
-                f"LEFT JOIN {owner_table} {table_alias} ON "
-                f"{table_alias}.id = {owner_alias}.right_id"
-            )
+            old_join = f"LEFT JOIN {owner_table} {table_alias} ON " f"{table_alias}.id = {owner_alias}.right_id"
             new_join = (
                 f"{old_join} LEFT JOIN {catalog_table} right_catalog ON "
                 f"right_catalog.id = {table_alias}.right_catalog_id"
@@ -109,17 +102,14 @@ def _restore_owner_views(definitions: dict[str, str], *, use_catalog: bool) -> N
             definition = definition.replace(old_join, new_join, 1)
         else:
             for field_name in ("right_type", "right_code", "right_description"):
-                definition = definition.replace(
-                    f"right_catalog.{field_name}", f"{table_alias}.{field_name}"
-                )
+                definition = definition.replace(f"right_catalog.{field_name}", f"{table_alias}.{field_name}")
             catalog_table = (
                 "sister.ownership_right_catalog"
                 if "LEFT JOIN sister.ownership_right_catalog " in definition
                 else "ownership_right_catalog"
             )
             catalog_join = (
-                f"LEFT JOIN {catalog_table} right_catalog ON "
-                f"right_catalog.id = {table_alias}.right_catalog_id"
+                f"LEFT JOIN {catalog_table} right_catalog ON " f"right_catalog.id = {table_alias}.right_catalog_id"
             )
             if catalog_join not in definition:
                 raise RuntimeError(f"Could not restore ownership-right join in sister.{view_name}")
@@ -180,10 +170,7 @@ def upgrade() -> None:
            FOREIGN KEY (right_catalog_id)
            REFERENCES sister.ownership_right_catalog(id)"""
     )
-    op.execute(
-        "CREATE INDEX ix_ownership_rights_right_catalog_id "
-        "ON sister.ownership_rights (right_catalog_id)"
-    )
+    op.execute("CREATE INDEX ix_ownership_rights_right_catalog_id " "ON sister.ownership_rights (right_catalog_id)")
     op.execute("ALTER TABLE sister.ownership_rights DROP CONSTRAINT IF EXISTS uq_ownership_right")
     op.execute("ALTER TABLE sister.ownership_rights DROP CONSTRAINT IF EXISTS uq_ownership_right_terms")
     op.execute(
@@ -241,10 +228,7 @@ def upgrade() -> None:
     )
 
     for table_name, enum_fields in _enum_trigger_groups().items():
-        args = ", ".join(
-            "'{}', '{}'".format(column_name, enum_name)
-            for column_name, enum_name in enum_fields
-        )
+        args = ", ".join("'{}', '{}'".format(column_name, enum_name) for column_name, enum_name in enum_fields)
         trigger_name = f"trg_enum_catalog_{table_name}"
         op.execute(
             f"""CREATE TRIGGER {trigger_name}
@@ -259,9 +243,7 @@ def upgrade() -> None:
                 ADD CONSTRAINT {constraint_name}
                 FOREIGN KEY ({column_name}) REFERENCES sister.{enum_name}(value) NOT VALID"""
         )
-        op.execute(
-            f"ALTER TABLE sister.{table_name} VALIDATE CONSTRAINT {constraint_name}"
-        )
+        op.execute(f"ALTER TABLE sister.{table_name} VALIDATE CONSTRAINT {constraint_name}")
 
 
 def downgrade() -> None:
@@ -273,9 +255,7 @@ def downgrade() -> None:
 
     for table_name, column_name, _ in ENUM_COLUMNS:
         constraint_name = f"fk_{table_name}_{column_name}_enum"
-        op.execute(
-            f"ALTER TABLE sister.{table_name} DROP CONSTRAINT IF EXISTS {constraint_name}"
-        )
+        op.execute(f"ALTER TABLE sister.{table_name} DROP CONSTRAINT IF EXISTS {constraint_name}")
     for table_name in _enum_trigger_groups():
         trigger_name = f"trg_enum_catalog_{table_name}"
         op.execute(f"DROP TRIGGER IF EXISTS {trigger_name} ON sister.{table_name}")

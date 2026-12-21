@@ -46,11 +46,14 @@ def upgrade() -> None:
         sa.Column("exclude_cancelled_mortgages", sa.String(), nullable=True),
         sa.Column("exclude_unrenewed_transcriptions", sa.String(), nullable=True),
         sa.ForeignKeyConstraint(
-            ["extraction_id"], [f"{schema}.document_extraction.id"],
-            name="fk_mortgage_inspection_summary_extraction", ondelete="CASCADE",
+            ["extraction_id"],
+            [f"{schema}.document_extraction.id"],
+            name="fk_mortgage_inspection_summary_extraction",
+            ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
-            ["request_subject_id"], [f"{schema}.subject.id"],
+            ["request_subject_id"],
+            [f"{schema}.subject.id"],
             name="fk_mortgage_inspection_summary_request_subject",
         ),
         sa.PrimaryKeyConstraint("extraction_id", name="pk_mortgage_inspection_summary"),
@@ -72,22 +75,25 @@ def upgrade() -> None:
         sa.Column("sex", sa.String(), nullable=True),
         sa.Column("national_comune_code", sa.String(), nullable=True),
         sa.ForeignKeyConstraint(
-            ["extraction_id"], [f"{schema}.mortgage_inspection_summary.extraction_id"],
-            name="fk_mortgage_inspection_summary_subject_extraction", ondelete="CASCADE",
+            ["extraction_id"],
+            [f"{schema}.mortgage_inspection_summary.extraction_id"],
+            name="fk_mortgage_inspection_summary_subject_extraction",
+            ondelete="CASCADE",
         ),
         sa.ForeignKeyConstraint(
-            ["subject_id"], [f"{schema}.subject.id"],
+            ["subject_id"],
+            [f"{schema}.subject.id"],
             name="fk_mortgage_inspection_summary_subject_subject",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_mortgage_inspection_summary_subject"),
-        sa.UniqueConstraint(
-            "extraction_id", "ordinal", name="uq_mortgage_inspection_summary_subject_ordinal"
-        ),
+        sa.UniqueConstraint("extraction_id", "ordinal", name="uq_mortgage_inspection_summary_subject_ordinal"),
         schema=schema,
     )
     op.create_index(
         "ix_mortgage_inspection_summary_subject_subject",
-        "mortgage_inspection_summary_subject", ["subject_id"], schema=schema,
+        "mortgage_inspection_summary_subject",
+        ["subject_id"],
+        schema=schema,
     )
 
     op.create_table(
@@ -100,13 +106,13 @@ def upgrade() -> None:
         sa.Column("description", sa.String(), nullable=True),
         sa.Column("additional_information", sa.String(), nullable=True),
         sa.ForeignKeyConstraint(
-            ["extraction_id"], [f"{schema}.mortgage_inspection_summary.extraction_id"],
-            name="fk_mortgage_inspection_summary_period_extraction", ondelete="CASCADE",
+            ["extraction_id"],
+            [f"{schema}.mortgage_inspection_summary.extraction_id"],
+            name="fk_mortgage_inspection_summary_period_extraction",
+            ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_mortgage_inspection_summary_update_period"),
-        sa.UniqueConstraint(
-            "extraction_id", "ordinal", name="uq_mortgage_inspection_summary_period_ordinal"
-        ),
+        sa.UniqueConstraint("extraction_id", "ordinal", name="uq_mortgage_inspection_summary_period_ordinal"),
         schema=schema,
     )
 
@@ -140,19 +146,25 @@ def upgrade() -> None:
         sa.Column("property_comune_code", sa.String(), nullable=True),
         sa.Column("property_location", sa.String(), nullable=True),
         sa.ForeignKeyConstraint(
-            ["extraction_id"], [f"{schema}.mortgage_inspection_summary.extraction_id"],
-            name="fk_mortgage_inspection_summary_formality_extraction", ondelete="CASCADE",
+            ["extraction_id"],
+            [f"{schema}.mortgage_inspection_summary.extraction_id"],
+            name="fk_mortgage_inspection_summary_formality_extraction",
+            ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_mortgage_inspection_summary_formality"),
         sa.UniqueConstraint(
-            "extraction_id", "category_ordinal", "ordinal",
+            "extraction_id",
+            "category_ordinal",
+            "ordinal",
             name="uq_mortgage_inspection_summary_formality_ordinal",
         ),
         schema=schema,
     )
     op.create_index(
         "ix_mortgage_inspection_summary_formality_register",
-        "mortgage_inspection_summary_formality", ["registro_particolare", "registro_generale"], schema=schema,
+        "mortgage_inspection_summary_formality",
+        ["registro_particolare", "registro_generale"],
+        schema=schema,
     )
 
     op.create_table(
@@ -169,13 +181,13 @@ def upgrade() -> None:
         sa.Column("registro_particolare_bis", sa.String(), nullable=True),
         sa.Column("note_type", sa.String(), nullable=True),
         sa.ForeignKeyConstraint(
-            ["formality_id"], [f"{schema}.mortgage_inspection_summary_formality.id"],
-            name="fk_mortgage_inspection_summary_successive_formality", ondelete="CASCADE",
+            ["formality_id"],
+            [f"{schema}.mortgage_inspection_summary_formality.id"],
+            name="fk_mortgage_inspection_summary_successive_formality",
+            ondelete="CASCADE",
         ),
         sa.PrimaryKeyConstraint("id", name="pk_mortgage_inspection_summary_successive_formality"),
-        sa.UniqueConstraint(
-            "formality_id", "ordinal", name="uq_mortgage_inspection_summary_successive_ordinal"
-        ),
+        sa.UniqueConstraint("formality_id", "ordinal", name="uq_mortgage_inspection_summary_successive_ordinal"),
         schema=schema,
     )
 
@@ -185,13 +197,15 @@ def downgrade() -> None:
     op.drop_table("mortgage_inspection_summary_successive_formality", schema=schema)
     op.drop_index(
         "ix_mortgage_inspection_summary_formality_register",
-        table_name="mortgage_inspection_summary_formality", schema=schema,
+        table_name="mortgage_inspection_summary_formality",
+        schema=schema,
     )
     op.drop_table("mortgage_inspection_summary_formality", schema=schema)
     op.drop_table("mortgage_inspection_summary_update_period", schema=schema)
     op.drop_index(
         "ix_mortgage_inspection_summary_subject_subject",
-        table_name="mortgage_inspection_summary_subject", schema=schema,
+        table_name="mortgage_inspection_summary_subject",
+        schema=schema,
     )
     op.drop_table("mortgage_inspection_summary_subject", schema=schema)
     op.drop_table("mortgage_inspection_summary", schema=schema)

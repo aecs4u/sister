@@ -40,18 +40,25 @@ def _auth_process(tmp_path, stored_password, script, clerk_key_var="NEXT_PUBLIC_
 def test_legacy_users_file_is_not_read_at_startup(tmp_path):
     """Accounts live in the canonical ``users`` table; a plaintext legacy file neither blocks startup nor signs anyone in
     (``sister app import-local-users`` skips plaintext entries)."""
-    result = _auth_process(tmp_path, "test-password", """
+    result = _auth_process(
+        tmp_path,
+        "test-password",
+        """
 import sister.main as main
 assert main.app.state.auth_config is not None
 print('STARTUP_IGNORES_LEGACY_FILE')
-""")
+""",
+    )
     assert result.returncode == 0, result.stderr
     assert "STARTUP_IGNORES_LEGACY_FILE" in result.stdout
 
 
 def test_hashed_local_login_works_alongside_clerk(tmp_path):
     # The directory is stubbed with a canonical User row: the real lookup needs the migrated ``users`` table.
-    result = _auth_process(tmp_path, hash_password("test-password"), """
+    result = _auth_process(
+        tmp_path,
+        hash_password("test-password"),
+        """
 from aecs4u_auth import get_password_verify_callback
 from aecs4u_auth.users.models import User
 from fastapi.testclient import TestClient
@@ -81,18 +88,24 @@ assert main.app.state.auth_config.session_cookie_name in good.cookies
 me = client.get('/auth/me')
 assert me.status_code == 200, me.status_code
 print('LOCAL_LOGIN_AND_SESSION_OK')
-""")
+""",
+    )
     assert result.returncode == 0, result.stderr
     assert "LOCAL_LOGIN_AND_SESSION_OK" in result.stdout
 
 
 def test_canonical_clerk_publishable_key_enables_clerk_alongside_local(tmp_path):
     """CLERK_PUBLISHABLE_KEY (canonical) works without the deprecated NEXT_PUBLIC_ alias."""
-    result = _auth_process(tmp_path, hash_password("test-password"), """
+    result = _auth_process(
+        tmp_path,
+        hash_password("test-password"),
+        """
 import sister.main as main
 
 assert main.app.state.auth_config.auth_mode == 'clerk_and_local', main.app.state.auth_config.auth_mode
 print('CANONICAL_CLERK_KEY_OK')
-""", clerk_key_var="CLERK_PUBLISHABLE_KEY")
+""",
+        clerk_key_var="CLERK_PUBLISHABLE_KEY",
+    )
     assert result.returncode == 0, result.stderr
     assert "CANONICAL_CLERK_KEY_OK" in result.stdout

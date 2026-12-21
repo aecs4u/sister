@@ -74,7 +74,9 @@ class RunListStatus:
             except OSError:
                 failed = True
         if failed and not self._warned:
-            print("Avviso: impossibile salvare lo stato amministrativo di run-list; il batch continua.", file=sys.stderr)
+            print(
+                "Avviso: impossibile salvare lo stato amministrativo di run-list; il batch continua.", file=sys.stderr
+            )
             self._warned = True
 
 

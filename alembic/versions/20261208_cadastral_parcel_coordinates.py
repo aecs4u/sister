@@ -36,9 +36,7 @@ def upgrade() -> None:
             "location_source IN ('cadastral_geometry', 'anncsu_address', 'osm_address')",
             name="ck_cadastral_parcel_coordinate_source",
         ),
-        sa.PrimaryKeyConstraint(
-            "cadastral_code", "section", "sheet", "parcel", name="pk_cadastral_parcel_coordinate"
-        ),
+        sa.PrimaryKeyConstraint("cadastral_code", "section", "sheet", "parcel", name="pk_cadastral_parcel_coordinate"),
         schema=schema,
     )
     op.create_index(

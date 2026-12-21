@@ -327,7 +327,9 @@ def _comparable_targets(assets: Iterable[dict[str, Any]]) -> list[dict[str, Any]
                 "area_label": _format_number_it(area) if area is not None else None,
                 "label": label or "Unità catastale",
                 "location_method": (
-                    "raggio indicativo di 3 km" if latitude is not None else "stessa zona OMI" if zone_code else _COMUNE_WIDE
+                    "raggio indicativo di 3 km"
+                    if latitude is not None
+                    else "stessa zona OMI" if zone_code else _COMUNE_WIDE
                 ),
                 "property_types": _quote_property_types(normalized_category),
                 "comune_wide": latitude is None and not zone_code,
@@ -397,7 +399,9 @@ def _quote_valuation(rows: list[Any], *, zone_code: str | None, area: Decimal | 
     zone the quotations of that zone are used, otherwise (or when the zone has none) those of every zone of the comune:
     the range then runs from the lowest minimum to the highest maximum, so it widens instead of guessing a zone.
     """
-    usable = [row for row in rows if _row_decimal(row, "quote_min") is not None and _row_decimal(row, "quote_max") is not None]
+    usable = [
+        row for row in rows if _row_decimal(row, "quote_min") is not None and _row_decimal(row, "quote_max") is not None
+    ]
     if not usable:
         return None
     best_priority = min(int(row["priority"]) for row in usable)
@@ -417,9 +421,11 @@ def _quote_valuation(rows: list[Any], *, zone_code: str | None, area: Decimal | 
     low = min(_row_decimal(row, "quote_min") for row in usable)
     high = max(_row_decimal(row, "quote_max") for row in usable)
     middles = [
-        _row_decimal(row, "quote_med")
-        if _row_decimal(row, "quote_med") is not None
-        else (_row_decimal(row, "quote_min") + _row_decimal(row, "quote_max")) / 2
+        (
+            _row_decimal(row, "quote_med")
+            if _row_decimal(row, "quote_med") is not None
+            else (_row_decimal(row, "quote_min") + _row_decimal(row, "quote_max")) / 2
+        )
         for row in usable
     ]
     middle = _median(middles)
@@ -452,7 +458,9 @@ def _primary_valuation(target: dict[str, Any]) -> dict[str, Any] | None:
     zones (a central ring and a rural zone can differ several times over), so the zone-scoped quotation range leads then.
     """
     quote = target.get("quote_valuation")
-    sales_located = target["sample_size"] >= _MIN_ROBUST_SAMPLE and not target["comune_wide"] and target["estimate_value"]
+    sales_located = (
+        target["sample_size"] >= _MIN_ROBUST_SAMPLE and not target["comune_wide"] and target["estimate_value"]
+    )
     if sales_located:
         method = "transactions"
     elif quote and quote["amounts"][1] is not None:
@@ -477,7 +485,9 @@ def _primary_valuation(target: dict[str, Any]) -> dict[str, Any] | None:
         "value_min": target["estimate_min"],
         "value_max": target["estimate_max"],
         "unit_range": (
-            f"€ {target['price_q25']} – {target['price_q75']}/m²" if target["estimate_min"] and target["price_q25"] else None
+            f"€ {target['price_q25']} – {target['price_q75']}/m²"
+            if target["estimate_min"] and target["price_q25"]
+            else None
         ),
     }
 
@@ -534,7 +544,13 @@ async def valuation_market_evidence(
             "|".join(
                 str(target.get(key) if target.get(key) is not None else "")
                 for key in (
-                    "asset_key", "municipality_code", "category_code", "zone_code", "latitude", "longitude", "area_sqm"
+                    "asset_key",
+                    "municipality_code",
+                    "category_code",
+                    "zone_code",
+                    "latitude",
+                    "longitude",
+                    "area_sqm",
                 )
             )
             for target in comparable_targets
@@ -605,8 +621,7 @@ async def valuation_market_evidence(
         return _empty_result("unavailable", "Riferimenti di mercato temporaneamente non disponibili.")
 
     result_by_code: dict[str, dict[str, Any]] = {
-        code: {"code": code, "name": name, "quotes": [], "sales": []}
-        for code, name in municipalities.items()
+        code: {"code": code, "name": name, "quotes": [], "sales": []} for code, name in municipalities.items()
     }
     for row in quote_rows:
         municipality = result_by_code.get(row["cadastral_code"])

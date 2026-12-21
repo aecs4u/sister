@@ -5,11 +5,14 @@ demo account in the users file:  uv run sister audit sweep | interactions.py | d
 They only read, except demo_purchases.py, which grants/revokes document 1886 to the demo user and leaves a row whose note
 starts with AUDIT (delete it afterwards: delete from document_purchase where note like 'AUDIT%').
 """
+
 import json, re, sys
 from playwright.sync_api import sync_playwright
 import os
+
 BASE = os.getenv("SISTER_URL", "http://localhost:8025")
 USERS_FILE = os.getenv("SISTER_AUDIT_USERS_FILE", "../local_users.txt")  # "user  password" per line; never printed
+
 
 def creds(user):
     for line in open(USERS_FILE, encoding="utf-8"):
@@ -19,6 +22,7 @@ def creds(user):
             if u.casefold() == user.casefold():
                 return u, p
     raise SystemExit("no such user")
+
 
 PROBE = r"""
 () => {
@@ -57,6 +61,7 @@ PROBE = r"""
 }
 """
 
+
 def login(browser, user, viewport=(1440, 900), theme="light"):
     u, p = creds(user)
     ctx = browser.new_context(viewport={"width": viewport[0], "height": viewport[1]})
@@ -66,7 +71,9 @@ def login(browser, user, viewport=(1440, 900), theme="light"):
     banner = page.query_selector("#cookieConsent")
     if banner:
         page.click("#cookieDecline")
-    page.fill("#username", u); page.fill("#password", p); page.press("#password", "Enter")
+    page.fill("#username", u)
+    page.fill("#password", p)
+    page.press("#password", "Enter")
     page.wait_for_url(lambda url: "/auth/login" not in url, timeout=20000)
     page.wait_for_load_state("networkidle")
     return ctx, page

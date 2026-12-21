@@ -84,8 +84,12 @@ class Geometry:
         self.rooms = [self._room(index, item) for index, item in enumerate(spec["rooms"], start=1)]
         # Free-standing pillars (``pillars``: [x0, y0, x1, y1] px) count as wall for the net areas.
         self.pillars = [
-            box(min(self.mx(x0), self.mx(x1)), min(self.my(y0), self.my(y1)),
-                max(self.mx(x0), self.mx(x1)), max(self.my(y0), self.my(y1)))
+            box(
+                min(self.mx(x0), self.mx(x1)),
+                min(self.my(y0), self.my(y1)),
+                max(self.mx(x0), self.mx(x1)),
+                max(self.my(y0), self.my(y1)),
+            )
             for x0, y0, x1, y1 in spec.get("pillars", [])
         ]
         self.wall_area = unary_union([wall["footprint"] for wall in self.walls] + self.pillars)
@@ -110,9 +114,7 @@ class Geometry:
         at = self.my(ay) if horizontal else self.mx(ax)
         # Extend by half the thickness so corners close.
         start, end = start - t / 2, end + t / 2
-        footprint = (
-            box(start, at - t / 2, end, at + t / 2) if horizontal else box(at - t / 2, start, at + t / 2, end)
-        )
+        footprint = box(start, at - t / 2, end, at + t / 2) if horizontal else box(at - t / 2, start, at + t / 2, end)
         return {
             "name": item.get("name", "Muro"),
             "horizontal": horizontal,
@@ -137,15 +139,18 @@ class Geometry:
             raise ValueError(f"Unknown opening kind {kind!r}")
         return {
             "kind": kind,
-            "name": item.get("name") or {"door": "Porta", "sliding": "Porta scorrevole", "window": "Finestra",
-                                         "glazing": "Vetrata"}[kind],
+            "name": item.get("name")
+            or {"door": "Porta", "sliding": "Porta scorrevole", "window": "Finestra", "glazing": "Vetrata"}[kind],
             "horizontal": horizontal,
             "at": convert_across(item["at"]),
             "start": start,
             "end": end,
             "swing": int(item.get("swing", 1)),
             # ``sill`` / ``head`` (m) override the kind's default heights (e.g. a high window over a stair).
-            "heights": (float(item.get("sill", OPENING_HEIGHTS[kind][0])), float(item.get("head", OPENING_HEIGHTS[kind][1]))),
+            "heights": (
+                float(item.get("sill", OPENING_HEIGHTS[kind][0])),
+                float(item.get("head", OPENING_HEIGHTS[kind][1])),
+            ),
             "leaf": item.get("leaf"),
             "hinge": item.get("hinge", "start"),  # side of the range the leaf turns on: start | end
             "frame": item.get("frame"),
@@ -153,9 +158,7 @@ class Geometry:
         }
 
     def _room(self, index: int, item: dict[str, Any]) -> dict[str, Any]:
-        rects = [
-            (self.mx(x0), self.my(y0), self.mx(x1), self.my(y1)) for x0, y0, x1, y1 in item["rects"]
-        ]
+        rects = [(self.mx(x0), self.my(y0), self.mx(x1), self.my(y1)) for x0, y0, x1, y1 in item["rects"]]
         polygon = unary_union([box(*rect) for rect in rects])
         return {
             "id": f"room{index}",
@@ -245,13 +248,19 @@ class GlbBuilder:
         self.material_ids: dict[tuple, int] = {}
         self.uv_repeat: dict[int, float] = {}  # material → metres per texture repeat (textured materials only)
 
-    def material(self, color: str, alpha: float = 1.0, roughness: float = 0.8, metallic: float = 0,
-                 texture: int | None = None) -> int:
+    def material(
+        self, color: str, alpha: float = 1.0, roughness: float = 0.8, metallic: float = 0, texture: int | None = None
+    ) -> int:
         key = (color, alpha, roughness, metallic, texture)
         if key not in self.material_ids:
-            rgb = [int(color[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-            material = {"pbrMetallicRoughness": {"baseColorFactor": [*rgb, alpha], "metallicFactor": metallic,
-                                                 "roughnessFactor": roughness}}
+            rgb = [int(color[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+            material = {
+                "pbrMetallicRoughness": {
+                    "baseColorFactor": [*rgb, alpha],
+                    "metallicFactor": metallic,
+                    "roughnessFactor": roughness,
+                }
+            }
             if texture is not None:
                 material["pbrMetallicRoughness"]["baseColorTexture"] = {"index": texture}
             if alpha < 1:
@@ -264,8 +273,11 @@ class GlbBuilder:
     def texture(self, data: bytes, mime: str = "image/jpeg") -> int:
         """Embed an image (repeat-wrapped) and return its texture index."""
         if "textures" not in self.doc:
-            self.doc.update(images=[], textures=[], samplers=[{"wrapS": 10497, "wrapT": 10497, "magFilter": 9729,
-                                                                "minFilter": 9987}])
+            self.doc.update(
+                images=[],
+                textures=[],
+                samplers=[{"wrapS": 10497, "wrapT": 10497, "magFilter": 9729, "minFilter": 9987}],
+            )
         view = len(self.doc["bufferViews"])
         while len(self.bin) % 4:
             self.bin.append(0)
@@ -339,20 +351,25 @@ class GlbBuilder:
         count = len(positions) // 3
         xs, ys, zs = positions[0::3], positions[1::3], positions[2::3]
         position = self._accessor(
-            self._view(struct.pack(f"<{len(positions)}f", *positions), 34962), 5126, count, "VEC3",
-            min=[min(xs), min(ys), min(zs)], max=[max(xs), max(ys), max(zs)],
+            self._view(struct.pack(f"<{len(positions)}f", *positions), 34962),
+            5126,
+            count,
+            "VEC3",
+            min=[min(xs), min(ys), min(zs)],
+            max=[max(xs), max(ys), max(zs)],
         )
         normal = self._accessor(self._view(struct.pack(f"<{len(normals)}f", *normals), 34962), 5126, count, "VEC3")
-        index = self._accessor(self._view(struct.pack(f"<{len(indices)}I", *indices), 34963), 5125, len(indices),
-                               "SCALAR")
+        index = self._accessor(
+            self._view(struct.pack(f"<{len(indices)}I", *indices), 34963), 5125, len(indices), "SCALAR"
+        )
         attributes = {"POSITION": position, "NORMAL": normal}
         if material in self.uv_repeat:
             # World-space planar mapping on the dominant normal axis: textures keep their real size on every face.
             repeat = self.uv_repeat[material]
             uvs: list[float] = []
             for i in range(count):
-                x, y, z = positions[3 * i:3 * i + 3]
-                nx, ny, nz = (abs(value) for value in normals[3 * i:3 * i + 3])
+                x, y, z = positions[3 * i : 3 * i + 3]
+                nx, ny, nz = (abs(value) for value in normals[3 * i : 3 * i + 3])
                 if ny >= nx and ny >= nz:
                     uvs.extend((x / repeat, z / repeat))
                 elif nx >= nz:
@@ -360,7 +377,8 @@ class GlbBuilder:
                 else:
                     uvs.extend((x / repeat, -y / repeat))
             attributes["TEXCOORD_0"] = self._accessor(
-                self._view(struct.pack(f"<{len(uvs)}f", *uvs), 34962), 5126, count, "VEC2")
+                self._view(struct.pack(f"<{len(uvs)}f", *uvs), 34962), 5126, count, "VEC2"
+            )
         self.doc["meshes"].append(
             {"name": name, "primitives": [{"attributes": attributes, "indices": index, "material": material}]}
         )
@@ -376,8 +394,10 @@ class GlbBuilder:
         total = 12 + 8 + len(payload) + 8 + len(self.bin)
         return (
             struct.pack("<III", 0x46546C67, 2, total)
-            + struct.pack("<I4s", len(payload), b"JSON") + payload
-            + struct.pack("<I4s", len(self.bin), b"BIN\x00") + bytes(self.bin)
+            + struct.pack("<I4s", len(payload), b"JSON")
+            + payload
+            + struct.pack("<I4s", len(self.bin), b"BIN\x00")
+            + bytes(self.bin)
         )
 
 
@@ -391,8 +411,7 @@ def build_glb(geometry: Geometry) -> bytes:
 
         palette = {**PALETTE, **finishes.get("palette", {})}
     wall_material = glb.finish(finishes["wall"]) if finishes and finishes.get("wall") else glb.material("#f2efe8")
-    glass_material = (glb.material(palette["glass"], 0.28, roughness=0.08) if finishes
-                      else glb.material("#9ac4ce", 0.3))
+    glass_material = glb.material(palette["glass"], 0.28, roughness=0.08) if finishes else glb.material("#9ac4ce", 0.3)
     for index, wall in enumerate(geometry.walls, start=1):
         if finishes and wall["type"] == "glazed":
             from .unit_model_finishes import glazed_partition
@@ -421,7 +440,9 @@ def build_glb(geometry: Geometry) -> bytes:
         boxes = [(x0, x1, -0.05, 0.0, y0, y1) for x0, y0, x1, y1 in room["rects"]]
         floor = room["spec"].get("floor") if finishes else None
         glb.add(
-            room["label"], boxes, glb.finish(floor) if floor else glb.material(FLOOR_COLORS.get(room["kind"], "#d0c8bb")),
+            room["label"],
+            boxes,
+            glb.finish(floor) if floor else glb.material(FLOOR_COLORS.get(room["kind"], "#d0c8bb")),
             {"id": room["id"], "area_m2": room["area"], "height_m": room["height"], "kind": room["kind"]},
         )
     if finishes:
@@ -491,8 +512,10 @@ def build_svg(geometry: Geometry) -> str:
             )
     for pillar in getattr(geometry, "pillars", []):
         x0, y0, x1, y1 = (value * cm for value in pillar.bounds)
-        parts.append(f'<rect class="wall" x="{x0:.1f}" y="{y0:.1f}" width="{x1 - x0:.1f}" height="{y1 - y0:.1f}">'
-                     "<title>Pilastro</title></rect>")
+        parts.append(
+            f'<rect class="wall" x="{x0:.1f}" y="{y0:.1f}" width="{x1 - x0:.1f}" height="{y1 - y0:.1f}">'
+            "<title>Pilastro</title></rect>"
+        )
     parts.append('</g><g id="openings">')
     for opening in geometry.openings:
         wall = next((item for item in geometry.walls if opening in geometry.openings_on(item)), None)
@@ -524,7 +547,9 @@ def build_svg(geometry: Geometry) -> str:
             sweep = 1 if (opening["swing"] > 0) == h else 0
             if opening.get("hinge") == "end":
                 sweep = 1 - sweep
-            parts.append(f'<line class="leaf" x1="{hinge[0]:.1f}" y1="{hinge[1]:.1f}" x2="{tip[0]:.1f}" y2="{tip[1]:.1f}"/>')
+            parts.append(
+                f'<line class="leaf" x1="{hinge[0]:.1f}" y1="{hinge[1]:.1f}" x2="{tip[0]:.1f}" y2="{tip[1]:.1f}"/>'
+            )
             parts.append(
                 f'<path class="swing" d="M{tip[0]:.1f},{tip[1]:.1f} A{radius:.1f},{radius:.1f} 0 0 {sweep} '
                 f'{end[0]:.1f},{end[1]:.1f}"/>'
@@ -677,8 +702,12 @@ class DerivedGeometry:
 
     def _stair(self, item: dict[str, Any]) -> dict[str, Any]:
         area = self._rect(item["rect"])
-        return {"area": area, "steps": int(item.get("steps", 9)), "riser": float(item.get("riser", 0.17)),
-                "rise_to": item.get("rise_to", "north")}
+        return {
+            "area": area,
+            "steps": int(item.get("steps", 9)),
+            "riser": float(item.get("riser", 0.17)),
+            "rise_to": item.get("rise_to", "north"),
+        }
 
     def stair_boxes(self, stair: dict[str, Any]) -> list[tuple[float, ...]]:
         x0, y0, x1, y1 = stair["area"].bounds
@@ -711,8 +740,12 @@ def build_glb_derived(geometry: DerivedGeometry) -> bytes:
     wall_material = glb.material("#f2efe8")
     glass_material = glb.material("#9ac4ce", 0.3)
     height = geometry.height
-    glb.add_mesh("Basamento", *prism(geometry.envelope.buffer(0.3, join_style=2), -0.2, -0.05),
-                 glb.material("#bdb6a8"), {"id": "base"})
+    glb.add_mesh(
+        "Basamento",
+        *prism(geometry.envelope.buffer(0.3, join_style=2), -0.2, -0.05),
+        glb.material("#bdb6a8"),
+        {"id": "base"},
+    )
     glb.add_mesh("Muri", *prism(geometry.solid, 0.0, height), wall_material, {"id": "wall1"})
     for index, opening in enumerate(geometry.openings, start=1):
         bottom, top = OPENING_HEIGHTS[opening["kind"]]
@@ -722,11 +755,13 @@ def build_glb_derived(geometry: DerivedGeometry) -> bytes:
             offset = len(positions) // 3
             positions, normals = positions + below[0], normals + below[1]
             indices = indices + [value + offset for value in below[2]]
-        glb.add_mesh(f"{opening['name']} — muratura", positions, normals, indices, wall_material,
-                     {"id": f"wall{index + 1}"})
+        glb.add_mesh(
+            f"{opening['name']} — muratura", positions, normals, indices, wall_material, {"id": f"wall{index + 1}"}
+        )
         if opening["kind"] in {"window", "glazing"}:
-            glb.add_mesh(opening["name"], *prism(opening["area"], bottom, top), glass_material,
-                         {"id": f"opening{index}"})
+            glb.add_mesh(
+                opening["name"], *prism(opening["area"], bottom, top), glass_material, {"id": f"opening{index}"}
+            )
     for index, stair in enumerate(geometry.stairs, start=1):
         glb.add("Scala", geometry.stair_boxes(stair), glb.material("#d9d2c4"), {"id": f"stair{index}"})
     for room in geometry.rooms:
@@ -734,9 +769,16 @@ def build_glb_derived(geometry: DerivedGeometry) -> bytes:
         name = room["label"] + (f" ({room['note']})" if room["note"] else "")
         color = FLOOR_COLORS.get(room["kind"], "#d0c8bb")
         glb.add_mesh(
-            name, *prism(floor, -0.05, 0.0), glb.material(color),
-            {"id": room["id"], "area_m2": room["area"], "height_m": room["height"], "kind": room["kind"],
-             "highlight": room["highlight"]},
+            name,
+            *prism(floor, -0.05, 0.0),
+            glb.material(color),
+            {
+                "id": room["id"],
+                "area_m2": room["area"],
+                "height_m": room["height"],
+                "kind": room["kind"],
+                "highlight": room["highlight"],
+            },
         )
     return glb.to_bytes()
 
@@ -771,13 +813,17 @@ def build_svg_derived(geometry: DerivedGeometry) -> str:
     for room in geometry.rooms:
         fill = PLAN_FILLS.get(room["kind"], "#f2f2f2")
         stroke = f' stroke="{HIGHLIGHT_STROKE}" stroke-width="8"' if room["highlight"] else ""
-        parts.append(f'<path d="{_svg_path(room["net"], cm)}" fill="{fill}"{stroke}>'
-                     f"<title>{html.escape(room['label'])}</title></path>")
+        parts.append(
+            f'<path d="{_svg_path(room["net"], cm)}" fill="{fill}"{stroke}>'
+            f"<title>{html.escape(room['label'])}</title></path>"
+        )
     parts.append('</g><g id="stairs">')
     for stair in geometry.stairs:
         for x0, x1, _bottom, _top, z0, z1 in geometry.stair_boxes(stair):
-            parts.append(f'<rect class="step" fill="none" x="{x0 * cm:.1f}" y="{z0 * cm:.1f}" '
-                         f'width="{(x1 - x0) * cm:.1f}" height="{(z1 - z0) * cm:.1f}"/>')
+            parts.append(
+                f'<rect class="step" fill="none" x="{x0 * cm:.1f}" y="{z0 * cm:.1f}" '
+                f'width="{(x1 - x0) * cm:.1f}" height="{(z1 - z0) * cm:.1f}"/>'
+            )
     parts.append(f'</g><path class="wall" d="{_svg_path(geometry.solid, cm)}"/><g id="openings">')
     for opening in geometry.openings:
         if opening["kind"] in {"window", "glazing"}:
@@ -947,7 +993,7 @@ def build_viewer(geometry: Geometry | DerivedGeometry, glb: bytes, glb_name: str
         '<main><canvas tabindex="0" aria-label="Modello interattivo dell’unità. Frecce per ruotare, più e meno per lo '
         'zoom."></canvas><div id="msg" role="status">Apertura del modello…</div><div id="caption" role="status"></div>'
         '<div id="zoom"><button id="minus" aria-label="Riduci">−</button><button id="plus" aria-label="Ingrandisci">+'
-        '</button></div></main>'
+        "</button></div></main>"
         f'<footer><span class="stat">{stat}</span><span>Trascina per ruotare · Maiusc+trascina per spostare · '
         "Rotella per lo zoom · Clic per identificare un vano</span></footer>"
         f'<script type="application/octet-stream" id="model-data">{base64.b64encode(glb).decode("ascii")}</script>'
@@ -956,7 +1002,9 @@ def build_viewer(geometry: Geometry | DerivedGeometry, glb: bytes, glb_name: str
     )
 
 
-async def render_previews(viewer: Path, out_dir: Path, names: tuple[str, str] = ("preview.png", "preview-top.png")) -> list[str]:
+async def render_previews(
+    viewer: Path, out_dir: Path, names: tuple[str, str] = ("preview.png", "preview-top.png")
+) -> list[str]:
     from playwright.async_api import async_playwright
 
     written = []
@@ -1003,18 +1051,32 @@ def build_manifest(geometry: Geometry | DerivedGeometry, files: dict[str, str], 
             plan[key] = outputs[key]
     entries = [
         plan,
-        {"id": outputs.get("source_id", "planimetria-source"), "file": source["path"],
-         "name": outputs.get("source_name", "Planimetria catastale — scansione"),
-         "content_type": source.get("content_type", "image/jpeg"), "category": "plan",
-         "description": source.get("description", "")},
-        {"id": outputs.get("model_id", "model-glb"), "file": files["glb"],
-         "name": outputs.get("model_name", "Modello 3D — GLB"),
-         "content_type": "model/gltf-binary", "category": "model",
-         "description": outputs.get("model_description",
-                                    "Pareti, vetrate e pavimenti; un nodo per vano con superficie e altezza.")},
-        {"id": outputs.get("viewer_id", "viewer-html"), "file": files["viewer"],
-         "name": outputs.get("viewer_name", "Visualizzatore interattivo 3D"), "content_type": "text/html",
-         "category": "model", "description": "Modello orbitabile con vista dall’alto e identificazione dei vani."},
+        {
+            "id": outputs.get("source_id", "planimetria-source"),
+            "file": source["path"],
+            "name": outputs.get("source_name", "Planimetria catastale — scansione"),
+            "content_type": source.get("content_type", "image/jpeg"),
+            "category": "plan",
+            "description": source.get("description", ""),
+        },
+        {
+            "id": outputs.get("model_id", "model-glb"),
+            "file": files["glb"],
+            "name": outputs.get("model_name", "Modello 3D — GLB"),
+            "content_type": "model/gltf-binary",
+            "category": "model",
+            "description": outputs.get(
+                "model_description", "Pareti, vetrate e pavimenti; un nodo per vano con superficie e altezza."
+            ),
+        },
+        {
+            "id": outputs.get("viewer_id", "viewer-html"),
+            "file": files["viewer"],
+            "name": outputs.get("viewer_name", "Visualizzatore interattivo 3D"),
+            "content_type": "text/html",
+            "category": "model",
+            "description": "Modello orbitabile con vista dall’alto e identificazione dei vani.",
+        },
     ]
     # Optional: the dossier page shows the model as its own 3D tab (a second model needs its own viewer_id).
     for entry in entries[2:]:
@@ -1025,13 +1087,27 @@ def build_manifest(geometry: Geometry | DerivedGeometry, files: dict[str, str], 
             entry["viewer_id"] = outputs["viewer_id"]
     preview_names = files.get("previews", ("preview.png", "preview-top.png"))
     if preview_names[0] in previews:
-        entries.append({"id": outputs.get("preview_id", "model-preview"), "file": preview_names[0],
-                        "name": outputs.get("preview_name", "Anteprima del modello 3D"),
-                        "content_type": "image/png", "category": "preview", "description": "Vista prospettica del modello."})
+        entries.append(
+            {
+                "id": outputs.get("preview_id", "model-preview"),
+                "file": preview_names[0],
+                "name": outputs.get("preview_name", "Anteprima del modello 3D"),
+                "content_type": "image/png",
+                "category": "preview",
+                "description": "Vista prospettica del modello.",
+            }
+        )
     if preview_names[1] in previews:
-        entries.append({"id": outputs.get("top_preview_id", "model-top-preview"), "file": preview_names[1],
-                        "name": outputs.get("top_preview_name", "Anteprima — vista dall’alto"),
-                        "content_type": "image/png", "category": "preview", "description": "Vista dall’alto del modello."})
+        entries.append(
+            {
+                "id": outputs.get("top_preview_id", "model-top-preview"),
+                "file": preview_names[1],
+                "name": outputs.get("top_preview_name", "Anteprima — vista dall’alto"),
+                "content_type": "image/png",
+                "category": "preview",
+                "description": "Vista dall’alto del modello.",
+            }
+        )
     stem = spec.get("stem", spec["id"])
     for entry in entries:
         entry["spec"] = stem
@@ -1040,8 +1116,15 @@ def build_manifest(geometry: Geometry | DerivedGeometry, files: dict[str, str], 
     # What the dossier page weighs as superficie commerciale (DPR 138/98, unit_dossiers.commercial_comparison).
     commercial_kinds = {"storage": "accessory_communicating", "loggia": "balcony"}
     labels = {"storage": "Depositi", "loggia": "Loggia"}
-    components = [{"kind": "main", "name": "Vani principali", "gross_m2": surfaces["gross_main_m2"],
-                   "net_m2": surfaces["net_main_m2"], "note": "Superficie lorda: stanze e muri ricostruiti dalla planimetria."}]
+    components = [
+        {
+            "kind": "main",
+            "name": "Vani principali",
+            "gross_m2": surfaces["gross_main_m2"],
+            "net_m2": surfaces["net_main_m2"],
+            "note": "Superficie lorda: stanze e muri ricostruiti dalla planimetria.",
+        }
+    ]
     for kind in ACCESSORY_WEIGHTS:
         gross = surfaces.get(f"gross_{kind}_m2")
         if gross:
@@ -1055,8 +1138,11 @@ def build_manifest(geometry: Geometry | DerivedGeometry, files: dict[str, str], 
                 f"({cadastral} m²)."
             ),
             "comparison": [
-                {"measurement": "Superficie catastale (lorda, accessori ponderati)",
-                 "floor_plan_m2": surfaces["weighted_m2"], "visura_m2": float(cadastral)},
+                {
+                    "measurement": "Superficie catastale (lorda, accessori ponderati)",
+                    "floor_plan_m2": surfaces["weighted_m2"],
+                    "visura_m2": float(cadastral),
+                },
             ],
             "details": surfaces,
             "commercial_components": components,
@@ -1096,7 +1182,9 @@ def merge_manifest(existing: dict[str, Any] | None, built: dict[str, Any], prima
         return built if primary else {**built, "title": None, "surface_check": None}
     stems = {entry.get("spec") for entry in built["files"]}
     ids = {entry["id"] for entry in built["files"]}
-    kept = [entry for entry in existing.get("files", []) if entry.get("spec") not in stems and entry.get("id") not in ids]
+    kept = [
+        entry for entry in existing.get("files", []) if entry.get("spec") not in stems and entry.get("id") not in ids
+    ]
     merged = {**existing, "files": sorted([*kept, *built["files"]], key=lambda entry: entry.get("spec_order", 0))}
     merged["created_at"] = built["created_at"]
     merged["surfaces_by_spec"] = {**(existing.get("surfaces_by_spec") or {}), **built["surfaces_by_spec"]}
@@ -1118,7 +1206,9 @@ def main(argv: list[str] | None = None) -> int:
     stem = spec.get("stem", spec["id"])
     files = {"svg": f"{stem}_floorplan.svg", "glb": f"{stem}.glb", "viewer": f"{stem}_viewer.html"}
     # One spec per folder keeps the historic preview names; extra specs (own stem) get their own.
-    previews_names = ("preview.png", "preview-top.png") if stem == spec["id"] else (f"{stem}_preview.png", f"{stem}_preview-top.png")
+    previews_names = (
+        ("preview.png", "preview-top.png") if stem == spec["id"] else (f"{stem}_preview.png", f"{stem}_preview-top.png")
+    )
     files["previews"] = previews_names
     glb = build_glb_derived(geometry) if derived else build_glb(geometry)
     svg = build_svg_derived(geometry) if derived else build_svg(geometry)

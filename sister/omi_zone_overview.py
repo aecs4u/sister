@@ -248,33 +248,35 @@ def _normalise_rows(rows: list[Any]) -> list[dict[str, Any]]:
         seen.add(key)
         low, high = parse_number(row["prezzo_min"]), parse_number(row["prezzo_max"])
         rent_low, rent_high = parse_number(row["locazione_min"]), parse_number(row["locazione_max"])
-        quotes.append({
-            "anno": int(row["anno"]),
-            "semestre": int(row["semestre"]),
-            "key": period_key(row["anno"], row["semestre"]),
-            "periodo": period_label(row["anno"], row["semestre"]),
-            "zona": (row["zona"] or "").strip().upper(),
-            "fascia": (row["fascia"] or "").strip().upper(),
-            "descrizione": clean_description(row["zona_descrizione"]),
-            "link_zona": (row["link_zona"] or "").strip(),
-            "comune": (row["comune"] or "").strip(),
-            "provincia": (row["provincia"] or "").strip(),
-            "regione": (row["regione"] or "").strip(),
-            "cod_comune": (row["cod_comune_amm"] or "").strip(),
-            "cod_istat": row["cod_comune_istat"],
-            "cod_tipologia": int(row["cod_tipologia"]) if row["cod_tipologia"] is not None else None,
-            "tipologia": (row["tipologia"] or "").strip(),
-            "stato": state,
-            "prevalente": (row["stato_prevalente"] or "").strip().upper() == "P",
-            "min": low,
-            "max": high,
-            "mid": _mid(low, high),
-            "affitto_min": rent_low,
-            "affitto_max": rent_high,
-            "affitto_mid": _mid(rent_low, rent_high),
-            "superficie": (row["superficie_nl_compravendita"] or "").strip().upper(),
-            "superficie_affitto": (row["superficie_nl_locazione"] or "").strip().upper(),
-        })
+        quotes.append(
+            {
+                "anno": int(row["anno"]),
+                "semestre": int(row["semestre"]),
+                "key": period_key(row["anno"], row["semestre"]),
+                "periodo": period_label(row["anno"], row["semestre"]),
+                "zona": (row["zona"] or "").strip().upper(),
+                "fascia": (row["fascia"] or "").strip().upper(),
+                "descrizione": clean_description(row["zona_descrizione"]),
+                "link_zona": (row["link_zona"] or "").strip(),
+                "comune": (row["comune"] or "").strip(),
+                "provincia": (row["provincia"] or "").strip(),
+                "regione": (row["regione"] or "").strip(),
+                "cod_comune": (row["cod_comune_amm"] or "").strip(),
+                "cod_istat": row["cod_comune_istat"],
+                "cod_tipologia": int(row["cod_tipologia"]) if row["cod_tipologia"] is not None else None,
+                "tipologia": (row["tipologia"] or "").strip(),
+                "stato": state,
+                "prevalente": (row["stato_prevalente"] or "").strip().upper() == "P",
+                "min": low,
+                "max": high,
+                "mid": _mid(low, high),
+                "affitto_min": rent_low,
+                "affitto_max": rent_high,
+                "affitto_mid": _mid(rent_low, rent_high),
+                "superficie": (row["superficie_nl_compravendita"] or "").strip().upper(),
+                "superficie_affitto": (row["superficie_nl_locazione"] or "").strip().upper(),
+            }
+        )
     return quotes
 
 
@@ -366,18 +368,20 @@ def build_zone_overview(rows: list[Any], zona: str) -> dict[str, Any]:
     periods = sorted({q["key"] for q in zone_quotes})
     first_key, last_key = periods[0], periods[-1]
     last_quote = next(q for q in zone_quotes if q["key"] == last_key)
-    overview.update({
-        "fascia": last_quote["fascia"],
-        "descrizione": last_quote["descrizione"],
-        "link_zona": last_quote["link_zona"],
-        "first_period": next(q["periodo"] for q in zone_quotes if q["key"] == first_key),
-        "last_period": last_quote["periodo"],
-        "last_key": last_key,
-        "period_count": len(periods),
-        "gap_periods": [label_from_key(k) for k in range(first_key, last_key + 1) if k not in set(periods)],
-        "discontinued": last_key < newest,
-        "descriptions": _description_changes(zone_quotes),
-    })
+    overview.update(
+        {
+            "fascia": last_quote["fascia"],
+            "descrizione": last_quote["descrizione"],
+            "link_zona": last_quote["link_zona"],
+            "first_period": next(q["periodo"] for q in zone_quotes if q["key"] == first_key),
+            "last_period": last_quote["periodo"],
+            "last_key": last_key,
+            "period_count": len(periods),
+            "gap_periods": [label_from_key(k) for k in range(first_key, last_key + 1) if k not in set(periods)],
+            "discontinued": last_key < newest,
+            "descriptions": _description_changes(zone_quotes),
+        }
+    )
 
     by_typology: dict[int | None, list[dict[str, Any]]] = {}
     for quote in zone_quotes:
@@ -389,30 +393,47 @@ def build_zone_overview(rows: list[Any], zona: str) -> dict[str, Any]:
         state = _reference_state(entries)
         points = {q["key"]: q for q in entries if q["stato"] == state}
         series = [
-            {k: points[key][k] for k in (
-                "periodo", "anno", "semestre", "min", "max", "mid", "affitto_min", "affitto_max", "affitto_mid",
-            )} | {"yield": gross_yield(points[key]["mid"], points[key]["affitto_mid"])}
+            {
+                k: points[key][k]
+                for k in (
+                    "periodo",
+                    "anno",
+                    "semestre",
+                    "min",
+                    "max",
+                    "mid",
+                    "affitto_min",
+                    "affitto_max",
+                    "affitto_mid",
+                )
+            }
+            | {"yield": gross_yield(points[key]["mid"], points[key]["affitto_mid"])}
             for key in sorted(points)
         ]
         last_point = points[max(points)]
         rent_points = {k: v for k, v in points.items() if v["affitto_mid"] is not None}
-        yields = {k: {"mid": gross_yield(v["mid"], v["affitto_mid"]), "periodo": v["periodo"]}
-                  for k, v in points.items() if gross_yield(v["mid"], v["affitto_mid"]) is not None}
-        typologies.append({
-            "code": code,
-            "label": entries[0]["tipologia"],
-            "state": state,
-            "surface": last_point["superficie"],
-            "rent_surface": last_point["superficie_affitto"],
-            "first_period": series[0]["periodo"],
-            "last_period": series[-1]["periodo"],
-            "series": series,
-            "sale": _variations(points, "mid"),
-            "sale_min": _variations(points, "min"),
-            "sale_max": _variations(points, "max"),
-            "rent": _variations(rent_points, "affitto_mid") if rent_points else {},
-            "yield": _variations(yields, "mid") if yields else {},
-        })
+        yields = {
+            k: {"mid": gross_yield(v["mid"], v["affitto_mid"]), "periodo": v["periodo"]}
+            for k, v in points.items()
+            if gross_yield(v["mid"], v["affitto_mid"]) is not None
+        }
+        typologies.append(
+            {
+                "code": code,
+                "label": entries[0]["tipologia"],
+                "state": state,
+                "surface": last_point["superficie"],
+                "rent_surface": last_point["superficie_affitto"],
+                "first_period": series[0]["periodo"],
+                "last_period": series[-1]["periodo"],
+                "series": series,
+                "sale": _variations(points, "mid"),
+                "sale_min": _variations(points, "min"),
+                "sale_max": _variations(points, "max"),
+                "rent": _variations(rent_points, "affitto_mid") if rent_points else {},
+                "yield": _variations(yields, "mid") if yields else {},
+            }
+        )
     overview["typologies"] = typologies
     overview["main_typology"] = typologies[0]["code"] if typologies else None
     overview["latest_quotes"] = _latest_quotes(zone_quotes, last_key)
@@ -444,15 +465,29 @@ def find_successor(overview: dict[str, Any]) -> dict[str, Any] | None:
         tokens = _description_tokens(zone["descrizione"])
         overlap = len(own_tokens & tokens) / len(own_tokens | tokens) if own_tokens | tokens else 0.0
         same_quote = bool(
-            last and last["min"] and last["max"] and zone["min"] and zone["max"]
-            and abs(zone["min"] / last["min"] - 1) <= 0.01 and abs(zone["max"] / last["max"] - 1) <= 0.01
+            last
+            and last["min"]
+            and last["max"]
+            and zone["min"]
+            and zone["max"]
+            and abs(zone["min"] / last["min"] - 1) <= 0.01
+            and abs(zone["max"] / last["max"] - 1) <= 0.01
         )
         if overlap >= 0.4 or (same_quote and overlap >= 0.2):
             score = overlap + (0.5 if same_quote else 0.0)
             if best is None or score > best[0]:
-                best = (score, {"zona": zone["zona"], "descrizione": zone["descrizione"], "periodo": zone["periodo"],
-                                "min": zone["min"], "max": zone["max"], "same_quote": same_quote,
-                                "similarity": round(overlap * 100)})
+                best = (
+                    score,
+                    {
+                        "zona": zone["zona"],
+                        "descrizione": zone["descrizione"],
+                        "periodo": zone["periodo"],
+                        "min": zone["min"],
+                        "max": zone["max"],
+                        "same_quote": same_quote,
+                        "similarity": round(overlap * 100),
+                    },
+                )
     return best[1] if best else None
 
 
@@ -462,10 +497,16 @@ def _zone_list(quotes: list[dict[str, Any]], newest: int) -> list[dict[str, Any]
     for quote in quotes:
         if quote["key"] != newest:
             continue
-        entry = zones.setdefault(quote["zona"], {
-            "zona": quote["zona"], "fascia": quote["fascia"], "descrizione": quote["descrizione"],
-            "periodo": quote["periodo"], "quotes": [],
-        })
+        entry = zones.setdefault(
+            quote["zona"],
+            {
+                "zona": quote["zona"],
+                "fascia": quote["fascia"],
+                "descrizione": quote["descrizione"],
+                "periodo": quote["periodo"],
+                "quotes": [],
+            },
+        )
         entry["quotes"].append(quote)
     result = []
     for zone in sorted(zones.values(), key=lambda z: (z["fascia"], z["zona"])):
@@ -475,13 +516,19 @@ def _zone_list(quotes: list[dict[str, Any]], newest: int) -> list[dict[str, Any]
             quote = next((q for q in candidates if q["prevalente"]), candidates[0] if candidates else None)
             if quote:
                 break
-        result.append({
-            "zona": zone["zona"], "fascia": zone["fascia"], "descrizione": zone["descrizione"],
-            "periodo": zone["periodo"], "tipologia": quote["tipologia"] if quote else "",
-            "min": quote["min"] if quote else None, "max": quote["max"] if quote else None,
-            "affitto_min": quote["affitto_min"] if quote else None,
-            "affitto_max": quote["affitto_max"] if quote else None,
-        })
+        result.append(
+            {
+                "zona": zone["zona"],
+                "fascia": zone["fascia"],
+                "descrizione": zone["descrizione"],
+                "periodo": zone["periodo"],
+                "tipologia": quote["tipologia"] if quote else "",
+                "min": quote["min"] if quote else None,
+                "max": quote["max"] if quote else None,
+                "affitto_min": quote["affitto_min"] if quote else None,
+                "affitto_max": quote["affitto_max"] if quote else None,
+            }
+        )
     return result
 
 
@@ -500,11 +547,14 @@ def _latest_quotes(zone_quotes: list[dict[str, Any]], last_key: int) -> list[dic
     result = []
     for quote in sorted(rows, key=lambda q: (_typology_sort_key(q["cod_tipologia"]), STATE_ORDER.get(q["stato"], 9))):
         before = previous_year.get((quote["cod_tipologia"], quote["stato"]))
-        result.append(quote | {
-            "yield": gross_yield(quote["mid"], quote["affitto_mid"]),
-            "spread": pct_change(quote["max"], quote["min"]),
-            "vs_year": pct_change(quote["mid"], before["mid"]) if before else None,
-        })
+        result.append(
+            quote
+            | {
+                "yield": gross_yield(quote["mid"], quote["affitto_mid"]),
+                "spread": pct_change(quote["max"], quote["min"]),
+                "vs_year": pct_change(quote["mid"], before["mid"]) if before else None,
+            }
+        )
     return result
 
 
@@ -521,9 +571,7 @@ def _history_matrix(typologies: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
-def _zone_comparison(
-    quotes: list[dict[str, Any]], zona: str, last_key: int, typology: int | None
-) -> dict[str, Any]:
+def _zone_comparison(quotes: list[dict[str, Any]], zona: str, last_key: int, typology: int | None) -> dict[str, Any]:
     """The selected zone against the other zones of the comune in the zone's own last published semester."""
     if typology is None:
         return {}
@@ -538,11 +586,20 @@ def _zone_comparison(
         if current is None or (quote["prevalente"] and not current["prevalente"]):
             by_zone[quote["zona"]] = quote
     zones = sorted(by_zone.values(), key=lambda q: (q["mid"] is None, -(q["mid"] or 0)))
-    ranked = [{
-        "zona": q["zona"], "fascia": q["fascia"], "descrizione": q["descrizione"], "min": q["min"], "max": q["max"],
-        "mid": q["mid"], "affitto_mid": q["affitto_mid"], "yield": gross_yield(q["mid"], q["affitto_mid"]),
-        "selected": q["zona"] == zona,
-    } for q in zones]
+    ranked = [
+        {
+            "zona": q["zona"],
+            "fascia": q["fascia"],
+            "descrizione": q["descrizione"],
+            "min": q["min"],
+            "max": q["max"],
+            "mid": q["mid"],
+            "affitto_mid": q["affitto_mid"],
+            "yield": gross_yield(q["mid"], q["affitto_mid"]),
+            "selected": q["zona"] == zona,
+        }
+        for q in zones
+    ]
     comune_mid = [z["mid"] for z in ranked if z["mid"] is not None]
     selected = next((z for z in ranked if z["selected"]), None)
     return {
@@ -553,7 +610,9 @@ def _zone_comparison(
         "rank": (ranked.index(selected) + 1) if selected and selected["mid"] is not None else None,
         "of": len(ranked),
         "comune_mean": sum(comune_mid) / len(comune_mid) if comune_mid else None,
-        "vs_comune": pct_change(selected["mid"], sum(comune_mid) / len(comune_mid)) if selected and comune_mid else None,
+        "vs_comune": (
+            pct_change(selected["mid"], sum(comune_mid) / len(comune_mid)) if selected and comune_mid else None
+        ),
     }
 
 
@@ -602,19 +661,21 @@ def build_zone_benchmarks(
         equal = int(row["equal_count"] or 0)
         selected = result[measure]["selected_mid"]
         percentile = ((below + equal / 2) / count) * 100 if selected is not None else None
-        entries_by_measure[measure].append({
-            "scope": scope,
-            "label": label,
-            "n": count,
-            "sample_label": sample_label,
-            "q1": q1,
-            "mean": mean,
-            "median": median,
-            "q3": q3,
-            "percentile": percentile,
-            "delta_eur": selected - mean if selected is not None else None,
-            "delta_pct": pct_change(selected, mean) if selected is not None else None,
-        })
+        entries_by_measure[measure].append(
+            {
+                "scope": scope,
+                "label": label,
+                "n": count,
+                "sample_label": sample_label,
+                "q1": q1,
+                "mean": mean,
+                "median": median,
+                "q3": q3,
+                "percentile": percentile,
+                "delta_eur": selected - mean if selected is not None else None,
+                "delta_pct": pct_change(selected, mean) if selected is not None else None,
+            }
+        )
 
     for measure, entries in entries_by_measure.items():
         selected = result[measure]["selected_mid"]
@@ -663,9 +724,7 @@ def _annual_means(typology: dict[str, Any]) -> dict[str, dict[int, float]]:
 # ---------------------------------------------------------------------------
 
 
-def build_comparison(
-    annual_sale: dict[int, float], context: dict[str, Any] | None
-) -> dict[str, Any]:
+def build_comparison(annual_sale: dict[int, float], context: dict[str, Any] | None) -> dict[str, Any]:
     """Zone price, ISTAT HPI, IRPEF income and population rebased to 100 on a common base year.
 
     The base is the first year in which the zone price, the HPI and the income all have a value, so the lines start
@@ -701,10 +760,16 @@ def build_comparison(
     for name, values in series.items():
         end = max(year for year in values if base <= year <= last)
         first_value, last_value = values.get(base), values.get(end)
-        table.append({
-            "name": labels[name], "base": first_value, "last": last_value, "last_year": end,
-            "change": pct_change(last_value, first_value), "cagr": cagr(first_value, last_value, end - base),
-        })
+        table.append(
+            {
+                "name": labels[name],
+                "base": first_value,
+                "last": last_value,
+                "last_year": end,
+                "change": pct_change(last_value, first_value),
+                "cagr": cagr(first_value, last_value, end - base),
+            }
+        )
     return {
         "base_year": base,
         "last_year": last,
@@ -723,10 +788,14 @@ def build_affordability(
     for item in sorted(income, key=lambda r: r["year"]):
         price, average = annual_sale.get(item["year"]), item.get("average_income")
         if price and average:
-            rows.append({
-                "year": item["year"], "price": price, "income": float(average),
-                "years_of_income": price * area / float(average),
-            })
+            rows.append(
+                {
+                    "year": item["year"],
+                    "price": price,
+                    "income": float(average),
+                    "years_of_income": price * area / float(average),
+                }
+            )
     return rows
 
 
@@ -787,12 +856,18 @@ async def _fetch_omi(comune: str, zona: str) -> tuple[list[Any], list[Any], list
             if selected.get("zone_found") and typologies:
                 main = typologies[0]
                 point = main["series"][-1]
-                target_row = next((row for row in rows if
-                    (row["zona"] or "").strip().upper() == zona.upper()
-                    and int(row["anno"]) == point["anno"] and int(row["semestre"]) == point["semestre"]
-                    and str(row["cod_tipologia"]) == str(main["code"])
-                    and (row["stato_conservazione"] or "").strip().upper() == main["state"]
-                ), None)
+                target_row = next(
+                    (
+                        row
+                        for row in rows
+                        if (row["zona"] or "").strip().upper() == zona.upper()
+                        and int(row["anno"]) == point["anno"]
+                        and int(row["semestre"]) == point["semestre"]
+                        and str(row["cod_tipologia"]) == str(main["code"])
+                        and (row["stato_conservazione"] or "").strip().upper() == main["state"]
+                    ),
+                    None,
+                )
                 if target_row is not None:
                     if _backing_off("omi-benchmarks"):
                         benchmark_rows = None
@@ -800,10 +875,18 @@ async def _fetch_omi(comune: str, zona: str) -> tuple[list[Any], list[Any], list
                         try:
                             benchmark_rows = await connection.fetch(
                                 _OMI_BENCHMARK_SQL,
-                                target_row["municipality_key"], target_row["province_key"], target_row["region_key"],
-                                point["anno"], point["semestre"], int(main["code"]), main["state"],
-                                target_row["fascia"], target_row["superficie_nl_compravendita"],
-                                target_row["superficie_nl_locazione"], point["mid"], point["affitto_mid"],
+                                target_row["municipality_key"],
+                                target_row["province_key"],
+                                target_row["region_key"],
+                                point["anno"],
+                                point["semestre"],
+                                int(main["code"]),
+                                main["state"],
+                                target_row["fascia"],
+                                target_row["superficie_nl_compravendita"],
+                                target_row["superficie_nl_locazione"],
+                                point["mid"],
+                                point["affitto_mid"],
                             )
                         except Exception as exc:
                             _back_off("omi-benchmarks", exc)
@@ -819,15 +902,19 @@ def _ntn_summary(rows: list[Any]) -> dict[str, Any]:
     for row in rows:
         residential = parse_number(row["ntn_totale"])
         bands = {
-            "fino_50": parse_number(row["ntn_fino_50mq"]), "da_50_a_85": parse_number(row["ntn_50_85mq"]),
-            "da_85_a_115": parse_number(row["ntn_85_115mq"]), "da_115_a_145": parse_number(row["ntn_115_145mq"]),
+            "fino_50": parse_number(row["ntn_fino_50mq"]),
+            "da_50_a_85": parse_number(row["ntn_50_85mq"]),
+            "da_85_a_115": parse_number(row["ntn_85_115mq"]),
+            "da_115_a_145": parse_number(row["ntn_115_145mq"]),
             "oltre_145": parse_number(row["ntn_oltre_145mq"]),
         }
         other = {
-            "uffici": parse_number(row["ntn_uffici"]), "negozi_laboratori": parse_number(row["ntn_negozi_lab"]),
+            "uffici": parse_number(row["ntn_uffici"]),
+            "negozi_laboratori": parse_number(row["ntn_negozi_lab"]),
             "depositi": parse_number(row["ntn_depositi_comm"]),
             "autorimesse": parse_number(row["ntn_depositi_comm_autorimesse"]),
-            "produttivo": parse_number(row["ntn_produttivo"]), "box": parse_number(row["ntn_box"]),
+            "produttivo": parse_number(row["ntn_produttivo"]),
+            "box": parse_number(row["ntn_box"]),
             "pertinenze": parse_number(row["ntn_depositi_pertinenziali"]),
         }
         if residential is None and not any(v is not None for v in other.values()):
@@ -860,7 +947,9 @@ async def _fetch_context(cod_comune: str, cod_istat: Any) -> dict[str, Any] | No
             return []
         rows = await connection.fetch(
             "SELECT reference_year, population FROM istat.comune_population_by_year "
-            "WHERE comune_code = $1 AND population IS NOT NULL ORDER BY reference_year", istat_code)
+            "WHERE comune_code = $1 AND population IS NOT NULL ORDER BY reference_year",
+            istat_code,
+        )
         return [{"year": int(r["reference_year"]), "population": int(r["population"])} for r in rows]
 
     async def income() -> list[dict[str, Any]]:
@@ -869,23 +958,35 @@ async def _fetch_context(cod_comune: str, cod_istat: Any) -> dict[str, Any] | No
             "i.average_income_eur AS italia "
             "FROM mef_irpef.income_average_comune AS c "
             "LEFT JOIN mef_irpef.income_average_italia AS i ON i.anno = c.anno "
-            "WHERE c.codice = $1 ORDER BY c.anno", cod_comune)
-        return [{
-            "year": int(r["anno"]),
-            "average_income": float(r["comune"]) if r["comune"] is not None else None,
-            "taxpayers": int(r["taxpayers"]) if r["taxpayers"] is not None else None,
-            "italy_average_income": float(r["italia"]) if r["italia"] is not None else None,
-        } for r in rows]
+            "WHERE c.codice = $1 ORDER BY c.anno",
+            cod_comune,
+        )
+        return [
+            {
+                "year": int(r["anno"]),
+                "average_income": float(r["comune"]) if r["comune"] is not None else None,
+                "taxpayers": int(r["taxpayers"]) if r["taxpayers"] is not None else None,
+                "italy_average_income": float(r["italia"]) if r["italia"] is not None else None,
+            }
+            for r in rows
+        ]
 
     async def hpi() -> dict[str, Any]:
         rows = await connection.fetch(
             "SELECT measure, year, index FROM serving.istat_house_price_index "
-            "WHERE ref_area = 'IT' AND dwelling_type = 'ALL' AND measure IN ('4', '8') ORDER BY year")
+            "WHERE ref_area = 'IT' AND dwelling_type = 'ALL' AND measure IN ('4', '8') ORDER BY year"
+        )
         return {
-            "index": [{"year": int(r["year"]), "index": float(r["index"])}
-                      for r in rows if r["measure"] == "4" and r["index"] is not None],
-            "change": [{"year": int(r["year"]), "change": float(r["index"])}
-                       for r in rows if r["measure"] == "8" and r["index"] is not None],
+            "index": [
+                {"year": int(r["year"]), "index": float(r["index"])}
+                for r in rows
+                if r["measure"] == "4" and r["index"] is not None
+            ],
+            "change": [
+                {"year": int(r["year"]), "change": float(r["index"])}
+                for r in rows
+                if r["measure"] == "8" and r["index"] is not None
+            ],
         }
 
     async def nuts3() -> dict[str, Any]:
@@ -893,19 +994,27 @@ async def _fetch_context(cod_comune: str, cod_istat: Any) -> dict[str, Any] | No
         if istat_code:
             code = await connection.fetchval(
                 "SELECT nuts3 FROM istat.comune_nuts_by_year WHERE comune_code = $1 "
-                "ORDER BY reference_year DESC LIMIT 1", istat_code)
+                "ORDER BY reference_year DESC LIMIT 1",
+                istat_code,
+            )
         if not code:
             return {}
         population_rows = await connection.fetch(
             "SELECT year, population FROM eurostat.eurostat_nuts3_population "
-            "WHERE nuts_code = $1 AND sex = 'T' AND age = 'TOTAL' AND population IS NOT NULL ORDER BY year", code)
+            "WHERE nuts_code = $1 AND sex = 'T' AND age = 'TOTAL' AND population IS NOT NULL ORDER BY year",
+            code,
+        )
         gdp_rows = await connection.fetch(
             "SELECT year, gdp FROM eurostat.eurostat_regional_gdp "
-            "WHERE nuts_code = $1 AND unit = 'EUR_HAB' AND gdp IS NOT NULL ORDER BY year", code)
+            "WHERE nuts_code = $1 AND unit = 'EUR_HAB' AND gdp IS NOT NULL ORDER BY year",
+            code,
+        )
         demography_rows = await connection.fetch(
             "SELECT year, indic_de, value FROM eurostat.eurostat_migration "
             "WHERE nuts_code = $1 AND indic_de IN ('GBIRTHRT', 'GDEATHRT', 'CNMIGRATRT') AND value IS NOT NULL "
-            "ORDER BY year", code)
+            "ORDER BY year",
+            code,
+        )
         demography: dict[int, dict[str, float]] = {}
         for row in demography_rows:
             demography.setdefault(int(row["year"]), {})[row["indic_de"]] = float(row["value"])
@@ -999,8 +1108,10 @@ async def _fetch_payload(code: str, zone: str) -> dict[str, Any]:
     """Raw OMI rows, benchmarks, NTN and stats context as plain JSON-able data (what the cache stores)."""
     rows, ntn_rows, benchmark_rows = await _fetch_omi(code, zone)
     payload: dict[str, Any] = {
-        "format": CACHE_FORMAT, "saved_at": time.time(),
-        "rows": [_jsonable(dict(row)) for row in rows], "ntn": [_jsonable(dict(row)) for row in ntn_rows],
+        "format": CACHE_FORMAT,
+        "saved_at": time.time(),
+        "rows": [_jsonable(dict(row)) for row in rows],
+        "ntn": [_jsonable(dict(row)) for row in ntn_rows],
         "benchmarks": [_jsonable(dict(row)) for row in benchmark_rows] if benchmark_rows is not None else None,
         "context": None,
     }
@@ -1017,8 +1128,10 @@ def _assemble(payload: dict[str, Any], zone: str, code: str, stale: bool) -> dic
         return overview
     saved_at = float(payload.get("saved_at", 0))
     overview["cache"] = {
-        "saved_at": saved_at, "age_days": max(time.time() - saved_at, 0.0) / 86400.0,
-        "ttl_days": cache_ttl_seconds() / 86400.0, "stale": stale,
+        "saved_at": saved_at,
+        "age_days": max(time.time() - saved_at, 0.0) / 86400.0,
+        "ttl_days": cache_ttl_seconds() / 86400.0,
+        "stale": stale,
     }
     overview["ntn"] = _ntn_summary(payload.get("ntn", []))
     context = payload.get("context")
@@ -1026,16 +1139,30 @@ def _assemble(payload: dict[str, Any], zone: str, code: str, stale: bool) -> dic
     if overview.get("zone_found"):
         main = overview.get("typologies", [None])[0]
         point = main["series"][-1] if main and main.get("series") else {}
-        raw_target = next((row for row in payload["rows"] if
-            (row.get("zona") or "").strip().upper() == zone.upper()
-            and row.get("anno") == point.get("anno") and row.get("semestre") == point.get("semestre")
-            and str(row.get("cod_tipologia")) == str(main.get("code"))
-            and (row.get("stato_conservazione") or "").strip().upper() == main.get("state")
-        ), {}) if main else {}
+        raw_target = (
+            next(
+                (
+                    row
+                    for row in payload["rows"]
+                    if (row.get("zona") or "").strip().upper() == zone.upper()
+                    and row.get("anno") == point.get("anno")
+                    and row.get("semestre") == point.get("semestre")
+                    and str(row.get("cod_tipologia")) == str(main.get("code"))
+                    and (row.get("stato_conservazione") or "").strip().upper() == main.get("state")
+                ),
+                {},
+            )
+            if main
+            else {}
+        )
         overview["benchmarks"] = build_zone_benchmarks(
-            payload.get("benchmarks"), point.get("mid"), point.get("affitto_mid"),
-            fascia=raw_target.get("fascia") or overview.get("fascia", ""), period=point.get("periodo", ""),
-            tipologia=main.get("label", "") if main else "", stato=main.get("state", "") if main else "",
+            payload.get("benchmarks"),
+            point.get("mid"),
+            point.get("affitto_mid"),
+            fascia=raw_target.get("fascia") or overview.get("fascia", ""),
+            period=point.get("periodo", ""),
+            tipologia=main.get("label", "") if main else "",
+            stato=main.get("state", "") if main else "",
         )
         annual = (overview.get("annual") or {}).get("sale", {})
         overview["comparison_chart"] = build_comparison(annual, context)
@@ -1079,15 +1206,22 @@ def overview_chart_data(overview: dict[str, Any]) -> dict[str, Any]:
     context = overview.get("context") or {}
     comparison = overview.get("comparison") or {}
     return {
-        "typologies": [{
-            "code": t["code"], "label": t["label"], "state": t["state"],
-            "labels": [p["periodo"] for p in t["series"]],
-            "min": [p["min"] for p in t["series"]], "max": [p["max"] for p in t["series"]],
-            "mid": [p["mid"] for p in t["series"]],
-            "rent_min": [p["affitto_min"] for p in t["series"]], "rent_max": [p["affitto_max"] for p in t["series"]],
-            "rent_mid": [p["affitto_mid"] for p in t["series"]],
-            "yield": [p["yield"] for p in t["series"]],
-        } for t in overview.get("typologies", [])],
+        "typologies": [
+            {
+                "code": t["code"],
+                "label": t["label"],
+                "state": t["state"],
+                "labels": [p["periodo"] for p in t["series"]],
+                "min": [p["min"] for p in t["series"]],
+                "max": [p["max"] for p in t["series"]],
+                "mid": [p["mid"] for p in t["series"]],
+                "rent_min": [p["affitto_min"] for p in t["series"]],
+                "rent_max": [p["affitto_max"] for p in t["series"]],
+                "rent_mid": [p["affitto_mid"] for p in t["series"]],
+                "yield": [p["yield"] for p in t["series"]],
+            }
+            for t in overview.get("typologies", [])
+        ],
         "main_typology": overview.get("main_typology"),
         "comparison": overview.get("comparison_chart") or {},
         "zones": [

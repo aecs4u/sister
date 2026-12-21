@@ -44,16 +44,12 @@ def _read_json(path: Path) -> dict[str, Any]:
     return value
 
 
-
-
 def _string(value: Any) -> str | None:
     return None if value is None else str(value)
 
 
-
 def _date(value: Any):
     return parse_it_date(value)
-
 
 
 def _datetime(value: Any):
@@ -95,27 +91,21 @@ async def import_extraction(document_id: int, structured_path: Path) -> int:
     run = _read_json(run_path) if run_path.is_file() else {}
     schema_name = str(provenance.get("schema_name") or "ocular_structured")
     source_file = Path(str(data.get("source_file") or "")).name
-    is_mortgage_inspection = schema_name == "ispezione_ipotecaria_schema" or (
-        "ispezione" in data and "nota" in data
-    )
+    is_mortgage_inspection = schema_name == "ispezione_ipotecaria_schema" or ("ispezione" in data and "nota" in data)
     schema_metadata = provenance.get("schema_metadata") or {}
     schema_version = data.get("$schema_version") or schema_metadata.get("version")
     workflow_id = run.get("workflow_id") or run.get("mode")
 
     session_factory = _get_session_factory()
     async with session_factory() as session:
-        document = (await session.execute(
-            select(Document).where(Document.id == document_id)
-        )).scalar_one_or_none()
+        document = (await session.execute(select(Document).where(Document.id == document_id))).scalar_one_or_none()
         if document is None:
             raise ValueError(f"Sister document {document_id} does not exist")
         if source_file and Path(document.file_name or "").name != source_file:
             output_root_hash = structured_path.parents[1].name
             stored_path = document_file_path(document.file_name)
             content_hash_matches = (
-                stored_path
-                and Path(stored_path).is_file()
-                and output_root_hash == _file_hash_prefix(Path(stored_path))
+                stored_path and Path(stored_path).is_file() and output_root_hash == _file_hash_prefix(Path(stored_path))
             )
             if not content_hash_matches:
                 raise ValueError(
@@ -123,20 +113,26 @@ async def import_extraction(document_id: int, structured_path: Path) -> int:
                     f"{document.file_name!r} or its content hash"
                 )
 
-        extraction = (await session.execute(
-            select(DocumentExtraction).where(
-                DocumentExtraction.document_id == document_id,
-                DocumentExtraction.schema_name == schema_name,
-                DocumentExtraction.run_id == run_id,
+        extraction = (
+            await session.execute(
+                select(DocumentExtraction).where(
+                    DocumentExtraction.document_id == document_id,
+                    DocumentExtraction.schema_name == schema_name,
+                    DocumentExtraction.run_id == run_id,
+                )
             )
-        )).scalar_one_or_none()
+        ).scalar_one_or_none()
         if extraction is None:
             extraction = DocumentExtraction(document_id=document_id, schema_name=schema_name, run_id=run_id)
             session.add(extraction)
             await session.flush()
         else:
-            await session.execute(delete(MortgageInspectionProperty).where(MortgageInspectionProperty.inspection_id == extraction.id))
-            await session.execute(delete(MortgageInspectionParty).where(MortgageInspectionParty.inspection_id == extraction.id))
+            await session.execute(
+                delete(MortgageInspectionProperty).where(MortgageInspectionProperty.inspection_id == extraction.id)
+            )
+            await session.execute(
+                delete(MortgageInspectionParty).where(MortgageInspectionParty.inspection_id == extraction.id)
+            )
             await session.execute(delete(MortgageInspection).where(MortgageInspection.extraction_id == extraction.id))
 
         extraction.provider = provenance.get("provider")
@@ -148,12 +144,12 @@ async def import_extraction(document_id: int, structured_path: Path) -> int:
         session.add(extraction)
         await session.flush()
         extraction_id = extraction.id
-        await session.execute(delete(DocumentExtractionPayload).where(DocumentExtractionPayload.extraction_id == extraction_id))
+        await session.execute(
+            delete(DocumentExtractionPayload).where(DocumentExtractionPayload.extraction_id == extraction_id)
+        )
         session.add(DocumentExtractionPayload(extraction_id=extraction_id, structured_data=data))
 
-        has_note_payload = any(
-            isinstance(data.get(key), dict) and bool(data.get(key)) for key in ("ispezione", "nota")
-        )
+        has_note_payload = any(isinstance(data.get(key), dict) and bool(data.get(key)) for key in ("ispezione", "nota"))
         await project_note_data(
             session,
             extraction_id,

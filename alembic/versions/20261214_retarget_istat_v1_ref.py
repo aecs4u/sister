@@ -25,9 +25,7 @@ _KNOWN_OLD_SCHEMAS = {"istat_ref_v1", "stats_export"}
 
 def _istat_schema() -> str:
     options = op.get_context().opts
-    return options.get("istat_schema") or os.getenv(
-        "DATABASE_ISTAT_SCHEMA", os.getenv("DATABASE_SCHEMA", "sister")
-    )
+    return options.get("istat_schema") or os.getenv("DATABASE_ISTAT_SCHEMA", os.getenv("DATABASE_SCHEMA", "sister"))
 
 
 def _foreign_table(bind, schema: str) -> tuple[str | None, dict[str, str]]:
@@ -67,17 +65,14 @@ def upgrade() -> None:
 
     quoted_schema = bind.dialect.identifier_preparer.quote_schema(schema)
     bind.exec_driver_sql(
-        f"ALTER FOREIGN TABLE {quoted_schema}.ft_municipalities "
-        f"OPTIONS (SET schema_name '{_TARGET_SCHEMA}')"
+        f"ALTER FOREIGN TABLE {quoted_schema}.ft_municipalities " f"OPTIONS (SET schema_name '{_TARGET_SCHEMA}')"
     )
 
 
 def downgrade() -> None:
     bind = op.get_bind()
     relkind, options = _foreign_table(bind, _istat_schema())
-    if relkind != "f" or (
-        options.get("schema_name"), options.get("table_name")
-    ) in {
+    if relkind != "f" or (options.get("schema_name"), options.get("table_name")) in {
         (schema, _TABLE_NAME) for schema in _KNOWN_OLD_SCHEMAS
     }:
         return

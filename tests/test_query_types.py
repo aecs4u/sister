@@ -523,9 +523,7 @@ class TestIspezioneIpotecariaEndpoint:
     async def test_auto_confirm_true_does_not_authorize_paid_inspection(self, main_module):
         service = main_module.VisuraService()
         service.processing = True
-        request = main_module.IspezioneIpotecariaInput(
-            search_type="immobile", province="Roma", auto_confirm=True
-        )
+        request = main_module.IspezioneIpotecariaInput(search_type="immobile", province="Roma", auto_confirm=True)
 
         response = await main_module.richiedi_ispezione_ipotecaria(request, service)
         payload = json.loads(response.body)

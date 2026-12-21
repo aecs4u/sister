@@ -17,8 +17,16 @@ from pathlib import Path
 from sister.building_kmz import build_kmz, fetch_buildings
 
 
-def run(*, lat: float, lng: float, radius: int = 80, name: str = "Edificio", nearest: int = 3,
-        osm_json: Path | None = None, out: Path) -> int:
+def run(
+    *,
+    lat: float,
+    lng: float,
+    radius: int = 80,
+    name: str = "Edificio",
+    nearest: int = 3,
+    osm_json: Path | None = None,
+    out: Path,
+) -> int:
     """Build a KMZ from a saved Overpass response or a live building lookup."""
     if osm_json:
         data = json.loads(osm_json.read_text())

@@ -27,11 +27,32 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # keys that change with every run without saying anything about the cadastre
-_VOLATILE = {"page_visits", "timestamp", "downloaded_pdfs", "elapsed", "elapsed_seconds", "screenshot_url", "documents_pending",
-             "documents_unconfirmed", "needs_human"}
-_STATE_COLUMNS = ("property_type", "category", "cadastral_class", "consistency_value", "consistency_unit", "census_zone",
-                  "land_quality", "area_sqm", "income_eur", "dominical_income_eur", "agricultural_income_eur", "address",
-                  "partita")
+_VOLATILE = {
+    "page_visits",
+    "timestamp",
+    "downloaded_pdfs",
+    "elapsed",
+    "elapsed_seconds",
+    "screenshot_url",
+    "documents_pending",
+    "documents_unconfirmed",
+    "needs_human",
+}
+_STATE_COLUMNS = (
+    "property_type",
+    "category",
+    "cadastral_class",
+    "consistency_value",
+    "consistency_unit",
+    "census_zone",
+    "land_quality",
+    "area_sqm",
+    "income_eur",
+    "dominical_income_eur",
+    "agricultural_income_eur",
+    "address",
+    "partita",
+)
 
 
 def _stable(value: Any) -> Any:
@@ -53,7 +74,9 @@ def content_hash(data: Any) -> Optional[str]:
 
 
 def state_hash(state: dict[str, Any]) -> str:
-    return hashlib.sha256(json.dumps({k: _stable(state.get(k)) for k in _STATE_COLUMNS}, sort_keys=True, default=str).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps({k: _stable(state.get(k)) for k in _STATE_COLUMNS}, sort_keys=True, default=str).encode()
+    ).hexdigest()
 
 
 def _has_state(state: dict[str, Any]) -> bool:
@@ -78,10 +101,17 @@ def subject_search_is_complete(data: dict, cadastre_type: Optional[str]) -> bool
     return True
 
 
-async def collect_observations(session: AsyncSession, cadastre_type: str, data: dict, request_unit: Any = None) -> list[dict]:
+async def collect_observations(
+    session: AsyncSession, cadastre_type: str, data: dict, request_unit: Any = None
+) -> list[dict]:
     """The units an answer shows, with their state and owners as ids (the same lookups as the response projection)."""
     from .database import _project_response, _property_columns, _resolve_subject
-    from .reference import fiscal_code_key, get_or_create_cadastral_unit, get_or_create_right, get_or_create_subject_record
+    from .reference import (
+        fiscal_code_key,
+        get_or_create_cadastral_unit,
+        get_or_create_right,
+        get_or_create_subject_record,
+    )
 
     properties, _unlinked, _results = _project_response("", cadastre_type, data)
     observations = []
@@ -107,14 +137,23 @@ async def collect_observations(session: AsyncSession, cadastre_type: str, data: 
             if subject_id is None:
                 continue
             right_id = await get_or_create_right(session, **right_fields) if right_fields else None
-            same_code = projected.record and fiscal_code_key(subject_fields.get("fiscal_code")) == projected.record["fiscal_code"]
+            same_code = (
+                projected.record
+                and fiscal_code_key(subject_fields.get("fiscal_code")) == projected.record["fiscal_code"]
+            )
             owners.add((subject_id, right_id, record_id if same_code else None))
-        observations.append({"unit_id": unit_id, "state": state, "owners": owners, "owners_complete": projected.owners_complete})
+        observations.append(
+            {"unit_id": unit_id, "state": state, "owners": owners, "owners_complete": projected.owners_complete}
+        )
     return observations
 
 
 async def _open_period(session, table: str, where: str, params: dict):
-    return (await session.execute(text(f"SELECT * FROM {table} WHERE ended_at IS NULL AND {where}"), params)).mappings().first()  # noqa: S608
+    return (
+        (await session.execute(text(f"SELECT * FROM {table} WHERE ended_at IS NULL AND {where}"), params))
+        .mappings()
+        .first()
+    )  # noqa: S608
 
 
 async def _extend(session, table: str, period_id: int, request_pk: int, at: datetime) -> None:
@@ -131,7 +170,9 @@ async def _close(session, table: str, period_ids: list[int], request_pk: int, at
     if not period_ids:
         return 0
     await session.execute(
-        text(f"UPDATE {table} SET ended_at = :at, ended_request_id = :r WHERE id = ANY(:ids) AND ended_at IS NULL"),  # noqa: S608
+        text(
+            f"UPDATE {table} SET ended_at = :at, ended_request_id = :r WHERE id = ANY(:ids) AND ended_at IS NULL"
+        ),  # noqa: S608
         {"at": at, "r": request_pk, "ids": period_ids},
     )
     return len(period_ids)
@@ -146,7 +187,14 @@ async def record_observations(
     subject_complete: bool = False,
 ) -> dict[str, int]:
     """Apply one answer to the history tables. Returns counts (opened, extended, closed) for ownership and states."""
-    stats = {"owner_opened": 0, "owner_extended": 0, "owner_closed": 0, "state_opened": 0, "state_extended": 0, "state_closed": 0}
+    stats = {
+        "owner_opened": 0,
+        "owner_extended": 0,
+        "owner_closed": 0,
+        "state_opened": 0,
+        "state_extended": 0,
+        "state_closed": 0,
+    }
     period = {"at": observed_at, "r": request_pk}
 
     # property states: one open period per unit
@@ -161,15 +209,35 @@ async def record_observations(
             stats["state_extended"] += 1
             continue
         if current:
-            stats["state_closed"] += await _close(session, "property_state_history", [current["id"]], request_pk, observed_at)
-        values = {k: state.get(k) for k in ("property_type", "category", "cadastral_class", "consistency_value", "consistency_unit",
-                                             "census_zone", "land_quality", "area_sqm", "income_eur", "dominical_income_eur",
-                                             "agricultural_income_eur", "address", "partita")}
+            stats["state_closed"] += await _close(
+                session, "property_state_history", [current["id"]], request_pk, observed_at
+            )
+        values = {
+            k: state.get(k)
+            for k in (
+                "property_type",
+                "category",
+                "cadastral_class",
+                "consistency_value",
+                "consistency_unit",
+                "census_zone",
+                "land_quality",
+                "area_sqm",
+                "income_eur",
+                "dominical_income_eur",
+                "agricultural_income_eur",
+                "address",
+                "partita",
+            )
+        }
         await session.execute(
             text(
-                "INSERT INTO property_state_history (cadastral_unit_id, state_hash, " + ", ".join(values) + ", first_seen_at, "
+                "INSERT INTO property_state_history (cadastral_unit_id, state_hash, "
+                + ", ".join(values)
+                + ", first_seen_at, "
                 "first_request_id, last_seen_at, last_request_id, seen_count) VALUES (:u, :h, "
-                + ", ".join(f":{k}" for k in values) + ", :at, :r, :at, :r, 1)"
+                + ", ".join(f":{k}" for k in values)
+                + ", :at, :r, :at, :r, 1)"
             ),
             {"u": obs["unit_id"], "h": digest, **values, **period},
         )
@@ -182,7 +250,8 @@ async def record_observations(
     for unit_id, owners in seen_by_unit.items():
         for subject_id, right_id, record_id in owners:
             current = await _open_period(
-                session, "ownership_history",
+                session,
+                "ownership_history",
                 "cadastral_unit_id = :u AND subject_id = :s AND right_id IS NOT DISTINCT FROM :rt "
                 "AND subject_record_id IS NOT DISTINCT FROM :rec",
                 {"u": unit_id, "s": subject_id, "rt": right_id, "rec": record_id},
@@ -204,23 +273,41 @@ async def record_observations(
     for obs in observations:
         if not obs["owners_complete"]:
             continue
-        rows = (await session.execute(
-            text("SELECT id, subject_id, right_id, subject_record_id FROM ownership_history WHERE ended_at IS NULL AND cadastral_unit_id = :u"),
-            {"u": obs["unit_id"]},
-        )).all()
-        gone = [row.id for row in rows if (row.subject_id, row.right_id, row.subject_record_id) not in seen_by_unit[obs["unit_id"]]]
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT id, subject_id, right_id, subject_record_id FROM ownership_history WHERE ended_at IS NULL AND cadastral_unit_id = :u"
+                ),
+                {"u": obs["unit_id"]},
+            )
+        ).all()
+        gone = [
+            row.id
+            for row in rows
+            if (row.subject_id, row.right_id, row.subject_record_id) not in seen_by_unit[obs["unit_id"]]
+        ]
         stats["owner_closed"] += await _close(session, "ownership_history", gone, request_pk, observed_at)
 
     # closures 2: a complete subject search lists every property of the subject (and its right on each)
     if subject_complete and subject_code:
-        subject_id = (await session.execute(text("SELECT id FROM subject WHERE fiscal_code = :c"), {"c": subject_code})).scalar()
+        subject_id = (
+            await session.execute(text("SELECT id FROM subject WHERE fiscal_code = :c"), {"c": subject_code})
+        ).scalar()
         if subject_id is not None:
-            held = {(unit_id, right_id, record_id) for unit_id, owners in seen_by_unit.items()
-                    for sid, right_id, record_id in owners if sid == subject_id}
-            rows = (await session.execute(
-                text("SELECT id, cadastral_unit_id, right_id, subject_record_id FROM ownership_history WHERE ended_at IS NULL AND subject_id = :s"),
-                {"s": subject_id},
-            )).all()
+            held = {
+                (unit_id, right_id, record_id)
+                for unit_id, owners in seen_by_unit.items()
+                for sid, right_id, record_id in owners
+                if sid == subject_id
+            }
+            rows = (
+                await session.execute(
+                    text(
+                        "SELECT id, cadastral_unit_id, right_id, subject_record_id FROM ownership_history WHERE ended_at IS NULL AND subject_id = :s"
+                    ),
+                    {"s": subject_id},
+                )
+            ).all()
             gone = [row.id for row in rows if (row.cadastral_unit_id, row.right_id, row.subject_record_id) not in held]
             stats["owner_closed"] += await _close(session, "ownership_history", gone, request_pk, observed_at)
     return stats

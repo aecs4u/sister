@@ -13,7 +13,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def _latest_batch(list_file: Path, output_root: Path) -> Path | None:
     candidates = sorted(
-        path for path in output_root.glob(f"{list_file.stem}_*") if path.is_dir() and (path / "batch_journal.jsonl").is_file()
+        path
+        for path in output_root.glob(f"{list_file.stem}_*")
+        if path.is_dir() and (path / "batch_journal.jsonl").is_file()
     )
     if not candidates:
         return None
@@ -126,7 +128,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--keep-answered", action="store_true")
     parser.add_argument("--probe", action="store_true")
-    parser.add_argument("--resume", action="store_true", help="accepted for compatibility; the latest batch resumes by default")
+    parser.add_argument(
+        "--resume", action="store_true", help="accepted for compatibility; the latest batch resumes by default"
+    )
     args = parser.parse_args(argv)
     return run(
         list_file=args.list_file,

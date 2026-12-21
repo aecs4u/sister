@@ -75,11 +75,18 @@ async def store(capture: dict, note: str | None) -> str:
         "capture": {**capture, "captured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "note": note},
         "codici_fiscali": codes,
         "total_results": len(capture["tables"]),
-        "page_visits": [{"step": "manual_capture", "url": capture["url"], "timestamp": datetime.now(timezone.utc).isoformat()}],
+        "page_visits": [
+            {"step": "manual_capture", "url": capture["url"], "timestamp": datetime.now(timezone.utc).isoformat()}
+        ],
     }
     # no ``soggetto`` key on purpose: that would recompute the subject's holdings from a page that is not a search answer
     await db.save_request(
-        request_id=request_id, request_type=REQUEST_TYPE, tipo_catasto="E", provincia="", comune="", foglio="",
+        request_id=request_id,
+        request_type=REQUEST_TYPE,
+        tipo_catasto="E",
+        provincia="",
+        comune="",
+        foglio="",
         particella=codes[0] if codes else "",
     )
     await db.save_response(request_id, True, "E", data=data)
@@ -119,7 +126,9 @@ async def main() -> None:
     start = max(text.find("Ti trovi in"), 0)
     print(f"{capture['url']} | {capture['title']}")
     print(text[start : start + 3000].strip())
-    print(f"\n{len(capture['tables'])} tabelle, {len(capture['form_fields'])} campi, {len(capture['html'])} byte di HTML")
+    print(
+        f"\n{len(capture['tables'])} tabelle, {len(capture['form_fields'])} campi, {len(capture['html'])} byte di HTML"
+    )
     if parsed is not None:
         import json
 

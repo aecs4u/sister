@@ -13,20 +13,45 @@ from sister.realestate_market_data import (
 )
 
 
-def quote_row(*, zone="R1", name="Zona Rurale E Frazioni Minori", low=692, med=897, high=1101, year=None, semester=None,
-              priority=0, property_type="Uffici", source_id="q1"):
+def quote_row(
+    *,
+    zone="R1",
+    name="Zona Rurale E Frazioni Minori",
+    low=692,
+    med=897,
+    high=1101,
+    year=None,
+    semester=None,
+    priority=0,
+    property_type="Uffici",
+    source_id="q1",
+):
     return {
-        "priority": priority, "property_type": property_type, "zone_code": zone, "zone_name": name,
-        "source_id": source_id, "quote_min": Decimal(low), "quote_med": None if med is None else Decimal(med),
-        "quote_max": Decimal(high), "quote_year": year, "quote_semester": semester,
+        "priority": priority,
+        "property_type": property_type,
+        "zone_code": zone,
+        "zone_name": name,
+        "source_id": source_id,
+        "quote_min": Decimal(low),
+        "quote_med": None if med is None else Decimal(med),
+        "quote_max": Decimal(high),
+        "quote_year": year,
+        "quote_semester": semester,
     }
 
 
 def asset(**overrides):
     base = {
-        "identity": {"municipality_code": "H199", "municipality": "RAVENNA", "sheet": "101", "parcel": "2",
-                     "subunit": "62", "asset_key": "k"},
-        "category_code": "A10", "area_sqm": 131.0,
+        "identity": {
+            "municipality_code": "H199",
+            "municipality": "RAVENNA",
+            "sheet": "101",
+            "parcel": "2",
+            "subunit": "62",
+            "asset_key": "k",
+        },
+        "category_code": "A10",
+        "area_sqm": 131.0,
     }
     return {**base, **overrides}
 
@@ -80,7 +105,10 @@ def test_only_the_newest_period_and_the_first_candidate_type_are_used():
 
 
 def test_a_quotation_without_median_uses_the_middle_of_its_band_and_nothing_usable_gives_none():
-    assert _quote_valuation([quote_row(med=None, low=600, high=800)], zone_code=None, area=Decimal(10))["median_label"] == "700"
+    assert (
+        _quote_valuation([quote_row(med=None, low=600, high=800)], zone_code=None, area=Decimal(10))["median_label"]
+        == "700"
+    )
     assert _quote_valuation([], zone_code=None, area=Decimal(10)) is None
 
 
@@ -108,8 +136,14 @@ def test_units_without_a_usable_category_or_comune_are_not_valued():
 
 def target(**overrides):
     base = {
-        "sample_size": 4, "comune_wide": True, "estimate_value": "€ 194.452", "estimate_min": "€ 131.192",
-        "estimate_max": "€ 237.213", "price_q25": "1.001,46", "price_q75": "1.810,78", "quote_valuation": None,
+        "sample_size": 4,
+        "comune_wide": True,
+        "estimate_value": "€ 194.452",
+        "estimate_min": "€ 131.192",
+        "estimate_max": "€ 237.213",
+        "price_q25": "1.001,46",
+        "price_q75": "1.810,78",
+        "quote_valuation": None,
     }
     return {**base, **overrides}
 

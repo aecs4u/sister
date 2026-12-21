@@ -31,8 +31,12 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("document_id", "schema_name", "run_id", name="uq_structured_extraction_run"),
     )
-    op.create_index("ix_document_structured_extractions_document_id", "document_structured_extractions", ["document_id"])
-    op.create_index("idx_structured_extraction_latest", "document_structured_extractions", ["document_id", "created_at"])
+    op.create_index(
+        "ix_document_structured_extractions_document_id", "document_structured_extractions", ["document_id"]
+    )
+    op.create_index(
+        "idx_structured_extraction_latest", "document_structured_extractions", ["document_id", "created_at"]
+    )
 
     op.create_table(
         "mortgage_inspections",

@@ -54,11 +54,20 @@ SUCCESSION = """<?xml version="1.0" encoding="UTF-8"?>
 
 def test_xml_nominativo_variants():
     assert rp.parse_xml_nominativo("ROSSI Mario 04/07/1974; Comune PALERMO (PA)") == {
-        "name": "ROSSI Mario", "birth_date": "04/07/1974", "birth_place": "PALERMO (PA)"}
+        "name": "ROSSI Mario",
+        "birth_date": "04/07/1974",
+        "birth_place": "PALERMO (PA)",
+    }
     assert rp.parse_xml_nominativo("MONTE DI PIETA'; Comune PALERMO (PA)") == {
-        "name": "MONTE DI PIETA'", "registered_office": "PALERMO (PA)"}
+        "name": "MONTE DI PIETA'",
+        "registered_office": "PALERMO (PA)",
+    }
     assert rp.parse_xml_nominativo("ROSSI Maria /0/26/ il ; Comune Nata a MONTAZZOLI (CH)") == {
-        "name": "ROSSI Maria", "birth_date_partial": "/0/26/", "sex": "F", "birth_place": "MONTAZZOLI (CH)"}
+        "name": "ROSSI Maria",
+        "birth_date_partial": "/0/26/",
+        "sex": "F",
+        "birth_place": "MONTAZZOLI (CH)",
+    }
     assert rp.parse_xml_nominativo("ROSSI Anna ; Bianchi") == {"name": "ROSSI Anna", "note": "Bianchi"}
     assert rp.parse_xml_nominativo("AAA &amp;amp; C; Comune MILANO (MI)")["name"] == "AAA & C"
 
@@ -78,17 +87,30 @@ def test_fabbricati_storica_orders_acts_by_their_rights_not_by_index():
 
     assert (view["family"], view["variant"], view["as_of"]) == ("fabbricati", "storica", "10/10/2026")
     unit = view["units"][0]
-    assert unit["identifier"]["reference"] == "PALERMO (G273) · FG 9 · PT 1452 · Sub 7 · Prog. 1" or "Sub 7" in unit["identifier"]["reference"]
-    assert (unit["classification"]["category"], unit["classification"]["category_description"]) == ("F/5", "LASTRICO SOLARE")
+    assert (
+        unit["identifier"]["reference"] == "PALERMO (G273) · FG 9 · PT 1452 · Sub 7 · Prog. 1"
+        or "Sub 7" in unit["identifier"]["reference"]
+    )
+    assert (unit["classification"]["category"], unit["classification"]["category_description"]) == (
+        "F/5",
+        "LASTRICO SOLARE",
+    )
     assert unit["classification"]["consistency"] == "120 MQ" and unit["address"] == "VIA ROMA n. 1 Piano 2"
 
     newest, oldest = view["ownership"]  # newest first
     assert newest["current"] and newest["index"] == "1" and newest["act"]["date"] == "01/09/2012"
-    assert newest["owners"][0]["period"]["ongoing"] and newest["owners"][0]["period"]["label"] == "dal 01/09/2012 · in corso"
+    assert (
+        newest["owners"][0]["period"]["ongoing"]
+        and newest["owners"][0]["period"]["label"] == "dal 01/09/2012 · in corso"
+    )
     assert not oldest["current"] and oldest["end"] == "01/09/2012"
     predecessor = oldest["owners"][0]
     assert predecessor["period"]["inverted"] and predecessor["period"]["label"] == "fino al 01/09/2012"
-    assert (predecessor["right"], predecessor["quota"], predecessor["birth_place"]) == ("Livellario", "333/1000", "PALERMO (PA)")
+    assert (predecessor["right"], predecessor["quota"], predecessor["birth_place"]) == (
+        "Livellario",
+        "333/1000",
+        "PALERMO (PA)",
+    )
     assert predecessor["sex"] == "M" and predecessor["kind"] == "person"
 
 
@@ -217,7 +239,9 @@ def test_the_same_deed_split_by_a_renumbering_is_one_act():
     deed = acts[0]
     assert deed["current"] and deed["act"]["title"] == "Compravendita · Giorgio Mirri"
     assert [(s["reference"]["parcel"], s["label"]) for s in deed["segments"]] == [
-        ("799", "dal 22/04/2002 al 20/05/2005"), ("1714", "dal 20/05/2005 · in corso")]
+        ("799", "dal 22/04/2002 al 20/05/2005"),
+        ("1714", "dal 20/05/2005 · in corso"),
+    ]
     assert deed["start"] == "22/04/2002" and deed["owners"][0]["period"]["label"] == "dal 22/04/2002 · in corso"
     assert acts[1]["act"]["title"] == "Impianto meccanografico"
 

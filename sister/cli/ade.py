@@ -9,7 +9,9 @@ import typer
 from . import _runtime
 from ._runtime import console
 
-ade_app = typer.Typer(name="ade", help="Import e riconciliazione del conto AdE separato dai wallet SISTER", no_args_is_help=True)
+ade_app = typer.Typer(
+    name="ade", help="Import e riconciliazione del conto AdE separato dai wallet SISTER", no_args_is_help=True
+)
 ade_statement_app = typer.Typer(name="statement", help="Estratto conto consultazioni AdE", no_args_is_help=True)
 ade_receipt_app = typer.Typer(name="receipt", help="Quietanze AdE", no_args_is_help=True)
 ade_app.add_typer(ade_statement_app, name="statement")

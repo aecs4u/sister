@@ -83,7 +83,9 @@ async def main(args: argparse.Namespace) -> int:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--apply", action="store_true", help="store the tags (default: dry run)")
-    parser.add_argument("--only", default=",".join(subject_autotag.FAMILIES), help="comma-separated families (default: all)")
+    parser.add_argument(
+        "--only", default=",".join(subject_autotag.FAMILIES), help="comma-separated families (default: all)"
+    )
     parser.add_argument("--politicians", default=str(PROJECT_ROOT / "inputs" / "politici_siciliani.md"))
     parser.add_argument("--plan-dir", default=str(PROJECT_ROOT / "data" / "tag_plans"))
     parser.add_argument("--revert", help="plan file of an earlier --apply: remove what it added (with --apply)")

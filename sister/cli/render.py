@@ -81,7 +81,12 @@ def render_result(result: dict) -> RenderableType:
                 cost_value = 0.0
             parts.append(Text(f"Costo: {cost.get('text', 'N/D')} (€{cost_value:.2f})", style="yellow"))
             if not data.get("confirmed"):
-                parts.append(Text("Costo non confermato. Prosegui dalla pagina admin per le operazioni a pagamento.", style="yellow"))
+                parts.append(
+                    Text(
+                        "Costo non confermato. Prosegui dalla pagina admin per le operazioni a pagamento.",
+                        style="yellow",
+                    )
+                )
         immobili = data.get("immobili", [])
         intestati = data.get("intestati", [])
         immobili_rows = immobili if isinstance(immobili, list) else []

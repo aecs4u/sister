@@ -434,7 +434,13 @@ def test_transaction_volume_query_reads_the_flat_v2_sales_view():
 def test_omi_overview_queries_use_the_public_v2_contract():
     for sql in (overview._OMI_SQL, overview._OMI_BENCHMARK_SQL, overview._NTN_SQL):
         assert "omi_v2_ref." in sql
-        for legacy in ("omi_core.", "omi_flat.", "omi.zone_version", "omi.quotation_fact", "zone_quote_benchmark_sample"):
+        for legacy in (
+            "omi_core.",
+            "omi_flat.",
+            "omi.zone_version",
+            "omi.quotation_fact",
+            "zone_quote_benchmark_sample",
+        ):
             assert legacy not in sql
     assert "v_zone_benchmark_sample" in overview._OMI_BENCHMARK_SQL
     assert "scope_key" in overview._OMI_BENCHMARK_SQL

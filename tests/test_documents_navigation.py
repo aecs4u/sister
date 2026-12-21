@@ -1,4 +1,5 @@
 """Catalogue category filtering and navigation across pagination boundaries."""
+
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 
@@ -13,10 +14,20 @@ from sister import database
 @pytest.fixture
 def catalog(monkeypatch):
     documents = [
-        {"id": i, "document_type": kind, "filename": f"document-{i}.pdf", "file_format": "PDF",
-         "file_size": 1, "created_at": "2026-10-01T00:00:00", "oggetto": "Ravenna"}
-        for i, kind in enumerate(["visura_fabbricati", "visura_terreni", "visura_storica", "epa",
-                                  "elaborato_planimetrico", "unclassified"] + ["richieste"] * 205, 1)
+        {
+            "id": i,
+            "document_type": kind,
+            "filename": f"document-{i}.pdf",
+            "file_format": "PDF",
+            "file_size": 1,
+            "created_at": "2026-10-01T00:00:00",
+            "oggetto": "Ravenna",
+        }
+        for i, kind in enumerate(
+            ["visura_fabbricati", "visura_terreni", "visura_storica", "epa", "elaborato_planimetrico", "unclassified"]
+            + ["richieste"] * 205,
+            1,
+        )
     ]
 
     async def rows():
@@ -58,11 +69,20 @@ async def test_category_finds_older_documents_and_preserves_access(catalog, role
         def render(self, _template, _request, **context):
             return context
 
-    request = Request({"type": "http", "method": "GET", "scheme": "http", "server": ("testserver", 80),
-                       "path": "/documents", "query_string": b"type=visura_immobile&page=3",
-                       "app": SimpleNamespace(state=SimpleNamespace(theme_setup=CaptureTheme()))})
-    context = await web.web_documents(request, page=3, favorites=favorites, q="Ravenna",
-                                      user=SimpleNamespace(role=role))
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "scheme": "http",
+            "server": ("testserver", 80),
+            "path": "/documents",
+            "query_string": b"type=visura_immobile&page=3",
+            "app": SimpleNamespace(state=SimpleNamespace(theme_setup=CaptureTheme())),
+        }
+    )
+    context = await web.web_documents(
+        request, page=3, favorites=favorites, q="Ravenna", user=SimpleNamespace(role=role)
+    )
     assert {d["id"] for d in context["files"]} == expected_ids
     assert context["total"] == len(expected_ids)
     assert context["page"] == context["page_count"] == 1
@@ -97,18 +117,22 @@ async def test_category_menu_preserves_search_view_favorites_and_resets_page(mai
     assert "document-4.pdf" in epa_response.text and "document-5.pdf" not in epa_response.text
     # Save the rendered production template for a browser layout check.
     from pathlib import Path
+
     Path("/tmp/sister-documents-navigation.html").write_text(response.text)
 
 
-@pytest.mark.parametrize("category, kind, expected", [
-    ("elaborato_planimetrico", "epa", True),
-    ("elenco_immobili", "intestati", True),
-    ("nota_trascrizione_iscrizione", "nota_annotazione", True),
-    ("ispezione_ipotecaria", "visura_ipotecaria", True),
-    ("estratto_mappa", "mappa", True),
-    ("altro", "new_import_type", True),
-    ("altro", "visura_storica", False),
-    ("nota_iscrizione", "nota_trascrizione", False),
-])
+@pytest.mark.parametrize(
+    "category, kind, expected",
+    [
+        ("elaborato_planimetrico", "epa", True),
+        ("elenco_immobili", "intestati", True),
+        ("nota_trascrizione_iscrizione", "nota_annotazione", True),
+        ("ispezione_ipotecaria", "visura_ipotecaria", True),
+        ("estratto_mappa", "mappa", True),
+        ("altro", "new_import_type", True),
+        ("altro", "visura_storica", False),
+        ("nota_iscrizione", "nota_trascrizione", False),
+    ],
+)
 def test_category_includes_aliases_and_keeps_raw_type_filters(category, kind, expected):
     assert web._document_matches_type_filter({"document_type": kind}, category) is expected

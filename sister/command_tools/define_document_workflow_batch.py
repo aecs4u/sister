@@ -30,7 +30,12 @@ PROPERTY_FILENAME_RE = re.compile(
 OMOCODIA = dict(zip("LMNPQRSTUV", "0123456789"))
 ODD_VALUES = {
     **dict(zip("0123456789", (1, 0, 5, 7, 9, 13, 15, 17, 19, 21))),
-    **dict(zip("ABCDEFGHIJKLMNOPQRSTUVWXYZ", (1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23))),
+    **dict(
+        zip(
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ",
+            (1, 0, 5, 7, 9, 13, 15, 17, 19, 21, 2, 4, 18, 20, 11, 3, 6, 8, 12, 14, 16, 10, 22, 25, 24, 23),
+        )
+    ),
 }
 MONTHS = set("ABCDEHLMPRST")
 PERSON_FIELD_NAMES = {"cf", "codfisc", "codfiscale", "codicefiscale", "fiscalcode"}
@@ -136,8 +141,11 @@ def extract_xml_locations(root: etree._Element, filename: str) -> list[dict[str,
     candidates: list[dict[str, str]] = []
     for element in root.iter():
         tag = local_name(str(element.tag))
-        attrs = {location_attrs[local_name(key)]: normalize(value)
-                 for key, value in element.attrib.items() if local_name(key) in location_attrs}
+        attrs = {
+            location_attrs[local_name(key)]: normalize(value)
+            for key, value in element.attrib.items()
+            if local_name(key) in location_attrs
+        }
         if tag in {"dati richiesta", "datirichiesta"}:
             base.update(attrs)
             candidates.append({**base})
@@ -168,16 +176,18 @@ def extract_xml_locations(root: etree._Element, filename: str) -> list[dict[str,
 
     normalized = []
     for values in candidates:
-        normalized.append({
-            "tipo_catasto": values.get("tipo_catasto", ""),
-            "provincia": values.get("provincia", ""),
-            "comune": values.get("comune", ""),
-            "foglio": values.get("foglio", ""),
-            "particella": values.get("particella", ""),
-            "subalterno": values.get("subalterno", ""),
-            "sezione": values.get("sezione", ""),
-            "sezione_urbana": values.get("sezione_urbana", ""),
-        })
+        normalized.append(
+            {
+                "tipo_catasto": values.get("tipo_catasto", ""),
+                "provincia": values.get("provincia", ""),
+                "comune": values.get("comune", ""),
+                "foglio": values.get("foglio", ""),
+                "particella": values.get("particella", ""),
+                "subalterno": values.get("subalterno", ""),
+                "sezione": values.get("sezione", ""),
+                "sezione_urbana": values.get("sezione_urbana", ""),
+            }
+        )
     return normalized
 
 
@@ -258,7 +268,7 @@ def pdf_person_codes(text: str) -> set[str]:
     for match in CF_RE.finditer(text.upper()):
         # Inspection PDFs can repeat the requester's code in the header/footer;
         # that person is not a target of the investigation.
-        context = folded[max(0, match.start() - 90):match.end() + 30]
+        context = folded[max(0, match.start() - 90) : match.end() + 30]
         if any(label in context for label in ("richiedente", "per conto di", "operatore")):
             continue
         normalized_cf = canonical_cf(match.group(0))
@@ -268,9 +278,19 @@ def pdf_person_codes(text: str) -> set[str]:
 
 
 def target_key(target: dict[str, str]) -> tuple[str, ...]:
-    return tuple(normalize(target.get(field)).casefold() for field in (
-        "tipo_catasto", "provincia", "comune", "foglio", "particella", "subalterno", "sezione", "sezione_urbana"
-    ))
+    return tuple(
+        normalize(target.get(field)).casefold()
+        for field in (
+            "tipo_catasto",
+            "provincia",
+            "comune",
+            "foglio",
+            "particella",
+            "subalterno",
+            "sezione",
+            "sezione_urbana",
+        )
+    )
 
 
 def stable_job_id(kind: str, identity: str) -> str:
@@ -278,7 +298,9 @@ def stable_job_id(kind: str, identity: str) -> str:
     return f"{kind}-{digest}"
 
 
-def gather_targets(documents: Path) -> tuple[dict[tuple[str, ...], dict[str, Any]], dict[str, set[str]], dict[str, int]]:
+def gather_targets(
+    documents: Path,
+) -> tuple[dict[tuple[str, ...], dict[str, Any]], dict[str, set[str]], dict[str, int]]:
     properties: dict[tuple[str, ...], dict[str, Any]] = {}
     people: dict[str, set[str]] = defaultdict(set)
     stats = defaultdict(int)
@@ -314,7 +336,9 @@ def gather_targets(documents: Path) -> tuple[dict[tuple[str, ...], dict[str, Any
             stats["pdf_parsed"] += 1
             parsed_locations = [extract_pdf_location(text_content, filename)]
             found_people = pdf_person_codes(text_content)
-            person_context = bool(re.search(r"intestat|soggett|persona fisica|codice fiscale", text_content, re.IGNORECASE))
+            person_context = bool(
+                re.search(r"intestat|soggett|persona fisica|codice fiscale", text_content, re.IGNORECASE)
+            )
 
         # Filenames can carry a queried person's fiscal code even when the PDF
         # text layer or XML subject section is incomplete.
@@ -342,11 +366,15 @@ def gather_targets(documents: Path) -> tuple[dict[tuple[str, ...], dict[str, Any
                 "sezione": normalize(parsed_location.get("sezione")),
                 "sezione_urbana": normalize(parsed_location.get("sezione_urbana")),
             }
-            has_property_data = any(target[field] for field in ("foglio", "particella")) or bool(PROPERTY_FILENAME_RE.search(Path(filename).stem))
+            has_property_data = any(target[field] for field in ("foglio", "particella")) or bool(
+                PROPERTY_FILENAME_RE.search(Path(filename).stem)
+            )
             payload_has_property = payload_has_property or has_property_data
             if not has_property_data:
                 continue
-            if target["tipo_catasto"] in {"F", "T"} and all(target[field] for field in ("provincia", "comune", "foglio", "particella")):
+            if target["tipo_catasto"] in {"F", "T"} and all(
+                target[field] for field in ("provincia", "comune", "foglio", "particella")
+            ):
                 payload_has_complete_target = True
                 key = target_key(target)
                 if key not in properties:
@@ -394,30 +422,36 @@ def workflow_payload(kind: str, target: dict[str, str] | None = None, cf: str | 
     return {**common, "preset": "portfolio", "codice_fiscale": cf}
 
 
-def build_manifest(properties: dict[tuple[str, ...], dict[str, Any]], people: dict[str, set[str]]) -> list[dict[str, Any]]:
+def build_manifest(
+    properties: dict[tuple[str, ...], dict[str, Any]], people: dict[str, set[str]]
+) -> list[dict[str, Any]]:
     jobs: list[dict[str, Any]] = []
     for key, item in sorted(properties.items(), key=lambda entry: entry[0]):
         target = item["target"]
         identity = "|".join(key)
-        jobs.append({
-            "job_id": stable_job_id("property-dd", identity),
-            "job_type": "property_due_diligence",
-            "target": target,
-            "workflow_payload": workflow_payload("property_due_diligence", target=target),
-            "source_document_count": len(item["sources"]),
-            "paid_steps_deferred": ["ispezione_ipotecaria", "portfolio_ipotecaria"],
-            "paid_step_approval_required": True,
-        })
+        jobs.append(
+            {
+                "job_id": stable_job_id("property-dd", identity),
+                "job_type": "property_due_diligence",
+                "target": target,
+                "workflow_payload": workflow_payload("property_due_diligence", target=target),
+                "source_document_count": len(item["sources"]),
+                "paid_steps_deferred": ["ispezione_ipotecaria", "portfolio_ipotecaria"],
+                "paid_step_approval_required": True,
+            }
+        )
     for cf, sources in sorted(people.items()):
-        jobs.append({
-            "job_id": stable_job_id("person-portfolio", cf),
-            "job_type": "person_portfolio",
-            "target": {"codice_fiscale": cf},
-            "workflow_payload": workflow_payload("person_portfolio", cf=cf),
-            "source_document_count": len(sources),
-            "paid_steps_deferred": ["portfolio_ipotecaria"],
-            "paid_step_approval_required": True,
-        })
+        jobs.append(
+            {
+                "job_id": stable_job_id("person-portfolio", cf),
+                "job_type": "person_portfolio",
+                "target": {"codice_fiscale": cf},
+                "workflow_payload": workflow_payload("person_portfolio", cf=cf),
+                "source_document_count": len(sources),
+                "paid_steps_deferred": ["portfolio_ipotecaria"],
+                "paid_step_approval_required": True,
+            }
+        )
     return jobs
 
 
@@ -428,6 +462,7 @@ def run(
     return_report: bool = False,
 ) -> int | tuple[int, dict]:
     """Create a private JSONL manifest without submitting the workflows."""
+
     def finish(status: int, report: dict):
         return (status, report) if return_report else status
 
@@ -439,7 +474,9 @@ def run(
     properties, people, stats = gather_targets(documents)
     jobs = build_manifest(properties, people)
     output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    output.write_text("".join(json.dumps(job, ensure_ascii=False, sort_keys=True) + "\n" for job in jobs), encoding="utf-8")
+    output.write_text(
+        "".join(json.dumps(job, ensure_ascii=False, sort_keys=True) + "\n" for job in jobs), encoding="utf-8"
+    )
     try:
         output.chmod(0o600)
         output.parent.chmod(0o700)
@@ -462,7 +499,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--documents", type=Path, required=True, help="Root directory containing source documents")
     parser.add_argument(
-        "--output", type=Path, default=Path("outputs/document_workflow_batch.jsonl"),
+        "--output",
+        type=Path,
+        default=Path("outputs/document_workflow_batch.jsonl"),
         help="Private JSONL output path (default: outputs/document_workflow_batch.jsonl)",
     )
     args = parser.parse_args(argv)

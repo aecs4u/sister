@@ -51,8 +51,13 @@ def upgrade() -> None:
         if "subject_record_id" not in _columns(inspector, table, schema):
             op.add_column(table, sa.Column("subject_record_id", sa.BigInteger(), nullable=True), schema=schema)
             op.create_foreign_key(
-                f"fk_{table}_subject_record", table, "subject_record", ["subject_record_id"], ["id"],
-                source_schema=schema, referent_schema=schema,
+                f"fk_{table}_subject_record",
+                table,
+                "subject_record",
+                ["subject_record_id"],
+                ["id"],
+                source_schema=schema,
+                referent_schema=schema,
             )
             op.create_index(f"ix_{table}_subject_record", table, ["subject_record_id"], schema=schema)
     op.execute(

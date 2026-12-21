@@ -43,8 +43,11 @@ def main() -> int:
     parser.add_argument("--minutes", default="26", help="minutes after the login to stop (SISTER closes at ~30)")
     parser.add_argument("--preflight-cf", default=None, help="code for the proof search (empty: none)")
     parser.add_argument("--port", type=int, default=8027)
-    parser.add_argument("--tipo-richiesta", choices=("attualita", "storica"),
-                        help="'Tipo richiesta' for the persone fisiche (the persona giuridica form has none: Attualità)")
+    parser.add_argument(
+        "--tipo-richiesta",
+        choices=("attualita", "storica"),
+        help="'Tipo richiesta' for the persone fisiche (the persona giuridica form has none: Attualità)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="prune the list and the plan, send nothing")
     args = parser.parse_args()
 
@@ -53,7 +56,9 @@ def main() -> int:
     if not args.dry_run:
         with socket.socket() as probe:
             if probe.connect_ex(("127.0.0.1", args.port)) == 0:
-                print(f"la porta {args.port} e' occupata: un servizio SISTER e' ancora acceso. Fermalo per pid (ss -ltnp | grep {args.port}) e rilancia.")
+                print(
+                    f"la porta {args.port} e' occupata: un servizio SISTER e' ancora acceso. Fermalo per pid (ss -ltnp | grep {args.port}) e rilancia."
+                )
                 return 2
 
     before = remaining(args.list_file)
@@ -76,8 +81,18 @@ def main() -> int:
         return 1
 
     print("3/4 sessione SISTER")
-    session = ["batch", "run-session", "--batch", str(args.batch_dir), "--minutes", str(args.minutes),
-               "--logged-in-at", args.logged_in_at, "--port", str(args.port)]
+    session = [
+        "batch",
+        "run-session",
+        "--batch",
+        str(args.batch_dir),
+        "--minutes",
+        str(args.minutes),
+        "--logged-in-at",
+        args.logged_in_at,
+        "--port",
+        str(args.port),
+    ]
     if args.preflight_cf:
         session += ["--preflight-cf", args.preflight_cf]
     status = run(*session)
@@ -85,7 +100,10 @@ def main() -> int:
     print("4/4 lista aggiornata")
     run("batch", "prune-list", str(args.list_file), "--apply")
     left = remaining(args.list_file)
-    print(f"restano {left} codici su {before}" + ("" if left == 0 else ": dopo il prossimo accesso rilancia lo stesso comando con la nuova ora"))
+    print(
+        f"restano {left} codici su {before}"
+        + ("" if left == 0 else ": dopo il prossimo accesso rilancia lo stesso comando con la nuova ora")
+    )
     return status
 
 

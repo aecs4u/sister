@@ -151,9 +151,7 @@ async def update_database(plan: list[dict], documents: Path, commit: bool) -> di
             )
             counts["document"] += 1
         extractions = (
-            await conn.execute(
-                text("SELECT id, output_path FROM document_extraction WHERE output_path IS NOT NULL")
-            )
+            await conn.execute(text("SELECT id, output_path FROM document_extraction WHERE output_path IS NOT NULL"))
         ).all()
         for row in extractions:
             new = mapping.get(posixpath.basename(row.output_path))

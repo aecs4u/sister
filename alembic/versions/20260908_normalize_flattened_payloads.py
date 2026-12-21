@@ -11,21 +11,15 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.create_unique_constraint(
-        "uq_visura_results_response_index", "visura_results", ["response_id", "result_index"]
-    )
+    op.create_unique_constraint("uq_visura_results_response_index", "visura_results", ["response_id", "result_index"])
     op.create_unique_constraint(
         "uq_page_visit_form_elements_visit_index", "page_visit_form_elements", ["page_visit_id", "element_index"]
     )
     op.create_unique_constraint(
         "uq_page_visit_errors_visit_index", "page_visit_errors", ["page_visit_id", "error_index"]
     )
-    op.create_unique_constraint(
-        "uq_document_xml_attributes_node_name", "document_xml_attributes", ["node_id", "name"]
-    )
-    op.create_index(
-        "ix_visura_properties_result_id", "visura_properties", ["result_id"], unique=False
-    )
+    op.create_unique_constraint("uq_document_xml_attributes_node_name", "document_xml_attributes", ["node_id", "name"])
+    op.create_index("ix_visura_properties_result_id", "visura_properties", ["result_id"], unique=False)
     op.create_index("ix_visura_owners_result_id", "visura_owners", ["result_id"], unique=False)
 
 

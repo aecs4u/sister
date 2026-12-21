@@ -74,7 +74,9 @@ async def delete_tree(conn, table: str, where: str, params: dict, counts: dict[s
     for child, child_col, parent_col in await fk_children(conn, table):
         if child == table:
             continue  # a tree inside one table (document_xml_nodes.parent_id) goes away in the same DELETE
-        await delete_tree(conn, child, f"{child_col} IN (SELECT {parent_col} FROM {table} WHERE {where})", params, counts)
+        await delete_tree(
+            conn, child, f"{child_col} IN (SELECT {parent_col} FROM {table} WHERE {where})", params, counts
+        )
     result = await conn.execute(text(f"DELETE FROM {table} WHERE {where}"), params)  # noqa: S608
     counts[table] = counts.get(table, 0) + (result.rowcount or 0)
 
@@ -148,7 +150,9 @@ def run(
     documents = documents.resolve()
     copies, notes = scan_files(documents)
     print(f"verified extracted copies in {documents}: {len(copies)}")
-    print(f"  .xml: {sum(1 for n in copies if n.endswith('.xml'))}, extensionless: {sum(1 for n in copies if '.' not in n)}")
+    print(
+        f"  .xml: {sum(1 for n in copies if n.endswith('.xml'))}, extensionless: {sum(1 for n in copies if '.' not in n)}"
+    )
     for note in notes:
         print("  ", note)
 
@@ -187,7 +191,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--documents", required=True, type=Path)
     parser.add_argument("--links", type=Path, help="document_links directory: aliases of deleted XML are removed")
-    parser.add_argument("--backup-dir", type=Path, default=None, help="where pg_dump writes (default: <documents>/../backups)")
+    parser.add_argument(
+        "--backup-dir", type=Path, default=None, help="where pg_dump writes (default: <documents>/../backups)"
+    )
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("--skip-db", action="store_true", help="files only")
     args = parser.parse_args(argv)

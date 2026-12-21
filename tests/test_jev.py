@@ -52,8 +52,6 @@ def test_build_payload_is_a_short_page_description_without_values_or_query_strin
     assert option_map == {"option_0": "082053", "option_1": "082054"}
 
 
-
-
 def test_build_batch_payload_has_separate_questions_for_page_decisions():
     payload, option_maps = _build_batch_payload(
         page_url="https://sister3.example/Visure/SceltaComune.do?session=secret",
@@ -367,6 +365,7 @@ async def test_low_confidence_tie_stops_selection(monkeypatch):
             "PALERMO",
         )
 
+
 @pytest.mark.asyncio
 async def test_live_dom_context_is_sent_but_raw_html_and_values_are_not(monkeypatch):
     from pathlib import Path
@@ -435,13 +434,15 @@ async def test_local_tie_break_is_recorded_when_jev_disabled(monkeypatch):
         result = await find_best_option_match(_tied_page(), "select[name='denomComune']", "PALERMO")
 
     assert result == "01"
-    assert decisions == [{
-        "control": "denomComune",
-        "requested": "PALERMO",
-        "candidates": ["PALERMO NORD", "PALERMO EAST"],
-        "selected": "PALERMO NORD",
-        "resolution": "local_tie_break",
-    }]
+    assert decisions == [
+        {
+            "control": "denomComune",
+            "requested": "PALERMO",
+            "candidates": ["PALERMO NORD", "PALERMO EAST"],
+            "selected": "PALERMO NORD",
+            "resolution": "local_tie_break",
+        }
+    ]
 
 
 @pytest.mark.asyncio
@@ -497,16 +498,21 @@ async def test_operator_policy_keeps_accepted_jev_answer_and_exact_matches(monke
 async def test_batch_operator_policy_stops_without_partial_results(monkeypatch):
     monkeypatch.delenv("SISTER_JEV_ENABLED", raising=False)
     monkeypatch.setenv("SISTER_AMBIGUOUS_OPTION_POLICY", "operator")
-    page = _Page({
-        "select[name='denomComune']": [_Option("001", "PALERMO NORD"), _Option("002", "PALERMO EAST")],
-        "select[name='sezione']": [_Option("A", "A"), _Option("B", "B")],
-    })
+    page = _Page(
+        {
+            "select[name='denomComune']": [_Option("001", "PALERMO NORD"), _Option("002", "PALERMO EAST")],
+            "select[name='sezione']": [_Option("A", "A"), _Option("B", "B")],
+        }
+    )
 
     with pytest.raises(AmbiguousOptionError, match="PALERMO"):
-        await find_best_option_matches(page, [
-            {"id": "municipality", "selector": "select[name='denomComune']", "requested": "PALERMO"},
-            {"id": "section", "selector": "select[name='sezione']", "requested": "A"},
-        ])
+        await find_best_option_matches(
+            page,
+            [
+                {"id": "municipality", "selector": "select[name='denomComune']", "requested": "PALERMO"},
+                {"id": "section", "selector": "select[name='sezione']", "requested": "A"},
+            ],
+        )
 
 
 @pytest.mark.asyncio
@@ -520,16 +526,21 @@ async def test_batch_local_fallback_is_recorded_when_jev_omits_an_answer(monkeyp
     monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
     monkeypatch.delenv("SISTER_AMBIGUOUS_OPTION_POLICY", raising=False)
     monkeypatch.setattr(jev, "choose_cadastral_options", partial)
-    page = _Page({
-        "select[name='listacom']": [_Option("082", "PA NORD"), _Option("083", "PA EAST")],
-        "select[name='denomComune']": [_Option("001", "PALERMO NORD"), _Option("002", "PALERMO EAST")],
-    })
+    page = _Page(
+        {
+            "select[name='listacom']": [_Option("082", "PA NORD"), _Option("083", "PA EAST")],
+            "select[name='denomComune']": [_Option("001", "PALERMO NORD"), _Option("002", "PALERMO EAST")],
+        }
+    )
 
     with record_ambiguous_options() as decisions:
-        result = await find_best_option_matches(page, [
-            {"id": "province", "selector": "select[name='listacom']", "requested": "PA"},
-            {"id": "municipality", "selector": "select[name='denomComune']", "requested": "PALERMO"},
-        ])
+        result = await find_best_option_matches(
+            page,
+            [
+                {"id": "province", "selector": "select[name='listacom']", "requested": "PA"},
+                {"id": "municipality", "selector": "select[name='denomComune']", "requested": "PALERMO"},
+            ],
+        )
 
     assert result == {"province": "082", "municipality": "001"}
     assert [item["resolution"] for item in decisions] == ["local_tie_break", "local_tie_break"]
@@ -539,8 +550,10 @@ def test_jev_abstention_is_an_ambiguous_option_error():
     assert issubclass(JevAbstentionError, AmbiguousOptionError)
 
 
-@pytest.mark.parametrize("value, expected", [("operator", "operator"), (" OPERATOR ", "operator"),
-                                             ("local", "local"), ("stop", "local"), ("", "local")])
+@pytest.mark.parametrize(
+    "value, expected",
+    [("operator", "operator"), (" OPERATOR ", "operator"), ("local", "local"), ("stop", "local"), ("", "local")],
+)
 def test_ambiguous_option_policy_values(monkeypatch, value, expected):
     from sister.jev import ambiguous_option_policy
 

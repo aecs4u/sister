@@ -37,9 +37,9 @@ def test_example_file_is_valid_and_fully_planned():
 
 def test_schema_file_is_current():
     committed = json.loads((ROOT / "docs" / "batch_submission.schema.json").read_text())
-    assert committed == batch.batch_json_schema(), (
-        "regenerate: sister query batch-schema -o docs/batch_submission.schema.json"
-    )
+    assert (
+        committed == batch.batch_json_schema()
+    ), "regenerate: sister query batch-schema -o docs/batch_submission.schema.json"
 
 
 def test_unknown_keys_and_empty_queries_are_rejected():
@@ -99,9 +99,7 @@ def test_aliases_resolve_to_the_canonical_command():
 
 
 def test_paid_inspection_queries_are_rejected_in_batch_plans():
-    item = batch.plan_batch(
-        make([{"command": "ipotecaria-immobile", "params": {"provincia": "Trieste"}}])
-    )[0]
+    item = batch.plan_batch(make([{"command": "ipotecaria-immobile", "params": {"provincia": "Trieste"}}]))[0]
 
     assert item.state == "invalid"
     assert "pagamento" in item.error
@@ -385,7 +383,9 @@ def test_resume_does_not_resend_a_final_no_match_answer(tmp_path):
     spec = three()
 
     def wait(rid):
-        return {"status": "error", "error": "NESSUNA CORRISPONDENZA TROVATA"} if rid == "r2" else {"status": "completed"}
+        return (
+            {"status": "error", "error": "NESSUNA CORRISPONDENZA TROVATA"} if rid == "r2" else {"status": "completed"}
+        )
 
     run(FakeClient(wait=wait), spec, journal=journal, wait=True, retries=0)
 
@@ -400,7 +400,9 @@ def test_resume_does_not_resend_a_final_no_match_answer(tmp_path):
 
 
 def _runner(client, spec, journal=None, **kwargs):
-    opts = batch.BatchOptions.model_validate({**spec.options.model_dump(), "retry_delay": 0, "wait": True, "retries": 2})
+    opts = batch.BatchOptions.model_validate(
+        {**spec.options.model_dump(), "retry_delay": 0, "wait": True, "retries": 2}
+    )
     runner = batch.BatchRunner(client, opts, journal=batch.BatchJournal(journal) if journal else None, **kwargs)
     return runner, batch.plan_batch(spec, opts)
 
@@ -436,7 +438,9 @@ def test_cli_batch_exits_75_on_expired_session(monkeypatch, tmp_path):
     from typer.testing import CliRunner
 
     path = tmp_path / "b.json"
-    path.write_text(json.dumps({"version": 1, "queries": [{"params": SEARCH}, {"params": {**SEARCH, "particella": 9}}]}))
+    path.write_text(
+        json.dumps({"version": 1, "queries": [{"params": SEARCH}, {"params": {**SEARCH, "particella": 9}}]})
+    )
 
     async def fake_submit(self, command, params, **kwargs):
         return {"request_id": "r1", "status": "queued"}
@@ -532,9 +536,17 @@ def test_comune_that_needs_a_sezione_is_skipped_for_its_other_rows(tmp_path):
     runner, plan = _runner(client, _comuni_spec(), journal=tmp_path / "j.jsonl")
     report = asyncio.run(runner.run(plan))
 
-    assert [c[1]["particella"] for c in client.submits] == ["1", "3", "4"]  # row c2 was never sent; the row with a sezione was
+    assert [c[1]["particella"] for c in client.submits] == [
+        "1",
+        "3",
+        "4",
+    ]  # row c2 was never sent; the row with a sezione was
     by_id = {e["id"]: e for e in report.entries}
-    assert "comune saltato" in by_id["c2"]["error"] and by_id["r1"]["status"] == "completed" and by_id["c3"]["status"] == "completed"
+    assert (
+        "comune saltato" in by_id["c2"]["error"]
+        and by_id["r1"]["status"] == "completed"
+        and by_id["c3"]["status"] == "completed"
+    )
 
     # a resumed run knows it from the journal: nothing is sent again for the refused comune
     second = FakeClient()

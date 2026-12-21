@@ -24,7 +24,9 @@ def _norm(value) -> str:
     return " ".join(str(value).split()).casefold() if value is not None else ""
 
 
-def drop_duplicate_queries(queries: list[dict], defaults: dict | None = None) -> tuple[list[dict], list[tuple[str, str]]]:
+def drop_duplicate_queries(
+    queries: list[dict], defaults: dict | None = None
+) -> tuple[list[dict], list[tuple[str, str]]]:
     """Keep the first of the rows that ask the same thing (same command and parameters, e.g. one codice fiscale or one
     parcel listed twice); return ``(kept, [(dropped id, kept id), ...])``.
 
@@ -143,7 +145,9 @@ def run(
     queries = [query.model_dump(mode="json", exclude_defaults=True) for query in batch.queries]
     if batch.name and batch.name.startswith("PVP sales parcels"):
         for query in queries:
-            query.setdefault("metadata", {})["tags"] = list(dict.fromkeys([*query.get("metadata", {}).get("tags", []), "PVP"]))
+            query.setdefault("metadata", {})["tags"] = list(
+                dict.fromkeys([*query.get("metadata", {}).get("tags", []), "PVP"])
+            )
 
     defaults = batch.defaults.model_dump(mode="json", exclude_defaults=True)
     if captcha_free:
@@ -173,8 +177,11 @@ def run(
         plan["defaults"] = batch.defaults.model_dump(mode="json", exclude_defaults=True)
     (output_dir / "batch.json").write_text(json.dumps(plan, ensure_ascii=False, indent=1), encoding="utf-8")
     if duplicates:
-        print(f"{len(duplicates)} righe duplicate tolte (stesso comando e parametri; resta la prima): "
-              + ", ".join(f"{gone}={kept}" for gone, kept in duplicates[:5]) + (" ..." if len(duplicates) > 5 else ""))
+        print(
+            f"{len(duplicates)} righe duplicate tolte (stesso comando e parametri; resta la prima): "
+            + ", ".join(f"{gone}={kept}" for gone, kept in duplicates[:5])
+            + (" ..." if len(duplicates) > 5 else "")
+        )
     if skipped:
         print(f"{len(queries)} righe in {output_dir / 'batch.json'}; saltati (formato o controllo errato): {skipped}")
     else:
@@ -186,7 +193,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("list_file", type=Path)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--tipo-richiesta", choices=("attualita", "storica"), help="'Tipo richiesta' for person searches")
+    parser.add_argument(
+        "--tipo-richiesta", choices=("attualita", "storica"), help="'Tipo richiesta' for person searches"
+    )
     parser.add_argument(
         "--extra",
         choices=EXTRA_CHOICES,

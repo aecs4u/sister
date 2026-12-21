@@ -85,6 +85,7 @@ def _recorded_login(path: Optional[Path] = None) -> Optional[datetime]:
         return None
     return stamp.astimezone().replace(tzinfo=None) if stamp.tzinfo else stamp
 
+
 _GENERIC_DISPATCHERS = {
     "indirizzo": run_ricerca_indirizzo,
     "partita": run_ricerca_partita,
@@ -374,9 +375,7 @@ class BrowserManager:
             ensure_session = getattr(self._auth, "ensure_service_session", None)
             if ensure_session is not None:
                 session = await ensure_session("sister")
-                self._session_origin = getattr(session, "origin", None) or getattr(
-                    self._auth, "session_origin", None
-                )
+                self._session_origin = getattr(session, "origin", None) or getattr(self._auth, "session_origin", None)
                 await self._auth.start_keepalive()
             else:
                 await self._auth.login(service="sister")
@@ -424,7 +423,9 @@ class BrowserManager:
                     valid = await self._auth._try_recovery()
             if not valid:
                 self._session_checked_at = None
-                self._session_lost_reason = "Sessione SISTER scaduta o non valida: serve un nuovo accesso (sister app login)"
+                self._session_lost_reason = (
+                    "Sessione SISTER scaduta o non valida: serve un nuovo accesso (sister app login)"
+                )
                 raise AuthenticationError(self._session_lost_reason)
             self.last_login_time = datetime.now()
             self._session_lost_reason = None
@@ -805,8 +806,7 @@ class BrowserManager:
             page = await self._get_authenticated_page()
             logger = PageLogger("mortgage_paid_flow")
             radio_selector = (
-                "input[type='radio'][name='omonimoSelezionato'], "
-                "input[type='radio'][property='omonimoSelezionato']"
+                "input[type='radio'][name='omonimoSelezionato'], " "input[type='radio'][property='omonimoSelezionato']"
             )
             radios = page.locator(radio_selector)
             values = await radios.evaluate_all("elements => elements.map(element => element.value)")
@@ -821,9 +821,7 @@ class BrowserManager:
             selected_index = values.index(selected_value)
             selected = homonyms[selected_index]
             candidate_code = str(
-                selected.get("codice_fiscale")
-                or parse_omonimo_value(selected_value).get("codice_fiscale")
-                or ""
+                selected.get("codice_fiscale") or parse_omonimo_value(selected_value).get("codice_fiscale") or ""
             ).upper()
             if not candidate_code or candidate_code != subject_fiscal_code.upper():
                 raise ValueError("homonym_subject_mismatch")
@@ -896,7 +894,9 @@ class BrowserManager:
             page = await self._get_authenticated_page()
             logger = PageLogger("mortgage_paid_flow")
             boxes = page.locator("input[name='noteSelezionate']")
-            live_values = [str(value) for value in await boxes.evaluate_all("elements => elements.map(element => element.value)")]
+            live_values = [
+                str(value) for value in await boxes.evaluate_all("elements => elements.map(element => element.value)")
+            ]
             if not live_values or len(live_values) != len(set(live_values)):
                 raise ValueError("formalita_checkboxes_unreadable")
             before_values = list(live_values)
@@ -949,9 +949,7 @@ class BrowserManager:
             used_ids = set()
             for ordinal, expected_pair in expected_by_register.items():
                 matches = [
-                    row for row in rows
-                    if row.get("id_richiesta")
-                    and _richieste_register_pair(row) == expected_pair
+                    row for row in rows if row.get("id_richiesta") and _richieste_register_pair(row) == expected_pair
                 ]
                 if len(matches) != 1 or matches[0]["id_richiesta"] in used_ids:
                     return {
@@ -1038,7 +1036,8 @@ class BrowserManager:
                 _paid_click_callback=_mark_clicked,
             )
         saved = [
-            document for document in documents
+            document
+            for document in documents
             if str(document.get("id_richiesta") or "") == portal_request_id
             and document.get("document_id") is not None
             and int(document.get("file_size") or 0) > 0

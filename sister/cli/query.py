@@ -163,6 +163,7 @@ def _run_query_command(
             output=output,
         )
         return
+
     async def _submit_and_wait(client):
         if force or redownload is True:
             result = await client.submit(command, params, force=True)
@@ -214,7 +215,9 @@ def _make_query_command(form):
             option, annotation = typer.Option(..., *flags, help=fld.help), str
         else:
             option, annotation = typer.Option(None, *flags, help=fld.help), Optional[str]
-        parameters.append(inspect.Parameter(fld.param, inspect.Parameter.KEYWORD_ONLY, default=option, annotation=annotation))
+        parameters.append(
+            inspect.Parameter(fld.param, inspect.Parameter.KEYWORD_ONLY, default=option, annotation=annotation)
+        )
         if (legacy := LEGACY_FLAGS.get(fld.param)) and fld.kind != "checkbox":
             parameters.append(
                 inspect.Parameter(
@@ -233,7 +236,9 @@ def _make_query_command(form):
     if not form.paid:
         common["redownload"] = (RedownloadOpt, None)
     for name, (annotation, default) in common.items():
-        parameters.append(inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=default, annotation=annotation))
+        parameters.append(
+            inspect.Parameter(name, inspect.Parameter.KEYWORD_ONLY, default=default, annotation=annotation)
+        )
     if form.paid:
         parameters.append(
             inspect.Parameter(
@@ -484,9 +489,13 @@ def batch(
     ),
     max_in_flight: Optional[int] = typer.Option(None, "--max-in-flight", min=1, max=8, help="Righe gestite insieme"),
     retries: Optional[int] = typer.Option(None, "--retries", min=0, max=5, help="Tentativi extra per riga fallita"),
-    poll_timeout: Optional[float] = typer.Option(None, "--poll-timeout", help="Secondi di attesa massima per richiesta"),
+    poll_timeout: Optional[float] = typer.Option(
+        None, "--poll-timeout", help="Secondi di attesa massima per richiesta"
+    ),
     on_error: Optional[str] = typer.Option(None, "--on-error", help="'continue' (default) o 'stop' al primo errore"),
-    skip_invalid: bool = typer.Option(False, "--skip-invalid", help="Esegue le righe valide anche se altre non lo sono"),
+    skip_invalid: bool = typer.Option(
+        False, "--skip-invalid", help="Esegue le righe valide anche se altre non lo sono"
+    ),
     stop_at: Optional[str] = typer.Option(
         None,
         "--stop-at",
@@ -562,7 +571,9 @@ def batch(
         console.print("[bold yellow]SIMULAZIONE[/bold yellow] — le richieste non verranno inviate")
         plan_data = []
         for item in plan:
-            note = {"duplicate": f" (duplicata di {item.duplicate_of})", "disabled": " (disattivata)"}.get(item.state, "")
+            note = {"duplicate": f" (duplicata di {item.duplicate_of})", "disabled": " (disattivata)"}.get(
+                item.state, ""
+            )
             if item.state != "invalid":
                 console.print(f"  {item.index}. {item.id} {escape(item.label)}{note}")
             plan_data.append(
@@ -580,9 +591,15 @@ def batch(
             _runtime.emit_data({"name": spec.name, "plan": plan_data})
         return
 
-    journal_path = Path(journal) if journal else (Path(options.output_dir) / batch_engine.JOURNAL_NAME if options.output_dir else None)
+    journal_path = (
+        Path(journal)
+        if journal
+        else (Path(options.output_dir) / batch_engine.JOURNAL_NAME if options.output_dir else None)
+    )
     if resume and journal_path is None:
-        console.print("[red]--resume richiede --output-dir oppure --journal (dove è stato registrato il run precedente).[/red]")
+        console.print(
+            "[red]--resume richiede --output-dir oppure --journal (dove è stato registrato il run precedente).[/red]"
+        )
         raise typer.Exit(2)
     if resume and not journal_path.exists():
         console.print(f"[yellow]Nessun journal in {journal_path}: verranno eseguite tutte le righe.[/yellow]")
@@ -610,7 +627,9 @@ def batch(
         report = _runtime.run_api(lambda active_client: runner.run(plan, spec.name), client=client)
     except typer.Exit as exc:
         if exc.exit_code == 130:
-            console.print("\n[yellow]Interrotto. Rilancia con --resume per continuare senza reinviare le righe.[/yellow]")
+            console.print(
+                "\n[yellow]Interrotto. Rilancia con --resume per continuare senza reinviare le righe.[/yellow]"
+            )
         raise
 
     console.rule("[bold green]Batch completato[/bold green]")

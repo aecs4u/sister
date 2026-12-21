@@ -13,11 +13,27 @@ TEMPLATES = Path(__file__).resolve().parents[1] / "sister" / "templates"
 def _hub():
     return {
         "subject_inspections": [
-            {"id": 10, "title": "Nota RP 8036", "date": "2026-11-11", "formats": ["pdf"],
-             "extraction": {"kind_label": "Nota di trascrizione", "registration": "RG 11046 · RP 8036",
-                            "property_count": 1, "party_count": 2, "party_favore_count": 1, "party_contro_count": 1}},
-            {"id": 11, "title": "Titolo RP 10468", "date": "2026-11-11", "formats": ["pdf"],
-             "extraction": {"kind_label": "Ispezione ipotecaria", "property_count": 0, "party_count": 0, "id": 226}},
+            {
+                "id": 10,
+                "title": "Nota RP 8036",
+                "date": "2026-11-11",
+                "formats": ["pdf"],
+                "extraction": {
+                    "kind_label": "Nota di trascrizione",
+                    "registration": "RG 11046 · RP 8036",
+                    "property_count": 1,
+                    "party_count": 2,
+                    "party_favore_count": 1,
+                    "party_contro_count": 1,
+                },
+            },
+            {
+                "id": 11,
+                "title": "Titolo RP 10468",
+                "date": "2026-11-11",
+                "formats": ["pdf"],
+                "extraction": {"kind_label": "Ispezione ipotecaria", "property_count": 0, "party_count": 0, "id": 226},
+            },
             {"id": 12, "title": "Ispezione su immobile", "date": "2025-01-30", "formats": ["pdf"]},
         ]
     }
@@ -26,9 +42,18 @@ def _hub():
 def _profile(hub):
     """The fields ``subject_hub.summary`` reads, around the inspections under test."""
     return {
-        "code": "MSSLNE82D48Z211J", "name": "", "is_company": False, "searched_at_display": "", "request_id": "r0",
+        "code": "MSSLNE82D48Z211J",
+        "name": "",
+        "is_company": False,
+        "searched_at_display": "",
+        "request_id": "r0",
         "totals": {"units": 0, "parcels": 0, "fabbricati": 0, "terreni": 0, "with_visura": 0, "with_map": 0},
-        "coverage": {}, "provinces": [], "missing": [], "other_queries": [], "subject_visure": [], **hub,
+        "coverage": {},
+        "provinces": [],
+        "missing": [],
+        "other_queries": [],
+        "subject_visure": [],
+        **hub,
     }
 
 
@@ -44,10 +69,21 @@ def _formalities():
             },
             "note_request": {},
             "formalities": [
-                {"numero": 1, "tipo": "TRASCRIZIONE", "registro_particolare": "8036", "registro_generale": "11046",
-                 "note_document_id": 10},
-                {"numero": 3, "tipo": "ISCRIZIONE", "registro_particolare": "10468", "registro_generale": "13722",
-                 "note_document_id": 99, "title_document_id": "11"},
+                {
+                    "numero": 1,
+                    "tipo": "TRASCRIZIONE",
+                    "registro_particolare": "8036",
+                    "registro_generale": "11046",
+                    "note_document_id": 10,
+                },
+                {
+                    "numero": 3,
+                    "tipo": "ISCRIZIONE",
+                    "registro_particolare": "10468",
+                    "registro_generale": "13722",
+                    "note_document_id": 99,
+                    "title_document_id": "11",
+                },
                 {"numero": 4, "tipo": "TRASCRIZIONE", "registro_particolare": "1", "registro_generale": "2"},
             ],
         }
@@ -99,11 +135,13 @@ def test_panel_shows_the_archived_documents_under_the_row():
 def test_admin_formalities_panel_exposes_paid_quote_controls():
     formalities = _formalities()
     formalities[0]["search_id"] = 904
-    formalities[0]["formalities"][0].update({
-        "nota_disponibile_elettronica": True,
-        "presenza_titolo_telematico": True,
-        "note_request_status": None,
-    })
+    formalities[0]["formalities"][0].update(
+        {
+            "nota_disponibile_elettronica": True,
+            "presenza_titolo_telematico": True,
+            "note_request_status": None,
+        }
+    )
     theme_root = Path(aecs4u_theme.__file__).parent / "templates"
     env = Environment(
         loader=ChoiceLoader([FileSystemLoader(str(TEMPLATES)), FileSystemLoader(str(theme_root))]), autoescape=True
@@ -112,7 +150,7 @@ def test_admin_formalities_panel_exposes_paid_quote_controls():
     html = env.from_string(
         '{% from "components/subject_formalities.html" import subject_formalities_panel %}{{ subject_formalities_panel(f, is_admin=true) }}'
     ).render(f=formalities)
-    assert 'data-mortgage-quote-root' in html
+    assert "data-mortgage-quote-root" in html
     assert 'data-mortgage-quote data-kind="note"' in html
-    assert 'data-mortgage-formality-select' in html
+    assert "data-mortgage-formality-select" in html
     assert 'data-mortgage-quote data-kind="title"' in html

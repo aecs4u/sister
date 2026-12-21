@@ -20,18 +20,14 @@ def _integer_id_primary_keys(bind):
     preparer = bind.dialect.identifier_preparer
 
     for table_name in inspector.get_table_names(schema=schema):
-        columns = {
-            column["name"]: column
-            for column in inspector.get_columns(table_name, schema=schema)
-        }
+        columns = {column["name"]: column for column in inspector.get_columns(table_name, schema=schema)}
         column = columns.get("id")
         if column is None or getattr(column["type"], "_type_affinity", None) is not sa.Integer:
             continue
         if inspector.get_pk_constraint(table_name, schema=schema).get("constrained_columns") != ["id"]:
             continue
         if any(
-            "id" in fk.get("constrained_columns", [])
-            for fk in inspector.get_foreign_keys(table_name, schema=schema)
+            "id" in fk.get("constrained_columns", []) for fk in inspector.get_foreign_keys(table_name, schema=schema)
         ):
             continue
 
@@ -97,7 +93,5 @@ def downgrade() -> None:
     ) in _integer_id_primary_keys(bind):
         if sequence_name not in (column.get("default") or ""):
             continue
-        op.execute(
-            f"ALTER TABLE {quoted_table} ALTER COLUMN {preparer.quote('id')} DROP DEFAULT"
-        )
+        op.execute(f"ALTER TABLE {quoted_table} ALTER COLUMN {preparer.quote('id')} DROP DEFAULT")
         op.execute(f"DROP SEQUENCE IF EXISTS {quoted_sequence}")

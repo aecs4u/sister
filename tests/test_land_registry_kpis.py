@@ -8,7 +8,9 @@ from sister.land_registry_kpis import subject_land_registry_kpis
 
 def building(sheet, parcel, category, rendita, area):
     return {
-        "DatiIdentificativi": {"IdentificativoDefinitivo": {"Foglio": sheet, "ParticellaNum": parcel, "Subalterno": "1"}},
+        "DatiIdentificativi": {
+            "IdentificativoDefinitivo": {"Foglio": sheet, "ParticellaNum": parcel, "Subalterno": "1"}
+        },
         "DatiClassamentoF": {"Categoria": category, "RenditaEuro": rendita},
         "SuperficieF": {"Totale": area},
     }
@@ -22,10 +24,19 @@ def land(sheet, parcel, classamento):
 
 
 def visura(buildings=(), lands=()):
-    return {"VisuraSoggettoAttuale": {"GruppoUnitaImmobiliari": [{
-        "CodiceComune": "G273", "Descrizione": "PALERMO (PA)", "Provincia": "PA",
-        "ImmobileFabbricatiS": list(buildings), "ImmobileTerreniS": list(lands),
-    }]}}
+    return {
+        "VisuraSoggettoAttuale": {
+            "GruppoUnitaImmobiliari": [
+                {
+                    "CodiceComune": "G273",
+                    "Descrizione": "PALERMO (PA)",
+                    "Provincia": "PA",
+                    "ImmobileFabbricatiS": list(buildings),
+                    "ImmobileTerreniS": list(lands),
+                }
+            ]
+        }
+    }
 
 
 async def test_cadastral_values_per_row_and_in_the_totals():
@@ -36,10 +47,21 @@ async def test_cadastral_values_per_row_and_in_the_totals():
             building("11", "102", "C06", None, "20"),  # no rendita
         ],
         lands=[
-            land("12", "5", {"ClassamentoT": [
-                {"Qualita": "ULIVETO", "SuperficieMQ": "1000", "RedditoDominicaleEuro": "10,00", "RedditoAgrarioEuro": "5,00"},
-                {"Qualita": "PRATO", "SuperficieMQ": "500", "RedditoDominicaleEuro": "2,00"},
-            ]}),
+            land(
+                "12",
+                "5",
+                {
+                    "ClassamentoT": [
+                        {
+                            "Qualita": "ULIVETO",
+                            "SuperficieMQ": "1000",
+                            "RedditoDominicaleEuro": "10,00",
+                            "RedditoAgrarioEuro": "5,00",
+                        },
+                        {"Qualita": "PRATO", "SuperficieMQ": "500", "RedditoDominicaleEuro": "2,00"},
+                    ]
+                },
+            ),
             land("12", "6", {}),  # no classamento: the theme still draws one empty row
             land("12", "7", {"ClassamentoT": {"Qualita": "BOSCO", "RedditoDominicaleEuro": "4,00"}}),  # single dict
         ],
@@ -70,7 +92,9 @@ async def test_nothing_to_value_is_reported_as_not_available():
     kpis = await subject_land_registry_kpis(visura(buildings=[building("1", "1", "A02", None, "50")]), None)
     # a building without rendita is "not available"; a visura without terreni says so instead
     assert kpis["cadastral_value"] == kpis["cadastral_value_buildings"] == "Non disponibile"
-    assert kpis["cadastral_value_lands"] == kpis["grounds_area"] == kpis["dominical_income"] == "Nessun terreno in visura"
+    assert (
+        kpis["cadastral_value_lands"] == kpis["grounds_area"] == kpis["dominical_income"] == "Nessun terreno in visura"
+    )
     assert kpis["grounds_area_note"] == "La visura non elenca terreni"
     assert kpis["land_rows"] == 0 and kpis["building_rows"] == 1
 
@@ -79,15 +103,40 @@ async def test_non_subject_documents_have_no_kpis():
     assert await subject_land_registry_kpis({"VisuraTerreniAttuale": {}}, None) is None
 
 
-MAP_LOOKUP = {"parcel_markers": [
-    {"municipality_code": "G273", "sheet": "11", "parcel": "100", "latitude": 38.1, "longitude": 13.3, "province": "PA"},
-    {"municipality_code": "G273", "sheet": "11", "parcel": "101", "latitude": 38.1, "longitude": 13.3, "province": "PA"},
-]}
+MAP_LOOKUP = {
+    "parcel_markers": [
+        {
+            "municipality_code": "G273",
+            "sheet": "11",
+            "parcel": "100",
+            "latitude": 38.1,
+            "longitude": 13.3,
+            "province": "PA",
+        },
+        {
+            "municipality_code": "G273",
+            "sheet": "11",
+            "parcel": "101",
+            "latitude": 38.1,
+            "longitude": 13.3,
+            "province": "PA",
+        },
+    ]
+}
 
 
 def omi_quote(code, label, low, high, state="NORMALE", prevalent="P"):
-    return {"cod_tipologia": code, "tipologia": label, "stato_conservazione": state, "stato_prevalente": prevalent,
-            "prezzo_min": low, "prezzo_max": high, "periodo": "2025S1", "superficie": "L", "zona": "D1"}
+    return {
+        "cod_tipologia": code,
+        "tipologia": label,
+        "stato_conservazione": state,
+        "stato_prevalente": prevalent,
+        "prezzo_min": low,
+        "prezzo_max": high,
+        "periodo": "2025S1",
+        "superficie": "L",
+        "zona": "D1",
+    }
 
 
 @pytest.fixture
@@ -118,10 +167,12 @@ def omi_stubs(monkeypatch):
 
 
 async def test_omi_estimate_uses_the_zone_quote_for_the_category_and_the_catastral_area(omi_stubs):
-    xml = visura(buildings=[
-        building("11", "100", "A02", "1.000,00", "100"),  # Abitazioni civili 1400-1800 x 100 m2
-        building("11", "101", "C06", "100,00", "20"),  # Box 1300-1700 x 20 m2
-    ])
+    xml = visura(
+        buildings=[
+            building("11", "100", "A02", "1.000,00", "100"),  # Abitazioni civili 1400-1800 x 100 m2
+            building("11", "101", "C06", "100,00", "20"),  # Box 1300-1700 x 20 m2
+        ]
+    )
 
     kpis = await subject_land_registry_kpis(xml, MAP_LOOKUP)
 
@@ -160,7 +211,9 @@ async def test_unavailable_omi_database_is_reported_and_does_not_break_the_page(
     monkeypatch.setattr(stats_service, "aget_omi_zone_at_point", zone_at_point)
     monkeypatch.setattr(omi_quotes, "omi_zone_quotes", no_database)
 
-    kpis = await subject_land_registry_kpis(visura(buildings=[building("11", "100", "A02", "1.000,00", "100")]), MAP_LOOKUP)
+    kpis = await subject_land_registry_kpis(
+        visura(buildings=[building("11", "100", "A02", "1.000,00", "100")]), MAP_LOOKUP
+    )
 
     row = kpis["table_estimates"][0]["buildings"][0]
     assert row["note"] == "Database OMI non disponibile." and row["range"] == ""
@@ -220,7 +273,9 @@ async def test_valued_rows_are_not_listed_as_unvalued(monkeypatch):
 
     monkeypatch.setattr(omi_quotes, "omi_comune_quotes", comune_quotes)
 
-    kpis = await subject_land_registry_kpis(visura(buildings=[building("99", "1", "A02", "1.000,00", "100")]), {"parcel_markers": []})
+    kpis = await subject_land_registry_kpis(
+        visura(buildings=[building("99", "1", "A02", "1.000,00", "100")]), {"parcel_markers": []}
+    )
 
     row = kpis["table_estimates"][0]["buildings"][0]
     assert row["range"] and "missing" not in row
@@ -232,22 +287,32 @@ SUBJECT_CF = "CMMLNZ77A17F839A"
 
 def owner(name, birth, cf, right, code, quota):
     return {
-        "IndiceIntestato": "1", "Nominativo": f"{name}  {birth}; Comune NAPOLI (NA)", "CF": cf,
-        "DirittiReali": {"Quota": f" per {quota}", "CodiceDiritto": code, "Descrizione": right,
-                         "FineDiritto": "dal 21/04/1999 al 22/10/2026"},
+        "IndiceIntestato": "1",
+        "Nominativo": f"{name}  {birth}; Comune NAPOLI (NA)",
+        "CF": cf,
+        "DirittiReali": {
+            "Quota": f" per {quota}",
+            "CodiceDiritto": code,
+            "Descrizione": right,
+            "FineDiritto": "dal 21/04/1999 al 22/10/2026",
+        },
     }
 
 
 def visura_with_owners(owners, area="100"):
     xml = visura(buildings=[building("99", "1", "A02", "1.000,00", area)])
     group = xml["VisuraSoggettoAttuale"]["GruppoUnitaImmobiliari"][0]
-    group["IntestazioneGruppo"] = {"MutazioneSoggettiva": {
-        "IndiceMutazione": "1", "DatiDerivantiDaMutazSogg": "VOLTURA D'UFFICIO del 21/04/1999",
-        "Intestazione": {"Intestato": owners},
-    }}
+    group["IntestazioneGruppo"] = {
+        "MutazioneSoggettiva": {
+            "IndiceMutazione": "1",
+            "DatiDerivantiDaMutazSogg": "VOLTURA D'UFFICIO del 21/04/1999",
+            "Intestazione": {"Intestato": owners},
+        }
+    }
     xml["VisuraSoggettoAttuale"]["TitoloVisura"] = {"SituazioneAl": "20261022"}
-    xml["VisuraSoggettoAttuale"]["DatiRichiesta"] = {"SoggettoIndividuato": {"SoggettoPF": {
-        "CodiceFiscale": SUBJECT_CF, "DataNascita": "17/01/1977"}}}
+    xml["VisuraSoggettoAttuale"]["DatiRichiesta"] = {
+        "SoggettoIndividuato": {"SoggettoPF": {"CodiceFiscale": SUBJECT_CF, "DataNascita": "17/01/1977"}}
+    }
     return xml
 
 
@@ -260,11 +325,13 @@ def one_zone_range(monkeypatch):
 
 
 async def test_bare_ownership_is_valued_on_the_usufructuaries_age_not_the_owners(one_zone_range):
-    xml = visura_with_owners([
-        owner("CIMMINO Giovanni", "16/10/1949", "CMMGNN49R16F839I", "Usufrutto", "08", "500/1000"),  # 77 -> 30%
-        owner("CIMMINO Lorenzo", "17/01/1977", SUBJECT_CF, "Nuda proprieta'", "02", "1000/1000"),
-        owner("CURCIO Gianna", "14/08/1952", "CRCGNN52M54D612H", "Usufrutto", "08", "500/1000"),  # 74 -> 35%
-    ])
+    xml = visura_with_owners(
+        [
+            owner("CIMMINO Giovanni", "16/10/1949", "CMMGNN49R16F839I", "Usufrutto", "08", "500/1000"),  # 77 -> 30%
+            owner("CIMMINO Lorenzo", "17/01/1977", SUBJECT_CF, "Nuda proprieta'", "02", "1000/1000"),
+            owner("CURCIO Gianna", "14/08/1952", "CRCGNN52M54D612H", "Usufrutto", "08", "500/1000"),  # 74 -> 35%
+        ]
+    )
 
     assessment = (await subject_land_registry_kpis(xml, {"parcel_markers": []}))["owner_assessment"]
 
@@ -278,11 +345,27 @@ async def test_bare_ownership_is_valued_on_the_usufructuaries_age_not_the_owners
 
 
 async def test_usufruct_with_accrual_is_valued_on_the_youngest_holder(one_zone_range):
-    xml = visura_with_owners([
-        owner("CIMMINO Giovanni", "16/10/1949", "CMMGNN49R16F839I", "Usufrutto con diritto di accrescimento", "08A", "1/2"),
-        owner("CIMMINO Lorenzo", "17/01/1977", SUBJECT_CF, "Nuda proprieta'", "02", "1/1"),
-        owner("CURCIO Gianna", "14/08/1952", "CRCGNN52M54D612H", "Usufrutto con diritto di accrescimento", "08A", "1/2"),
-    ])
+    xml = visura_with_owners(
+        [
+            owner(
+                "CIMMINO Giovanni",
+                "16/10/1949",
+                "CMMGNN49R16F839I",
+                "Usufrutto con diritto di accrescimento",
+                "08A",
+                "1/2",
+            ),
+            owner("CIMMINO Lorenzo", "17/01/1977", SUBJECT_CF, "Nuda proprieta'", "02", "1/1"),
+            owner(
+                "CURCIO Gianna",
+                "14/08/1952",
+                "CRCGNN52M54D612H",
+                "Usufrutto con diritto di accrescimento",
+                "08A",
+                "1/2",
+            ),
+        ]
+    )
 
     assessment = (await subject_land_registry_kpis(xml, {"parcel_markers": []}))["owner_assessment"]
 
@@ -292,10 +375,15 @@ async def test_usufruct_with_accrual_is_valued_on_the_youngest_holder(one_zone_r
 
 
 async def test_bare_ownership_without_a_known_usufructuary_age_says_why(one_zone_range):
-    xml = visura_with_owners([
-        {**owner("SOCIETA ALFA SRL", "", "01234567890", "Usufrutto", "08", "1/1"), "Nominativo": "SOCIETA ALFA SRL; Sede NAPOLI (NA)"},
-        owner("CIMMINO Lorenzo", "17/01/1977", SUBJECT_CF, "Nuda proprieta'", "02", "1/1"),
-    ])
+    xml = visura_with_owners(
+        [
+            {
+                **owner("SOCIETA ALFA SRL", "", "01234567890", "Usufrutto", "08", "1/1"),
+                "Nominativo": "SOCIETA ALFA SRL; Sede NAPOLI (NA)",
+            },
+            owner("CIMMINO Lorenzo", "17/01/1977", SUBJECT_CF, "Nuda proprieta'", "02", "1/1"),
+        ]
+    )
 
     assessment = (await subject_land_registry_kpis(xml, {"parcel_markers": []}))["owner_assessment"]
 
@@ -307,16 +395,25 @@ async def test_bare_ownership_without_a_known_usufructuary_age_says_why(one_zone
 def test_a_unit_with_several_identifiers_shows_them_all_in_the_tables():
     from sister.display import merge_identifiers
 
-    tree = {"Immobile": {"DatiIdentificativi": {"IdentificativoDefinitivo": [
-        {"Foglio": "4", "ParticellaNum": "522", "Subalterno": "18", "Comune": "CAPRI "},
-        {"Foglio": "4", "ParticellaNum": "2206", "Subalterno": "1", "Comune": "CAPRI "},
-    ]}}, "Altro": [{"IdentificativoDefinitivo": {"Foglio": "1"}}]}
+    tree = {
+        "Immobile": {
+            "DatiIdentificativi": {
+                "IdentificativoDefinitivo": [
+                    {"Foglio": "4", "ParticellaNum": "522", "Subalterno": "18", "Comune": "CAPRI "},
+                    {"Foglio": "4", "ParticellaNum": "2206", "Subalterno": "1", "Comune": "CAPRI "},
+                ]
+            }
+        },
+        "Altro": [{"IdentificativoDefinitivo": {"Foglio": "1"}}],
+    }
 
     merged = merge_identifiers(tree)
 
     ident = merged["Immobile"]["DatiIdentificativi"]["IdentificativoDefinitivo"]
     assert ident["Foglio"] == "4" and ident["ParticellaNum"] == "522, 2206" and ident["Subalterno"] == "18, 1"
-    assert tree["Immobile"]["DatiIdentificativi"]["IdentificativoDefinitivo"][0]["ParticellaNum"] == "522"  # original untouched
+    assert (
+        tree["Immobile"]["DatiIdentificativi"]["IdentificativoDefinitivo"][0]["ParticellaNum"] == "522"
+    )  # original untouched
     assert merged["Altro"][0]["IdentificativoDefinitivo"] == {"Foglio": "1"}
 
 
@@ -341,8 +438,19 @@ async def test_category_without_an_omi_typology_is_the_reason_even_when_the_surf
 def test_a_company_reads_like_the_subject_the_theme_expects():
     from sister.display import subject_for_theme
 
-    tree = {"V": {"DatiRichiesta": {"SoggettoIndividuato": {"SoggettoPNF": {
-        "CodiceFiscale": "00110110822", "Denominazione": "S.I.A.T. S.P.A.", "Sede": "PALERMO (PA)"}}}}}
+    tree = {
+        "V": {
+            "DatiRichiesta": {
+                "SoggettoIndividuato": {
+                    "SoggettoPNF": {
+                        "CodiceFiscale": "00110110822",
+                        "Denominazione": "S.I.A.T. S.P.A.",
+                        "Sede": "PALERMO (PA)",
+                    }
+                }
+            }
+        }
+    }
 
     subject = subject_for_theme(tree)["V"]["DatiRichiesta"]["SoggettoIndividuato"]["SoggettoPNF"]
 
@@ -373,18 +481,44 @@ async def test_a_unit_listed_under_two_quotas_counts_once_in_the_whole_asset_tot
     assert (kpis["building_rows"], kpis["building_units"], kpis["duplicate_building_rows"]) == (3, 2, 1)
     assert kpis["cadastral_value_buildings"] == "€ 252.000"  # not 420.000
     assert kpis["building_area"] == "150 m²" and kpis["building_income"] == "€ 1.500,00"
-    assert "2 fabbricati con rendita" in kpis["cadastral_value_note"] and "1 righe di fabbricati ripetono" in kpis["cadastral_value_note"]
+    assert (
+        "2 fabbricati con rendita" in kpis["cadastral_value_note"]
+        and "1 righe di fabbricati ripetono" in kpis["cadastral_value_note"]
+    )
 
 
 async def test_a_parcel_listed_under_two_quotas_counts_its_classamenti_once():
-    parcel = land("12", "5", {"ClassamentoT": [
-        {"SuperficieMQ": "1000", "RedditoDominicaleEuro": "10,00"},
-        {"SuperficieMQ": "500", "RedditoDominicaleEuro": "2,00"},  # a second quality of the same parcel: it counts
-    ]})
-    xml = {"VisuraSoggettoAttuale": {"GruppoUnitaImmobiliari": [
-        {"CodiceComune": "G273", "Descrizione": "PALERMO (PA)", "Provincia": "PA", "ImmobileTerreniS": [parcel]},
-        {"CodiceComune": "G273", "Descrizione": "PALERMO (PA)", "Provincia": "PA", "ImmobileTerreniS": [parcel]},
-    ]}}
+    parcel = land(
+        "12",
+        "5",
+        {
+            "ClassamentoT": [
+                {"SuperficieMQ": "1000", "RedditoDominicaleEuro": "10,00"},
+                {
+                    "SuperficieMQ": "500",
+                    "RedditoDominicaleEuro": "2,00",
+                },  # a second quality of the same parcel: it counts
+            ]
+        },
+    )
+    xml = {
+        "VisuraSoggettoAttuale": {
+            "GruppoUnitaImmobiliari": [
+                {
+                    "CodiceComune": "G273",
+                    "Descrizione": "PALERMO (PA)",
+                    "Provincia": "PA",
+                    "ImmobileTerreniS": [parcel],
+                },
+                {
+                    "CodiceComune": "G273",
+                    "Descrizione": "PALERMO (PA)",
+                    "Provincia": "PA",
+                    "ImmobileTerreniS": [parcel],
+                },
+            ]
+        }
+    }
 
     kpis = await subject_land_registry_kpis(xml, None)
 
@@ -397,11 +531,22 @@ async def test_a_parcel_listed_under_two_quotas_counts_its_classamenti_once():
 
 
 MOUNTAIN_MAP = {
-    "parcel_markers": [{"municipality_code": "G273", "sheet": "11", "parcel": "100", "latitude": 38.1, "longitude": 13.3, "province": "PA"}],
-    "parcel_features": [{
-        "properties": {"municipality_code": "G273", "sheet": "11", "parcel": "100"},
-        "geometry": {"type": "Polygon", "coordinates": [[[13.2, 38.0], [13.4, 38.0], [13.4, 38.2], [13.2, 38.0]]]},
-    }],
+    "parcel_markers": [
+        {
+            "municipality_code": "G273",
+            "sheet": "11",
+            "parcel": "100",
+            "latitude": 38.1,
+            "longitude": 13.3,
+            "province": "PA",
+        }
+    ],
+    "parcel_features": [
+        {
+            "properties": {"municipality_code": "G273", "sheet": "11", "parcel": "100"},
+            "geometry": {"type": "Polygon", "coordinates": [[[13.2, 38.0], [13.4, 38.0], [13.4, 38.2], [13.2, 38.0]]]},
+        }
+    ],
 }
 
 
@@ -433,20 +578,27 @@ def mountain_zones(monkeypatch):
 async def test_unquoted_typology_falls_back_to_the_next_zone_the_parcel_overlaps(mountain_zones):
     mountain_zones.setattr(land_registry_kpis, "omi_zone_ranking", lambda province, code, feature: ["R1", "E2"])
 
-    kpis = await subject_land_registry_kpis(visura(buildings=[building("11", "100", "A02", "1.000,00", "100")]), MOUNTAIN_MAP)
+    kpis = await subject_land_registry_kpis(
+        visura(buildings=[building("11", "100", "A02", "1.000,00", "100")]), MOUNTAIN_MAP
+    )
 
     row = kpis["table_estimates"][0]["buildings"][0]
     assert row["range"] == "€ 300.000 – € 500.000"  # E2's civili quote x 100 m2
     assert "zona E2" in row["note"] and "la zona R1" in row["note"] and "maggiore sovrapposizione" in row["note"]
     assert row["omi_zona"] == "R1" and row["omi_zona_used"] == "E2"  # the selected zone is unchanged
     assert kpis["asset_value"] == "€ 300.000 – € 500.000"
-    assert kpis["asset_value_coverage"]["neighbour_zone_units"] == 1 and kpis["asset_value_coverage"]["exact_zone_units"] == 0
+    assert (
+        kpis["asset_value_coverage"]["neighbour_zone_units"] == 1
+        and kpis["asset_value_coverage"]["exact_zone_units"] == 0
+    )
 
 
 async def test_unquoted_typology_without_any_overlapping_zone_uses_the_municipal_range(mountain_zones):
     mountain_zones.setattr(land_registry_kpis, "omi_zone_ranking", lambda province, code, feature: ["R1"])
 
-    kpis = await subject_land_registry_kpis(visura(buildings=[building("11", "100", "A02", "1.000,00", "100")]), MOUNTAIN_MAP)
+    kpis = await subject_land_registry_kpis(
+        visura(buildings=[building("11", "100", "A02", "1.000,00", "100")]), MOUNTAIN_MAP
+    )
 
     row = kpis["table_estimates"][0]["buildings"][0]
     assert row["range"] == "€ 300.000 – € 500.000"  # the only zone of the comune that quotes civili
@@ -472,17 +624,22 @@ async def test_a_zone_chosen_by_the_user_is_not_overridden_by_the_fallback(mount
 
 
 async def test_the_omi_card_reports_how_much_of_the_portfolio_it_covers(omi_stubs):
-    xml = visura(buildings=[
-        building("11", "100", "A02", "1.000,00", "100"),  # valued: 168.000 of cadastral value
-        building("11", "101", "A09", "100,00", "100"),  # no OMI typology; only 16.800 of cadastral value
-    ])
+    xml = visura(
+        buildings=[
+            building("11", "100", "A02", "1.000,00", "100"),  # valued: 168.000 of cadastral value
+            building("11", "101", "A09", "100,00", "100"),  # no OMI typology; only 16.800 of cadastral value
+        ]
+    )
 
     kpis = await subject_land_registry_kpis(xml, MAP_LOOKUP)
 
     coverage = kpis["asset_value_coverage"]
     assert (coverage["valued_units"], coverage["units"]) == (1, 2)
     assert 0.5 < coverage["cadastral_share"] < 1  # the valued unit carries most of the cadastral value
-    assert "1 di 2 fabbricati" in kpis["asset_value_coverage_note"] and "% del valore catastale" in kpis["asset_value_coverage_note"]
+    assert (
+        "1 di 2 fabbricati" in kpis["asset_value_coverage_note"]
+        and "% del valore catastale" in kpis["asset_value_coverage_note"]
+    )
     assert kpis["asset_value_note"].startswith(kpis["asset_value_coverage_note"])
 
 
@@ -501,12 +658,19 @@ async def test_duplicate_rows_are_not_added_twice_to_the_omi_card(omi_stubs):
 
 
 def test_zone_label_names_the_zone_and_its_band():
-    assert omi_quotes.zone_description("R1", "RESIDUALE MONTANA", "R") == "R1 · Residuale Montana (Extraurbana / rurale)"
+    assert (
+        omi_quotes.zone_description("R1", "RESIDUALE MONTANA", "R") == "R1 · Residuale Montana (Extraurbana / rurale)"
+    )
     assert omi_quotes.zone_description("b1", "CAPOLUOGO", "B") == "B1 · Capoluogo (Centrale)"
     assert omi_quotes.zone_description("E1", "BREUIL-CERVINIA", "E") == "E1 · Breuil-Cervinia (Suburbana)"
-    assert omi_quotes.zone_description("D5", "FRAZIONI A NORD DEL CAPOLUOGO", "D") == "D5 · Frazioni a Nord del Capoluogo (Periferica)"
+    assert (
+        omi_quotes.zone_description("D5", "FRAZIONI A NORD DEL CAPOLUOGO", "D")
+        == "D5 · Frazioni a Nord del Capoluogo (Periferica)"
+    )
     assert omi_quotes.zone_description("D4", "", "") == "D4"  # OMI gives no description: just the code
-    assert omi_quotes.zone_description("E2", "Cielo alto", "X") == "E2 · Cielo Alto"  # unknown band letter is not invented
+    assert (
+        omi_quotes.zone_description("E2", "Cielo alto", "X") == "E2 · Cielo Alto"
+    )  # unknown band letter is not invented
 
 
 async def test_zone_options_and_rows_carry_the_zone_description(mountain_zones):
@@ -514,18 +678,32 @@ async def test_zone_options_and_rows_carry_the_zone_description(mountain_zones):
 
     async def comune_quotes(code):
         return [
-            {**omi_quote(21, "Abitazioni di tipo economico", 1450.0, 1750.0), "zona": "R1", "fascia": "R", "zona_descrizione": "RESIDUALE MONTANA"},
-            {**omi_quote(20, "Abitazioni civili", 3000.0, 5000.0), "zona": "E2", "fascia": "E", "zona_descrizione": "CIELO ALTO"},
+            {
+                **omi_quote(21, "Abitazioni di tipo economico", 1450.0, 1750.0),
+                "zona": "R1",
+                "fascia": "R",
+                "zona_descrizione": "RESIDUALE MONTANA",
+            },
+            {
+                **omi_quote(20, "Abitazioni civili", 3000.0, 5000.0),
+                "zona": "E2",
+                "fascia": "E",
+                "zona_descrizione": "CIELO ALTO",
+            },
         ]
 
     mountain_zones.setattr(omi_quotes, "omi_comune_quotes", comune_quotes)
 
-    kpis = await subject_land_registry_kpis(visura(buildings=[building("11", "100", "A02", "1.000,00", "100")]), MOUNTAIN_MAP)
+    kpis = await subject_land_registry_kpis(
+        visura(buildings=[building("11", "100", "A02", "1.000,00", "100")]), MOUNTAIN_MAP
+    )
 
     zones = {zone["code"]: zone for zone in kpis["omi_options_by_comune"]["G273"]["zones"]}
     assert zones["R1"]["label"] == "R1 · Residuale Montana (Extraurbana / rurale)"
     assert zones["E2"]["label"] == "E2 · Cielo Alto (Suburbana)" and zones["E2"]["description"] == "CIELO ALTO"
-    assert kpis["table_estimates"][0]["buildings"][0]["omi_zona_label"] == "R1 · Residuale Montana (Extraurbana / rurale)"
+    assert (
+        kpis["table_estimates"][0]["buildings"][0]["omi_zona_label"] == "R1 · Residuale Montana (Extraurbana / rurale)"
+    )
 
 
 # --- the valuation gets the parcel positions of the saved search's map too --------------------------------------------
@@ -535,17 +713,34 @@ def test_valuation_map_adds_the_hub_positions_the_visura_lookup_lacks():
     from sister import web
 
     doc_map = {
-        "sheet": "424", "parcel": "33", "listed_only": True, "mapped_parcel_count": 0, "data_url": "/x",
-        "parcel_markers": [], "parcel_features": [],
+        "sheet": "424",
+        "parcel": "33",
+        "listed_only": True,
+        "mapped_parcel_count": 0,
+        "data_url": "/x",
+        "parcel_markers": [],
+        "parcel_features": [],
     }
-    marker = {"municipality_code": "H501", "sheet": "424", "parcel": "33", "section": "", "latitude": 41.9, "longitude": 12.5}
-    feature = {"properties": {"municipality_code": "H501", "sheet": "424", "parcel": "33"}, "geometry": {"type": "Point", "coordinates": [12.5, 41.9]}}
+    marker = {
+        "municipality_code": "H501",
+        "sheet": "424",
+        "parcel": "33",
+        "section": "",
+        "latitude": 41.9,
+        "longitude": 12.5,
+    }
+    feature = {
+        "properties": {"municipality_code": "H501", "sheet": "424", "parcel": "33"},
+        "geometry": {"type": "Point", "coordinates": [12.5, 41.9]},
+    }
     hub_map = {"parcel_markers": [marker, dict(marker)], "parcel_features": [feature]}
 
     merged = web._valuation_map(doc_map, hub_map)
 
     assert merged["parcel_markers"] == [marker] and merged["parcel_features"] == [feature]  # each parcel once
-    assert merged["mapped_parcel_count"] == 1 and doc_map["parcel_markers"] == []  # the visura's own lookup is untouched
+    assert (
+        merged["mapped_parcel_count"] == 1 and doc_map["parcel_markers"] == []
+    )  # the visura's own lookup is untouched
     assert web._valuation_map(doc_map, None) is doc_map and web._valuation_map(None, None) is None
     assert web._valuation_map(doc_map, {"parcel_markers": [], "parcel_features": []}) is doc_map  # hub still loading
     # the visura's own entry wins over the hub's for the same parcel
@@ -556,7 +751,9 @@ def test_valuation_map_adds_the_hub_positions_the_visura_lookup_lacks():
 def test_a_map_that_only_says_positions_are_being_looked_up_is_a_placeholder():
     from sister import web
 
-    assert web._map_is_placeholder({"listed_only": True, "parcel_markers": [], "parcel_features": [], "mapped_parcel_count": 0})
+    assert web._map_is_placeholder(
+        {"listed_only": True, "parcel_markers": [], "parcel_features": [], "mapped_parcel_count": 0}
+    )
     assert not web._map_is_placeholder({"listed_only": True, "parcel_markers": [{"latitude": 1, "longitude": 2}]})
     assert not web._map_is_placeholder({"listed_only": True, "mapped_parcel_count": 3})
     assert not web._map_is_placeholder({"listed_only": False, "parcel_markers": []})
@@ -594,10 +791,12 @@ async def test_a_placeholder_map_neither_reads_nor_writes_the_calculation_snapsh
 
 
 async def test_omi_breakdown_is_also_grouped_by_province_right_quota_and_percentage(one_zone_range):
-    xml = visura_with_owners([
-        owner("CIMMINO Giovanni", "16/10/1949", "CMMGNN49R16F839I", "Usufrutto", "08", "1/2"),
-        owner("CIMMINO Lorenzo", "17/01/1977", SUBJECT_CF, "Nuda proprieta'", "02", "1/1"),
-    ])
+    xml = visura_with_owners(
+        [
+            owner("CIMMINO Giovanni", "16/10/1949", "CMMGNN49R16F839I", "Usufrutto", "08", "1/2"),
+            owner("CIMMINO Lorenzo", "17/01/1977", SUBJECT_CF, "Nuda proprieta'", "02", "1/1"),
+        ]
+    )
 
     assessment = (await subject_land_registry_kpis(xml, {"parcel_markers": []}))["owner_assessment"]
 

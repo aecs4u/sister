@@ -10,7 +10,9 @@ import typer
 
 from . import _runtime
 
-app_tools_app = typer.Typer(name="app", help="Avvia e gestisce l'app locale e la sessione SISTER.", no_args_is_help=True)
+app_tools_app = typer.Typer(
+    name="app", help="Avvia e gestisce l'app locale e la sessione SISTER.", no_args_is_help=True
+)
 
 
 @app_tools_app.command("login")
@@ -83,6 +85,7 @@ def app_start(
         command.append("--no-reload")
     try:
         if _runtime.json_output_enabled():
+
             def start_with_captured_output():
                 completed = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
                 if completed.stdout:
@@ -157,7 +160,9 @@ def stop_server(port: int = 8025, *, pid: int | None = None, proc_root: Path = P
     elif len(matches) == 1:
         target = matches[0]
     elif len(matches) > 1:
-        typer.echo(f"Trovati più processi SISTER sulla porta {port}: {', '.join(map(str, matches))}; scegli --pid.", err=True)
+        typer.echo(
+            f"Trovati più processi SISTER sulla porta {port}: {', '.join(map(str, matches))}; scegli --pid.", err=True
+        )
         return 2
     else:
         typer.echo(f"La porta {port} e' occupata da un processo che non risulta SISTER; non lo fermo.", err=True)

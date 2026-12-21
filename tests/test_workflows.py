@@ -1168,7 +1168,10 @@ def test_portfolio_workflow_defaults_to_both_catasti_for_a_subject():
 
     person = _build_params(prepare_workflow({"preset": "portfolio", "codice_fiscale": "RSSMRA70A01H501Z"}).workflow, {})
     parcel = _build_params(
-        prepare_workflow({"preset": "due-diligence", "provincia": "Roma", "comune": "ROMA", "foglio": "1", "particella": "2"}).workflow, {}
+        prepare_workflow(
+            {"preset": "due-diligence", "provincia": "Roma", "comune": "ROMA", "foglio": "1", "particella": "2"}
+        ).workflow,
+        {},
     )
 
     assert person["tipo_catasto"] == "E"

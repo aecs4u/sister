@@ -32,6 +32,7 @@ from datetime import datetime
 from pathlib import Path
 
 import httpx
+
 ROOT = Path(__file__).resolve().parents[2]
 from sister.environment import load_environment  # noqa: E402
 
@@ -40,8 +41,7 @@ load_environment()
 BASE_URL = os.getenv("SISTER_URL", "http://localhost:8025")
 API_KEY = os.getenv("VISURA_API_KEY") or os.getenv("API_KEY", "")
 GRAPHS_DIR = Path(
-    os.getenv("SISTER_DOSSIER_GRAPHS_DIR")
-    or Path(os.getenv("FILES_BASE", ROOT / "data")).parent / "dossier_graphs"
+    os.getenv("SISTER_DOSSIER_GRAPHS_DIR") or Path(os.getenv("FILES_BASE", ROOT / "data")).parent / "dossier_graphs"
 )
 
 ID_RE = re.compile(r"^(?:[A-Z0-9]{16}|\d{11})$")

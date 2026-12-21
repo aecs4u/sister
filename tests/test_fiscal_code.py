@@ -29,6 +29,16 @@ def test_check_character_of_the_first_fifteen():
     assert check_character("RSSMRA85T10A562") == "S"
 
 
-@pytest.mark.parametrize("code, expected", [("00000000018", True), ("00000000042", True), ("12345678903", True), ("12345678904", False), ("123", False), ("", False)])
+@pytest.mark.parametrize(
+    "code, expected",
+    [
+        ("00000000018", True),
+        ("00000000042", True),
+        ("12345678903", True),
+        ("12345678904", False),
+        ("123", False),
+        ("", False),
+    ],
+)
 def test_partita_iva_check_digit(code, expected):
     assert valid_partita_iva(code) is expected

@@ -138,8 +138,10 @@ def run(list_file: Path, *, dry_run: bool = True) -> int:
         stored = asyncio.run(stored_parcels())
         drop, counts = available_lines(source, answered, stored)
         kept = [line for number, line in enumerate(source.splitlines(), 1) if number not in set(drop)]
-        print(f"{sum(counts.values())} righe ({counts['subject']} soggetti, {counts['parcel']} particelle, "
-              f"{counts['other']} altre): {len(drop)} gia' disponibili tolte, {sum(counts.values()) - len(drop)} restano")
+        print(
+            f"{sum(counts.values())} righe ({counts['subject']} soggetti, {counts['parcel']} particelle, "
+            f"{counts['other']} altre): {len(drop)} gia' disponibili tolte, {sum(counts.values()) - len(drop)} restano"
+        )
         return _write(list_file, "\n".join(kept) + "\n", dry_run=dry_run)
     lines = source.splitlines()
     out, removed, counts, section, number = [], [], {}, None, 0
@@ -161,8 +163,11 @@ def run(list_file: Path, *, dry_run: bool = True) -> int:
     text = "\n".join(out) + "\n"
     heads = iter(counts.values())
     text = re.sub(r"^(## .*?)\((\d+)\)$", lambda m: f"{m.group(1)}({next(heads)})", text, flags=re.M)
-    text = re.sub(r"Totale: \*\*\d+\*\* da interrogare \(\d+ persone fisiche, \d+ partite IVA\)",
-                  lambda m: f"Totale: **{kept}** da interrogare ({list(counts.values())[0]} persone fisiche, {list(counts.values())[1]} partite IVA)", text)
+    text = re.sub(
+        r"Totale: \*\*\d+\*\* da interrogare \(\d+ persone fisiche, \d+ partite IVA\)",
+        lambda m: f"Totale: **{kept}** da interrogare ({list(counts.values())[0]} persone fisiche, {list(counts.values())[1]} partite IVA)",
+        text,
+    )
     print(f"{len(removed) + kept} righe: {len(removed)} gia' risposte tolte, {kept} restano")
     return _write(list_file, text, dry_run=dry_run)
 

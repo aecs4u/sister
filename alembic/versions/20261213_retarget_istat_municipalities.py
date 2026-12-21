@@ -21,9 +21,7 @@ depends_on = None
 
 def _istat_schema() -> str:
     options = op.get_context().opts
-    return options.get("istat_schema") or os.getenv(
-        "DATABASE_ISTAT_SCHEMA", os.getenv("DATABASE_SCHEMA", "sister")
-    )
+    return options.get("istat_schema") or os.getenv("DATABASE_ISTAT_SCHEMA", os.getenv("DATABASE_SCHEMA", "sister"))
 
 
 def _foreign_table(bind, schema: str) -> tuple[str | None, dict[str, str]]:
@@ -63,8 +61,7 @@ def upgrade() -> None:
 
     quoted_schema = bind.dialect.identifier_preparer.quote_schema(schema)
     bind.exec_driver_sql(
-        f"ALTER FOREIGN TABLE {quoted_schema}.ft_municipalities "
-        "OPTIONS (SET schema_name 'stats_export')"
+        f"ALTER FOREIGN TABLE {quoted_schema}.ft_municipalities " "OPTIONS (SET schema_name 'stats_export')"
     )
 
 

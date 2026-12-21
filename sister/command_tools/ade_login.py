@@ -79,11 +79,7 @@ async def close_stale_session(mgr: AuthBrowserManager) -> bool:
 
             current_url = page.url.lower()
             title = (await page.title()).lower()
-            is_login_page = (
-                "login" in current_url
-                or "login" in title
-                or "iampe.agenziaentrate.gov.it" in current_url
-            )
+            is_login_page = "login" in current_url or "login" in title or "iampe.agenziaentrate.gov.it" in current_url
             if not is_login_page:
                 print(
                     f"Impossibile verificare la chiusura della sessione SISTER (pagina: {page.url}).",

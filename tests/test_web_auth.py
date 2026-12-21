@@ -201,6 +201,7 @@ async def test_query_access_requires_configured_price_wallet_and_result_secret(m
     monkeypatch.setenv("REQUIRE_AUTHENTICATION", "true")
     monkeypatch.setenv("SECRET_KEY", "test-secret")
     monkeypatch.setattr(purchases_billing, "wallet_backend", lambda: "memory")
+
     async def _prices():
         return {"/visura/soggetto": Decimal("25")}
 
@@ -231,9 +232,7 @@ async def test_query_price_lookup_uses_command_price_then_shared_fallback(monkey
     )
     assert await web._query_product_cost("/visura/soggetto") == Decimal("27")
     assert await web._query_product_cost("/visura/nota", allow_shared_fallback=True) == Decimal("8")
-    assert await web._query_product_price("/visura/nota", allow_shared_fallback=True) == (
-        Decimal("8"), "/visura/query"
-    )
+    assert await web._query_product_price("/visura/nota", allow_shared_fallback=True) == (Decimal("8"), "/visura/query")
     assert await web._query_product_cost("/visura/nota") is None
 
 
@@ -310,9 +309,7 @@ async def test_non_admin_workflow_quote_and_run_exclude_mortgage_paid_steps(monk
         async def json(self):
             return self.body
 
-    quote = await web.web_api_query_quote(
-        _JSONRequest({"kind": "workflow", "payload": payload}), user
-    )
+    quote = await web.web_api_query_quote(_JSONRequest({"kind": "workflow", "payload": payload}), user)
     quote_body = json.loads(quote.body)
     assert quote.status_code == 200
     assert quote_body["units"] == len(plan.steps)

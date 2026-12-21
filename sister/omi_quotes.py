@@ -176,11 +176,49 @@ JOIN omi_v2_ref.v_quotation AS quotation
 
 
 # OMI "fascia" (band) letters: where in the municipality a zone lies (Manuale della Banca Dati Quotazioni OMI).
-OMI_ZONE_BANDS = {"B": "Centrale", "C": "Semicentrale", "D": "Periferica", "E": "Suburbana", "R": "Extraurbana / rurale"}
+OMI_ZONE_BANDS = {
+    "B": "Centrale",
+    "C": "Semicentrale",
+    "D": "Periferica",
+    "E": "Suburbana",
+    "R": "Extraurbana / rurale",
+}
 
 
-_SMALL_WORDS = {"a", "al", "alla", "alle", "ai", "agli", "da", "dal", "dalla", "di", "del", "della", "delle", "dei", "degli",
-                "e", "ed", "il", "lo", "la", "le", "i", "gli", "in", "nel", "nella", "nelle", "su", "sul", "sulla", "per", "con"}
+_SMALL_WORDS = {
+    "a",
+    "al",
+    "alla",
+    "alle",
+    "ai",
+    "agli",
+    "da",
+    "dal",
+    "dalla",
+    "di",
+    "del",
+    "della",
+    "delle",
+    "dei",
+    "degli",
+    "e",
+    "ed",
+    "il",
+    "lo",
+    "la",
+    "le",
+    "i",
+    "gli",
+    "in",
+    "nel",
+    "nella",
+    "nelle",
+    "su",
+    "sul",
+    "sulla",
+    "per",
+    "con",
+}
 
 
 def _title_it(value: str) -> str:
@@ -240,19 +278,21 @@ def _latest_period(rows: list[Any]) -> list[dict[str, Any]]:
     for row in rows:
         if (row["anno"] or 0) * 10 + (row["semestre"] or 0) != newest:
             continue
-        quotes.append({
-            "zona": row["zona"],
-            "fascia": (row.get("fascia") or "").strip().upper(),
-            "zona_descrizione": " ".join(str(row.get("zona_descrizione") or "").split()),
-            "periodo": f"{row['anno']}S{row['semestre']}",
-            "cod_tipologia": row["cod_tipologia"],
-            "tipologia": row["tipologia"],
-            "stato_conservazione": (row["stato_conservazione"] or "").strip().upper(),
-            "stato_prevalente": (row["stato_prevalente"] or "").strip().upper(),
-            "prezzo_min": row["prezzo_min"],
-            "prezzo_max": row["prezzo_max"],
-            "superficie": (row["superficie_nl_compravendita"] or "").strip().upper(),
-        })
+        quotes.append(
+            {
+                "zona": row["zona"],
+                "fascia": (row.get("fascia") or "").strip().upper(),
+                "zona_descrizione": " ".join(str(row.get("zona_descrizione") or "").split()),
+                "periodo": f"{row['anno']}S{row['semestre']}",
+                "cod_tipologia": row["cod_tipologia"],
+                "tipologia": row["tipologia"],
+                "stato_conservazione": (row["stato_conservazione"] or "").strip().upper(),
+                "stato_prevalente": (row["stato_prevalente"] or "").strip().upper(),
+                "prezzo_min": row["prezzo_min"],
+                "prezzo_max": row["prezzo_max"],
+                "superficie": (row["superficie_nl_compravendita"] or "").strip().upper(),
+            }
+        )
     return quotes
 
 
@@ -314,7 +354,8 @@ async def _query_quotes_connected(
                 timeout=3,
                 command_timeout=timeout,
                 server_settings={
-                    "jit": "off", "statement_timeout": str(int(timeout * 1000)),
+                    "jit": "off",
+                    "statement_timeout": str(int(timeout * 1000)),
                     "application_name": "sister-omi-quotes",
                 },
             ),
@@ -331,7 +372,9 @@ async def _query_quotes_connected(
             _retry_at.pop(next(iter(_retry_at)))
         if getattr(exc, "sqlstate", None) == "53300":  # PostgreSQL too_many_connections, shared across comuni.
             if now >= state.retry_at:
-                logger.warning("OMI database connection limit reached; pausing lookups for %.0fs", _FAILURE_BACKOFF_SECONDS)
+                logger.warning(
+                    "OMI database connection limit reached; pausing lookups for %.0fs", _FAILURE_BACKOFF_SECONDS
+                )
             state.retry_at = now + _FAILURE_BACKOFF_SECONDS
         else:
             logger.warning("OMI database lookup failed (%s): %s", key, type(exc).__name__)
@@ -354,9 +397,7 @@ async def omi_zone_quotes(comune_code: str, zone: str, *, timeout: float = 8.0) 
     code, zona = str(comune_code or "").strip().upper(), str(zone or "").strip().upper()
     if not (code and zona):
         return None
-    return await _fetch_quotes(
-        (code, zona), _QUOTES_SQL, (code, zona, _istat_code_parameter(code)), timeout
-    )
+    return await _fetch_quotes((code, zona), _QUOTES_SQL, (code, zona, _istat_code_parameter(code)), timeout)
 
 
 async def omi_comune_quotes(comune_code: str, *, timeout: float = 8.0) -> list[dict[str, Any]] | None:
@@ -375,15 +416,14 @@ def select_quote(
     Among the quotes of a typology the one OMI flags as prevalent is used; without a flag, the single "NORMALE" one.
     Anything still ambiguous is left unvalued instead of guessed.
     """
-    candidates = (typology_code,) if typology_code is not None else OMI_TYPOLOGY_BY_CATEGORY.get(normalize_category(category))
+    candidates = (
+        (typology_code,) if typology_code is not None else OMI_TYPOLOGY_BY_CATEGORY.get(normalize_category(category))
+    )
     if not candidates:
         return None, "Categoria catastale senza una tipologia OMI corrispondente."
     ambiguous = False
     for code in candidates:
-        rows = [
-            quote for quote in quotes
-            if str(quote.get("cod_tipologia", "")).strip() == str(code)
-        ]
+        rows = [quote for quote in quotes if str(quote.get("cod_tipologia", "")).strip() == str(code)]
         if not rows:
             continue
         chosen = [quote for quote in rows if quote.get("stato_prevalente") == "P"] or [
@@ -441,10 +481,18 @@ def select_quote_range_across_zones(
         return None, "Tipologia OMI non quotata nelle zone disponibili del comune."
     counts = {code: selected_codes.count(code) for code in set(selected_codes)}
     category_order = OMI_TYPOLOGY_BY_CATEGORY.get(normalize_category(category), ())
-    chosen_code = min(
-        counts,
-        key=lambda code: (-counts[code], category_order.index(code) if code in category_order else len(category_order), code),
-    ) if counts else typology_code
+    chosen_code = (
+        min(
+            counts,
+            key=lambda code: (
+                -counts[code],
+                category_order.index(code) if code in category_order else len(category_order),
+                code,
+            ),
+        )
+        if counts
+        else typology_code
+    )
     return {
         "prezzo_min": min(low for low, _high in ranges),
         "prezzo_max": max(high for _low, high in ranges),

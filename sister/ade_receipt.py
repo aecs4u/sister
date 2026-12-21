@@ -84,7 +84,9 @@ def parse_receipt_text(text: str) -> Receipt:
     payment_method = None
     for line in lines_text:
         folded = _fold(line)
-        if any(label in folded for label in ("modalita di pagamento", "mezzo di pagamento", "pagamento effettuato con")):
+        if any(
+            label in folded for label in ("modalita di pagamento", "mezzo di pagamento", "pagamento effettuato con")
+        ):
             payment_method = re.split(r"[:\-]", line, maxsplit=1)[-1].strip() or None
             break
 
@@ -136,16 +138,10 @@ def parse_receipt_text(text: str) -> Receipt:
     if explicit_totals and any(value != total for value in explicit_totals):
         raise ReceiptParseError("Il totale della quietanza non quadra con le righe Elementi/Importo")
     inspection_numbers = sorted(
-        {
-            f"T {match.group(1)}"
-            for match in re.finditer(r"\bT\s*(?:1\s*)?(\d{3,})\b", text, flags=re.I)
-        }
+        {f"T {match.group(1)}" for match in re.finditer(r"\bT\s*(?:1\s*)?(\d{3,})\b", text, flags=re.I)}
     )
     portal_request_ids = sorted(
-        {
-            match.group(1)
-            for match in re.finditer(r"\bidRichiesta\s*[=:]\s*([A-Za-z0-9_-]{1,64})\b", text, flags=re.I)
-        }
+        {match.group(1) for match in re.finditer(r"\bidRichiesta\s*[=:]\s*([A-Za-z0-9_-]{1,64})\b", text, flags=re.I)}
     )
     return Receipt(
         receipt_date=receipt_date,

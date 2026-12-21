@@ -74,7 +74,9 @@ def run(source_dir: Path, output_dir: Path) -> int:
         print(f"Conversion failed: {exc}", file=sys.stderr)
         return 1
 
-    print(f"Created {len(counts)} Markdown files with {sum(count for _, count in counts)} parcel queries in {output_dir}")
+    print(
+        f"Created {len(counts)} Markdown files with {sum(count for _, count in counts)} parcel queries in {output_dir}"
+    )
     return 0
 
 

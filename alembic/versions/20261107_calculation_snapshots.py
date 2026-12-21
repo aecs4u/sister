@@ -30,9 +30,7 @@ def upgrade() -> None:
         sa.Column("algorithm_version", sa.String(40), nullable=False),
         sa.Column("result", postgresql.JSONB(astext_type=sa.Text()), nullable=False),
         sa.Column("calculated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.CheckConstraint(
-            "scope_type IN ('document', 'request')", name="ck_calculation_snapshot_scope_type"
-        ),
+        sa.CheckConstraint("scope_type IN ('document', 'request')", name="ck_calculation_snapshot_scope_type"),
         sa.PrimaryKeyConstraint(
             "scope_type", "scope_id", "viewer_key", "calculation_type", name="pk_calculation_snapshot"
         ),

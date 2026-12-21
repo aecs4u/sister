@@ -73,9 +73,7 @@ def subject_parcel_anchor(
 
 def build_subject_visura_view(xml_parsed: dict, profile: dict | None, subject_code: str | None) -> dict:
     """Prepare normalized group, property, and count rows for both page renderers."""
-    roots = (
-        "VisuraSoggettoAttuale", "VisuraSoggettoStorica", "VisuraSoggettoSintetica", "VisuraSoggetto"
-    )
+    roots = ("VisuraSoggettoAttuale", "VisuraSoggettoStorica", "VisuraSoggettoSintetica", "VisuraSoggetto")
     body = next((xml_parsed.get(key) for key in roots if isinstance(xml_parsed.get(key), dict)), {})
     groups = []
     subject_key = str(subject_code or "").strip().upper()
@@ -94,23 +92,33 @@ def build_subject_visura_view(xml_parsed: dict, profile: dict | None, subject_co
                 parcel_number = identifier.get("ParticellaNum") or identifier.get("Particella") or ""
                 if sheet:
                     sheet_values.add(str(sheet).strip())
-                anchor = subject_parcel_anchor(
-                    profile,
-                    identifier.get("Provincia") or group_province,
-                    identifier.get("CodiceComune") or source.get("CodiceComune")
-                    or identifier.get("Comune") or group_municipality,
-                    identifier.get("SezUrbana") or identifier.get("Sezione")
-                    or identifier.get("SezCensuaria") or group_section,
-                    sheet,
-                    parcel_number,
-                ) if profile else None
+                anchor = (
+                    subject_parcel_anchor(
+                        profile,
+                        identifier.get("Provincia") or group_province,
+                        identifier.get("CodiceComune")
+                        or source.get("CodiceComune")
+                        or identifier.get("Comune")
+                        or group_municipality,
+                        identifier.get("SezUrbana")
+                        or identifier.get("Sezione")
+                        or identifier.get("SezCensuaria")
+                        or group_section,
+                        sheet,
+                        parcel_number,
+                    )
+                    if profile
+                    else None
+                )
                 if source.get("FonteElenco") and row.get("StoriaTitolarita") and not anchor:
-                    unlinked_histories.append({
-                        "sheet": sheet,
-                        "parcel": parcel_number,
-                        "subunit": identifier.get("Subalterno"),
-                        "events": items(row.get("StoriaTitolarita")),
-                    })
+                    unlinked_histories.append(
+                        {
+                            "sheet": sheet,
+                            "parcel": parcel_number,
+                            "subunit": identifier.get("Subalterno"),
+                            "events": items(row.get("StoriaTitolarita")),
+                        }
+                    )
 
                 if row_key == "ImmobileFabbricatiS":
                     classification = first(row.get("DatiClassamentoF"))
@@ -120,54 +128,69 @@ def build_subject_visura_view(xml_parsed: dict, profile: dict | None, subject_co
                     address = row.get("IndirizzoImm") or address_container.get("IndirizzoImm")
                     category = str(classification.get("Categoria") or "").strip()
                     category_code, separator, category_description = category.partition(":")
-                    output.append({
-                        "address": _value_text(address),
-                        "municipality": group_municipality or identifier.get("Comune"),
-                        "municipality_label": source.get("Descrizione") or identifier.get("Comune") or source.get("CodiceComune"),
-                        "municipality_code": identifier.get("CodiceComune"),
-                        "province": identifier.get("Provincia") or group_province,
-                        "sheet": sheet,
-                        "parcel": parcel_number,
-                        "subunit": identifier.get("Subalterno"),
-                        "parcel_anchor": anchor,
-                        "section": identifier.get("SezUrbana") or identifier.get("SezCensuaria") or group_section,
-                        "census_zone": classification.get("ZonaCensuaria"),
-                        "category": category.replace(":", "").strip(),
-                        "category_code": category_code.strip() if separator else category,
-                        "category_description": category_description.strip(),
-                        "cadastral_class": classification.get("Classe"),
-                        "consistency": (
-                            f"{consistency.get('Valore')} {consistency.get('Unita') or ''}".strip()
-                            if consistency.get("Valore") else (f"{surface.get('Totale')} MQ" if surface.get("Totale") else "")
-                        ),
-                        "consistency_value": consistency.get("Valore"),
-                        "consistency_unit": consistency.get("Unita"),
-                        "surface_total": surface.get("Totale"),
-                        "surface_excluded": surface.get("EscluseAreeScoperte"),
-                        "income": f"€ {classification.get('RenditaEuro')}" if classification.get("RenditaEuro") else "",
-                        "income_amount": classification.get("RenditaEuro"),
-                        "partita": identifier.get("Partita"),
-                    })
-                else:
-                    classamento = first(row.get("DatiClassamentoT")).get("ClassamentoT")
-                    for classification in items(classamento) or [{}]:
-                        output.append({
+                    output.append(
+                        {
+                            "address": _value_text(address),
                             "municipality": group_municipality or identifier.get("Comune"),
-                            "municipality_label": source.get("Descrizione") or identifier.get("Comune") or source.get("CodiceComune"),
+                            "municipality_label": source.get("Descrizione")
+                            or identifier.get("Comune")
+                            or source.get("CodiceComune"),
                             "municipality_code": identifier.get("CodiceComune"),
                             "province": identifier.get("Provincia") or group_province,
                             "sheet": sheet,
                             "parcel": parcel_number,
+                            "subunit": identifier.get("Subalterno"),
                             "parcel_anchor": anchor,
-                            "section": identifier.get("SezCensuaria") or identifier.get("Sezione") or group_section,
-                            "quality": classification.get("Qualita"),
+                            "section": identifier.get("SezUrbana") or identifier.get("SezCensuaria") or group_section,
+                            "census_zone": classification.get("ZonaCensuaria"),
+                            "category": category.replace(":", "").strip(),
+                            "category_code": category_code.strip() if separator else category,
+                            "category_description": category_description.strip(),
                             "cadastral_class": classification.get("Classe"),
-                            "area": f"{classification.get('SuperficieMQ')} MQ" if classification.get("SuperficieMQ") else "",
-                            "area_sqm": classification.get("SuperficieMQ"),
-                            "dominical_income": classification.get("RedditoDominicaleEuro"),
-                            "agricultural_income": classification.get("RedditoAgrarioEuro"),
+                            "consistency": (
+                                f"{consistency.get('Valore')} {consistency.get('Unita') or ''}".strip()
+                                if consistency.get("Valore")
+                                else (f"{surface.get('Totale')} MQ" if surface.get("Totale") else "")
+                            ),
+                            "consistency_value": consistency.get("Valore"),
+                            "consistency_unit": consistency.get("Unita"),
+                            "surface_total": surface.get("Totale"),
+                            "surface_excluded": surface.get("EscluseAreeScoperte"),
+                            "income": (
+                                f"€ {classification.get('RenditaEuro')}" if classification.get("RenditaEuro") else ""
+                            ),
+                            "income_amount": classification.get("RenditaEuro"),
                             "partita": identifier.get("Partita"),
-                        })
+                        }
+                    )
+                else:
+                    classamento = first(row.get("DatiClassamentoT")).get("ClassamentoT")
+                    for classification in items(classamento) or [{}]:
+                        output.append(
+                            {
+                                "municipality": group_municipality or identifier.get("Comune"),
+                                "municipality_label": source.get("Descrizione")
+                                or identifier.get("Comune")
+                                or source.get("CodiceComune"),
+                                "municipality_code": identifier.get("CodiceComune"),
+                                "province": identifier.get("Provincia") or group_province,
+                                "sheet": sheet,
+                                "parcel": parcel_number,
+                                "parcel_anchor": anchor,
+                                "section": identifier.get("SezCensuaria") or identifier.get("Sezione") or group_section,
+                                "quality": classification.get("Qualita"),
+                                "cadastral_class": classification.get("Classe"),
+                                "area": (
+                                    f"{classification.get('SuperficieMQ')} MQ"
+                                    if classification.get("SuperficieMQ")
+                                    else ""
+                                ),
+                                "area_sqm": classification.get("SuperficieMQ"),
+                                "dominical_income": classification.get("RedditoDominicaleEuro"),
+                                "agricultural_income": classification.get("RedditoAgrarioEuro"),
+                                "partita": identifier.get("Partita"),
+                            }
+                        )
 
         intestazione = first(source.get("IntestazioneGruppo"))
         mutations = items(intestazione.get("MutazioneSoggettiva"))
@@ -188,24 +211,30 @@ def build_subject_visura_view(xml_parsed: dict, profile: dict | None, subject_co
         land_count = len(items(source.get("ImmobileTerreniS")))
         total_buildings += building_count
         total_lands += land_count
-        groups.append({
-            "source_index": source_index,
-            "source": source,
-            "buildings": buildings,
-            "lands": lands,
-            "building_count": building_count,
-            "land_count": land_count,
-            "sheet_list": sorted(sheet_values, key=lambda sheet: (0, int(sheet)) if sheet.isdigit() else (1, sheet)),
-            "right": right,
-            "share": share,
-            "mutations": mutations,
-            "unlinked_histories": unlinked_histories,
-        })
+        groups.append(
+            {
+                "source_index": source_index,
+                "source": source,
+                "buildings": buildings,
+                "lands": lands,
+                "building_count": building_count,
+                "land_count": land_count,
+                "sheet_list": sorted(
+                    sheet_values, key=lambda sheet: (0, int(sheet)) if sheet.isdigit() else (1, sheet)
+                ),
+                "right": right,
+                "share": share,
+                "mutations": mutations,
+                "unlinked_histories": unlinked_histories,
+            }
+        )
 
-    groups.sort(key=lambda group: (
-        str(group["source"].get("Descrizione") or group["source"].get("CodiceComune") or "").strip().lower(),
-        min((int(value) for value in group["sheet_list"] if value.isdigit()), default=10**12),
-    ))
+    groups.sort(
+        key=lambda group: (
+            str(group["source"].get("Descrizione") or group["source"].get("CodiceComune") or "").strip().lower(),
+            min((int(value) for value in group["sheet_list"] if value.isdigit()), default=10**12),
+        )
+    )
     return {
         "groups": groups,
         "group_count": len(groups),

@@ -70,7 +70,11 @@ def say(message: str) -> None:
 
 def sister_pages(cdp: str) -> list[dict]:
     with urllib.request.urlopen(f"{cdp}/json", timeout=5) as response:
-        return [t for t in json.load(response) if t.get("type") == "page" and "sister3.agenziaentrate.gov.it" in t.get("url", "")]
+        return [
+            t
+            for t in json.load(response)
+            if t.get("type") == "page" and "sister3.agenziaentrate.gov.it" in t.get("url", "")
+        ]
 
 
 def live_session(cdp: str) -> bool:
@@ -87,9 +91,14 @@ async def _probe(cdp: str) -> bool:
         browser = await playwright.chromium.connect_over_cdp(cdp)
         page = await browser.contexts[0].new_page()
         try:
-            await page.goto("https://sister3.agenziaentrate.gov.it/Visure/SceltaServizio.do?tipo=/T/TM/VCVC_", timeout=30000)
+            await page.goto(
+                "https://sister3.agenziaentrate.gov.it/Visure/SceltaServizio.do?tipo=/T/TM/VCVC_", timeout=30000
+            )
             await page.wait_for_load_state("networkidle", timeout=15000)
-            return not any(mark in page.url for mark in DEAD_PAGE) and await page.locator("select[name='listacom'] option").count() > 1
+            return (
+                not any(mark in page.url for mark in DEAD_PAGE)
+                and await page.locator("select[name='listacom'] option").count() > 1
+            )
         except Exception:  # noqa: BLE001
             return False
         finally:
@@ -123,7 +132,9 @@ def port_owner(port: int) -> str:
         pids = sorted({int(m) for m in re.findall(r"pid=(\d+)", out)})
         if not pids:
             return ""
-        started = subprocess.run(["ps", "-o", "lstart=", "-p", str(pids[0])], capture_output=True, text=True, timeout=5).stdout.strip()
+        started = subprocess.run(
+            ["ps", "-o", "lstart=", "-p", str(pids[0])], capture_output=True, text=True, timeout=5
+        ).stdout.strip()
         return f"pid {', '.join(map(str, pids))}" + (f", avviato {started}" if started else "")
     except Exception:  # noqa: BLE001 (diagnostics only)
         return ""
@@ -153,7 +164,9 @@ def stop_stale_service(port: int, wait: float = 15.0) -> str:
     for entry in Path("/proc").iterdir():
         if entry.name.isdigit() and int(entry.name) not in mine:
             cmd = _cmdline(int(entry.name))
-            if ("sister.command_tools.run_in_session" in cmd or "sister.cli query batch" in cmd) and "--dry-run" not in cmd:
+            if (
+                "sister.command_tools.run_in_session" in cmd or "sister.cli query batch" in cmd
+            ) and "--dry-run" not in cmd:
                 return f"c'e' un batch in corso (pid {entry.name}): fermalo prima"
     targets = set(pids)
     for pid in pids:  # the `uv run` wrapper is the parent: leaving it would restart nothing, but leave a zombie shell
@@ -189,11 +202,16 @@ def start_service(port: int, log: Path, stop_stale: bool = False) -> subprocess.
         match = re.search("pid ([0-9, ]+)", owner)
         kill_ids = " ".join(match.group(1).replace(",", " ").split()) if match else ""
         hint = f" ({owner}; se non c'e' un batch in corso: kill {kill_ids})" if owner else ""
-        raise SystemExit(f"la porta {port} e' gia' occupata da un altro servizio{hint}: fermalo (o usa --port, o --stop-stale-service) e rilancia")
+        raise SystemExit(
+            f"la porta {port} e' gia' occupata da un altro servizio{hint}: fermalo (o usa --port, o --stop-stale-service) e rilancia"
+        )
     handle = open(log, "w")
     process = subprocess.Popen(
         [str(ROOT / "scripts" / "start.sh"), "--port", str(port), "--no-reload"],
-        cwd=ROOT, stdout=handle, stderr=subprocess.STDOUT, start_new_session=True,
+        cwd=ROOT,
+        stdout=handle,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
     )
     for _ in range(30):
         data = health(port)
@@ -265,9 +283,13 @@ async def answered_queries() -> Answered:
         # "Superato il limite massimo di 400 elementi": SISTER's final answer too, whatever the catasto type (the view reads the code
         # from the job payload, the answer carries no subject)
         too_many = (
-            await session.execute(text("SELECT fiscal_code FROM v_subject_search_outcome WHERE outcome = 'too_many'"))
-        ).scalars().all()
-        files = (await session.execute(text("SELECT file_name FROM document WHERE file_name ~* '^vs_'"))).scalars().all()
+            (await session.execute(text("SELECT fiscal_code FROM v_subject_search_outcome WHERE outcome = 'too_many'")))
+            .scalars()
+            .all()
+        )
+        files = (
+            (await session.execute(text("SELECT file_name FROM document WHERE file_name ~* '^vs_'"))).scalars().all()
+        )
     # "oltre 400" is final for a code (nothing narrows it) but not for a name: those are split by province of the seat
     too_many = [code for code in too_many if len(str(code).strip()) in (11, 16) and str(code).strip().isalnum()]
     codes = {row_id: code for code, _, _, row_id in rows}
@@ -400,13 +422,26 @@ def run_batch(directory: Path, port: int, deadline: datetime, tick=None, *, grac
     """
     log = directory / "run.log"
     command = [
-        sys.executable, "-m", "sister.cli", "query", "batch", "-I", str(directory / "batch.json"), "--resume",
-        "--output-dir", str(directory), "-o", str(directory / "report.json"),
-        "--stop-at", deadline.isoformat(timespec="seconds"),
+        sys.executable,
+        "-m",
+        "sister.cli",
+        "query",
+        "batch",
+        "-I",
+        str(directory / "batch.json"),
+        "--resume",
+        "--output-dir",
+        str(directory),
+        "-o",
+        str(directory / "report.json"),
+        "--stop-at",
+        deadline.isoformat(timespec="seconds"),
     ]
     started_at = time.time()
     with open(log, "a") as handle:
-        process = subprocess.Popen(command, cwd=ROOT, env=cli_env(port), stdout=handle, stderr=subprocess.STDOUT, start_new_session=True)
+        process = subprocess.Popen(
+            command, cwd=ROOT, env=cli_env(port), stdout=handle, stderr=subprocess.STDOUT, start_new_session=True
+        )
     hard_stop = deadline + timedelta(seconds=grace)
     while process.poll() is None:
         if datetime.now() >= hard_stop:
@@ -489,9 +524,7 @@ def progress_email_content(
         "<table border='1' cellpadding='5' cellspacing='0'><thead><tr>"
         "<th>Lotto</th><th>Risposte</th><th>Nuove in sessione</th><th>Trovate</th>"
         "<th>Nessuna corrispondenza</th><th>Criteri da affinare</th><th>Errori</th>"
-        "<th>Sessione scaduta</th><th>In attesa</th></tr></thead><tbody>"
-        + "".join(batch_rows)
-        + "</tbody></table>"
+        "<th>Sessione scaduta</th><th>In attesa</th></tr></thead><tbody>" + "".join(batch_rows) + "</tbody></table>"
     )
     return subject, "\n".join(lines), html
 
@@ -564,9 +597,13 @@ def run(
         say(f"ora del login registrata da sister app login: {login:%H:%M}")
     else:
         login = now
-        say("[yellow]nessun login registrato: conto i minuti da adesso (se il login e' di prima, usa --logged-in-at HH:MM)[/yellow]")
+        say(
+            "[yellow]nessun login registrato: conto i minuti da adesso (se il login e' di prima, usa --logged-in-at HH:MM)[/yellow]"
+        )
     deadline = login + timedelta(minutes=args.minutes)
-    say(f"login {login:%H:%M}, chiusura pulita alle {deadline:%H:%M} ({(deadline - now).total_seconds() / 60:.0f} min da ora)")
+    say(
+        f"login {login:%H:%M}, chiusura pulita alle {deadline:%H:%M} ({(deadline - now).total_seconds() / 60:.0f} min da ora)"
+    )
     if deadline <= now + timedelta(minutes=2):
         if not args.dry_run:
             tracker = RunListStatus(args.batch)
@@ -584,7 +621,9 @@ def run(
         answered = Answered() if args.keep_answered else asyncio.run(answered_queries())
         for directory in args.batch:
             kept, done, invalid = prune_plan(directory, answered, write=not args.dry_run)
-            say(f"{directory.name}: {kept} righe da fare ({done} gia' risposte tolte, {invalid} codici fiscali non validi tolti)")
+            say(
+                f"{directory.name}: {kept} righe da fare ({done} gia' risposte tolte, {invalid} codici fiscali non validi tolti)"
+            )
     except Exception:
         if tracker is not None:
             tracker.finish("failed")
@@ -607,7 +646,9 @@ def run(
         tracker.set_phase("checking_session")
         if not live_session(args.cdp) or (args.probe and not session_is_alive(args.cdp)):
             outcome = "session_unavailable"
-            say("[red]nessuna sessione SISTER utilizzabile: fai il login con sister app login (prima --close) e rilancia[/red]")
+            say(
+                "[red]nessuna sessione SISTER utilizzabile: fai il login con sister app login (prima --close) e rilancia[/red]"
+            )
             return 2
         if args.probe:
             say("la sessione e' valida (prova con una scheda a parte)")
@@ -624,8 +665,10 @@ def run(
                 say(f"aggancio non riuscito ({exc}): secondo tentativo")
         say("servizio agganciato alla sessione")
         if not args.preflight_cf:
-            say("[yellow]nessuna ricerca di verifica (--preflight-cf o SISTER_PREFLIGHT_CF): la sessione e' provata solo "
-                "dall'aggancio del servizio[/yellow]")
+            say(
+                "[yellow]nessuna ricerca di verifica (--preflight-cf o SISTER_PREFLIGHT_CF): la sessione e' provata solo "
+                "dall'aggancio del servizio[/yellow]"
+            )
         if args.preflight_cf:
             tracker.set_phase("preflight")
             if not preflight(args.port, args.preflight_cf, args.batch[0] / "preflight.json"):
@@ -686,7 +729,9 @@ def run(
         if args.email_progress and session_started:
             try:
                 final_snaps = [snapshot(directory) for directory in args.batch]
-                sent, provider = send_progress_email(args.email_to, final_snaps, initial_snaps, outcome, login, deadline)
+                sent, provider = send_progress_email(
+                    args.email_to, final_snaps, initial_snaps, outcome, login, deadline
+                )
                 if sent and provider == "console":
                     say("[yellow]email elaborata dal provider console, ma non consegnata[/yellow]")
                 elif sent and provider == "disabled":
@@ -703,16 +748,23 @@ def run(
     if outcome == "done":
         say("tutti i piani sono finiti")
     else:
-        say("per riprendere: nuovo login con sister app login, poi rilancia lo stesso comando (--resume salta il fatto)")
+        say(
+            "per riprendere: nuovo login con sister app login, poi rilancia lo stesso comando (--resume salta il fatto)"
+        )
     return 0
-
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--batch", action="append", required=True, type=Path, help="plan directory (repeat, run in order)")
-    parser.add_argument("--minutes", type=float, default=26, help="minutes after the login to stop (SISTER closes at ~30)")
-    parser.add_argument("--logged-in-at", help="HH:MM of the login (default: the time `sister app login` recorded, else now)")
+    parser.add_argument(
+        "--batch", action="append", required=True, type=Path, help="plan directory (repeat, run in order)"
+    )
+    parser.add_argument(
+        "--minutes", type=float, default=26, help="minutes after the login to stop (SISTER closes at ~30)"
+    )
+    parser.add_argument(
+        "--logged-in-at", help="HH:MM of the login (default: the time `sister app login` recorded, else now)"
+    )
     parser.add_argument(
         "--grace-seconds",
         type=float,
@@ -720,16 +772,26 @@ def main(argv: list[str] | None = None) -> int:
         help="after the deadline no row starts; one still running this long after it is interrupted",
     )
     parser.add_argument("--port", type=int, default=8027)
-    parser.add_argument("--preflight-cf", default=os.getenv("SISTER_PREFLIGHT_CF", ""), help="code for the proof search")
+    parser.add_argument(
+        "--preflight-cf", default=os.getenv("SISTER_PREFLIGHT_CF", ""), help="code for the proof search"
+    )
     parser.add_argument(
         "--stop-stale-service",
         action="store_true",
         help="if the port is held by a SISTER service left by an earlier run (and no batch is running), stop it and start a fresh one",
     )
     parser.add_argument("--cdp", default=os.getenv("BROWSER_CDP_ENDPOINT", "http://localhost:9222"))
-    parser.add_argument("--email-progress", action="store_true", help="email the final progress summary when this session run closes")
-    parser.add_argument("--email-to", default="demo@aecs4u.com", help="progress summary recipient (default: demo@aecs4u.com)")
-    parser.add_argument("--dry-run", action="store_true", help="count what pruning would drop and print the timing; change and start nothing")
+    parser.add_argument(
+        "--email-progress", action="store_true", help="email the final progress summary when this session run closes"
+    )
+    parser.add_argument(
+        "--email-to", default="demo@aecs4u.com", help="progress summary recipient (default: demo@aecs4u.com)"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="count what pruning would drop and print the timing; change and start nothing",
+    )
     parser.add_argument(
         "--keep-answered",
         action="store_true",

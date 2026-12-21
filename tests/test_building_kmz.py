@@ -33,7 +33,11 @@ def test_clip_line_cuts_long_roads_to_the_square_around_the_point():
 
 
 def test_kmz_has_buildings_and_roads_folders_with_the_target_street_highlighted():
-    building = _way(1, {"building": "yes", "height": "12"}, [(44.4060, 12.1960), (44.4060, 12.1962), (44.4062, 12.1962), (44.4060, 12.1960)])
+    building = _way(
+        1,
+        {"building": "yes", "height": "12"},
+        [(44.4060, 12.1960), (44.4060, 12.1962), (44.4062, 12.1962), (44.4060, 12.1960)],
+    )
     target = _way(2, {"highway": "residential", "name": "Via El Alamein"}, [(LAT, 12.1955), (LAT, 12.1970)])
     other = _way(3, {"highway": "footway"}, [(44.4058, 12.1955), (44.4058, 12.1970)])
     far = _way(4, {"highway": "primary", "name": "Via Lontana"}, [(LAT + 0.1, LNG), (LAT + 0.1, LNG + 0.001)])
@@ -47,17 +51,33 @@ def test_kmz_has_buildings_and_roads_folders_with_the_target_street_highlighted(
     assert len(roads) == 2  # the far road is clipped away
     styles = {r.getElementsByTagName("styleUrl")[0].firstChild.data for r in roads}
     assert styles == {"#road_target", "#road"}
-    widths = {r.getElementsByTagName("name")[0].firstChild.data: r.getElementsByTagName("value")[0].firstChild.data for r in roads}
+    widths = {
+        r.getElementsByTagName("name")[0].firstChild.data: r.getElementsByTagName("value")[0].firstChild.data
+        for r in roads
+    }
     assert widths["Via El Alamein"] == "6" and widths["Percorso pedonale"] == "2"
 
 
 def test_the_building_holding_the_address_point_is_the_only_one_highlighted():
-    holder = _way(10, {"building": "yes", "height": "18"}, [(44.4057, 12.1976), (44.4057, 12.1978), (44.4059, 12.1978), (44.4059, 12.1976), (44.4057, 12.1976)])
-    closer_centroid = _way(11, {"building": "yes"}, [(44.40581, 12.19771), (44.40581, 12.19773), (44.40583, 12.19773), (44.40581, 12.19771)])
+    holder = _way(
+        10,
+        {"building": "yes", "height": "18"},
+        [(44.4057, 12.1976), (44.4057, 12.1978), (44.4059, 12.1978), (44.4059, 12.1976), (44.4057, 12.1976)],
+    )
+    closer_centroid = _way(
+        11,
+        {"building": "yes"},
+        [(44.40581, 12.19771), (44.40581, 12.19773), (44.40583, 12.19773), (44.40581, 12.19771)],
+    )
     payload, _ = build_kmz({"elements": [holder, closer_centroid]}, 44.4058, 12.1977, "Via El Alamein 2, Ravenna")
     doc = minidom.parseString(zipfile.ZipFile(io.BytesIO(payload)).read("doc.kml"))
-    edifici = next(f for f in doc.getElementsByTagName("Folder") if f.getElementsByTagName("name")[0].firstChild.data == "Edifici")
-    styles = {p.getElementsByTagName("name")[0].firstChild.data: p.getElementsByTagName("styleUrl")[0].firstChild.data for p in edifici.getElementsByTagName("Placemark")}
+    edifici = next(
+        f for f in doc.getElementsByTagName("Folder") if f.getElementsByTagName("name")[0].firstChild.data == "Edifici"
+    )
+    styles = {
+        p.getElementsByTagName("name")[0].firstChild.data: p.getElementsByTagName("styleUrl")[0].firstChild.data
+        for p in edifici.getElementsByTagName("Placemark")
+    }
     assert styles["Edificio 10 (18 m)"] == "#near"
     assert styles["Edificio 11 (9 m)"] == "#estimated"
 
@@ -75,7 +95,11 @@ def test_a_verified_override_beats_the_osm_height_and_is_shown_in_the_descriptio
 def test_shipped_overrides_correct_via_el_alamein_2_to_four_floors():
     from sister.building_kmz import load_overrides
 
-    way = _way(158282549, {"building": "yes", "building:levels": "5", "height": "18"}, [(44.4057, 12.1976), (44.4057, 12.1978), (44.4059, 12.1978), (44.4057, 12.1976)])
+    way = _way(
+        158282549,
+        {"building": "yes", "building:levels": "5", "height": "18"},
+        [(44.4057, 12.1976), (44.4057, 12.1978), (44.4059, 12.1978), (44.4057, 12.1976)],
+    )
     payload, _ = build_kmz({"elements": [way]}, 44.4058, 12.1977, "Via El Alamein 2, Ravenna")
     kml = zipfile.ZipFile(io.BytesIO(payload)).read("doc.kml").decode()
     assert load_overrides()["158282549"]["levels"] == 4
@@ -123,7 +147,9 @@ def test_cross_gable_south_arm_runs_into_the_north_wing_up_to_its_ridge_at_the_s
     from sister.building_kmz import plan_roofs
 
     north, south = (0.0, 26.3, 0.0, 11.5), (12.6, 26.3, -8.0, 0.0)
-    (n_rect, n_ridge, n_rise, n_gables), (s_rect, s_ridge, s_rise, s_gables) = plan_roofs([north, south], ["u", "v"], 17)
+    (n_rect, n_ridge, n_rise, n_gables), (s_rect, s_ridge, s_rise, s_gables) = plan_roofs(
+        [north, south], ["u", "v"], 17
+    )
     assert n_rect == north and n_gables == (True, True)
     assert round(n_rise, 2) == round(11.5 / 2 * 0.3057, 2)
     assert s_rect == (12.6, 26.3, -8.0, 5.75)  # extended north to the main ridge line

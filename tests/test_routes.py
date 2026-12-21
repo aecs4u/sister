@@ -78,9 +78,7 @@ async def test_richiedi_visura_marks_all_cached_batch_results_completed():
     cached = SubmitResult(
         request_id="original-request",
         cached=True,
-        response=VisuraResponse(
-            request_id="original-request", success=True, cadastre_type="F", data={"immobili": []}
-        ),
+        response=VisuraResponse(request_id="original-request", success=True, cadastre_type="F", data={"immobili": []}),
     )
     service = _Service(batch_results=[cached])
     request = VisuraInput(province="Roma", municipality="ROMA", sheet="1", parcel="2", cadastre_type="F")
@@ -110,9 +108,7 @@ async def test_richiedi_intestati_uses_cached_request_id_and_default_cadastre():
     cached = SubmitResult(
         request_id="cached-original",
         cached=True,
-        response=VisuraResponse(
-            request_id="cached-original", success=False, cadastre_type="T", error="nessun dato"
-        ),
+        response=VisuraResponse(request_id="cached-original", success=False, cadastre_type="T", error="nessun dato"),
     )
     service = _Service(single_result=cached)
     request = VisuraIntestatiInput(province="Roma", municipality="ROMA", sheet="1", parcel="2")

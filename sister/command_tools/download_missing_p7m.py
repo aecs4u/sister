@@ -183,6 +183,7 @@ def run(
     return_report: bool = False,
 ) -> int | tuple[int, dict]:
     """Find PDFs without signed companions and request their missing P7M files."""
+
     def finish(status: int, report: dict):
         return (status, report) if return_report else status
 
@@ -201,7 +202,9 @@ def run(
     for q in queries:
         print(f"  /api/v1{q['endpoint']}  {q['label']}")
 
-    output_path = output or Path(__file__).resolve().parents[2] / "outputs" / f"download_p7m_{datetime.now():%Y%m%d_%H%M%S}.json"
+    output_path = (
+        output or Path(__file__).resolve().parents[2] / "outputs" / f"download_p7m_{datetime.now():%Y%m%d_%H%M%S}.json"
+    )
     output_path.parent.mkdir(parents=True, exist_ok=True)
     results = []
 

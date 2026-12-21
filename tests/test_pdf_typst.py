@@ -13,33 +13,78 @@ TODAY = date(2026, 10, 23)
 
 
 def subject_doc(name="CIMMINO", given="Lorenzo", address="VIA CUMA n. 3 Interno 65 Piano T"):
-    return {"id": 7, "filename": "vs_att_X.p7m", "xml_parsed": {"VisuraSoggettoAttuale": {
-        "TitoloVisura": {"SituazioneAl": "20261022", "Data": "20261022", "Ora": "184137"},
-        "DatiRichiesta": {"TipoCatasto": "E", "Provincia": "NA", "Protocollo": "T1", "Anno": "2026",
-                          "SoggettoIndividuato": {"SoggettoPF": {"CodiceFiscale": "CMMLNZ77A17F839A", "Cognome": name,
-                                                                 "Nome": given, "DataNascita": "17/01/1977"}}},
-        "GruppoUnitaImmobiliari": [{
-            "TipoCatasto": "F", "CodiceComune": "F839", "Descrizione": "NAPOLI",
-            "ImmobileFabbricatiS": {
-                "DatiIdentificativi": {"IdentificativoDefinitivo": [
-                    {"Foglio": "4", "ParticellaNum": "51", "Subalterno": "69", "Comune": "NAPOLI"}]},
-                "DatiIndirizzo": {"IndirizzoImm": address},
-                "DatiClassamentoF": {"Categoria": "C/6: STALLE, SCUDERIE", "Classe": "7", "RenditaEuro": "1999,87",
-                                     "Consistenza": {"Valore": "15", "Unita": "MQ"}},
-            },
-            "IntestazioneGruppo": {"MutazioneSoggettiva": [
-                {"IndiceMutazione": "1", "DatiDerivantiDaMutazSogg": "Atto del 14/01/2021 DONAZIONE",
-                 "Intestazione": {"Intestato": [{
-                     "Nominativo": "CIMMINO Lorenzo  17/01/1977; Comune NAPOLI (NA)", "CF": "CMMLNZ77A17F839A",
-                     "DirittiReali": {"Quota": " per 500/1000", "CodiceDiritto": "01", "Descrizione": "Proprieta'",
-                                      "FineDiritto": "dal 14/01/2021 al 22/10/2026"}}]}},
-            ]},
-        }],
-    }}}
+    return {
+        "id": 7,
+        "filename": "vs_att_X.p7m",
+        "xml_parsed": {
+            "VisuraSoggettoAttuale": {
+                "TitoloVisura": {"SituazioneAl": "20261022", "Data": "20261022", "Ora": "184137"},
+                "DatiRichiesta": {
+                    "TipoCatasto": "E",
+                    "Provincia": "NA",
+                    "Protocollo": "T1",
+                    "Anno": "2026",
+                    "SoggettoIndividuato": {
+                        "SoggettoPF": {
+                            "CodiceFiscale": "CMMLNZ77A17F839A",
+                            "Cognome": name,
+                            "Nome": given,
+                            "DataNascita": "17/01/1977",
+                        }
+                    },
+                },
+                "GruppoUnitaImmobiliari": [
+                    {
+                        "TipoCatasto": "F",
+                        "CodiceComune": "F839",
+                        "Descrizione": "NAPOLI",
+                        "ImmobileFabbricatiS": {
+                            "DatiIdentificativi": {
+                                "IdentificativoDefinitivo": [
+                                    {"Foglio": "4", "ParticellaNum": "51", "Subalterno": "69", "Comune": "NAPOLI"}
+                                ]
+                            },
+                            "DatiIndirizzo": {"IndirizzoImm": address},
+                            "DatiClassamentoF": {
+                                "Categoria": "C/6: STALLE, SCUDERIE",
+                                "Classe": "7",
+                                "RenditaEuro": "1999,87",
+                                "Consistenza": {"Valore": "15", "Unita": "MQ"},
+                            },
+                        },
+                        "IntestazioneGruppo": {
+                            "MutazioneSoggettiva": [
+                                {
+                                    "IndiceMutazione": "1",
+                                    "DatiDerivantiDaMutazSogg": "Atto del 14/01/2021 DONAZIONE",
+                                    "Intestazione": {
+                                        "Intestato": [
+                                            {
+                                                "Nominativo": "CIMMINO Lorenzo  17/01/1977; Comune NAPOLI (NA)",
+                                                "CF": "CMMLNZ77A17F839A",
+                                                "DirittiReali": {
+                                                    "Quota": " per 500/1000",
+                                                    "CodiceDiritto": "01",
+                                                    "Descrizione": "Proprieta'",
+                                                    "FineDiritto": "dal 14/01/2021 al 22/10/2026",
+                                                },
+                                            }
+                                        ]
+                                    },
+                                },
+                            ]
+                        },
+                    }
+                ],
+            }
+        },
+    }
 
 
 def test_filename_is_ascii_and_falls_back_to_the_document_id():
-    assert pdf_filename("vs_att_CMMLNZ77A17F839A_NA_CE_2026-10-22", 1775) == "vs_att_CMMLNZ77A17F839A_NA_CE_2026-10-22.pdf"
+    assert (
+        pdf_filename("vs_att_CMMLNZ77A17F839A_NA_CE_2026-10-22", 1775) == "vs_att_CMMLNZ77A17F839A_NA_CE_2026-10-22.pdf"
+    )
     assert pdf_filename('a/b "c"\r\nSet-Cookie: x', 7) == "a_b_c_Set-Cookie_x.pdf"  # no header injection
     assert pdf_filename("", 1775) == "sister_documento_1775.pdf"
     assert pdf_filename(None, 3) == "sister_documento_3.pdf"
@@ -141,8 +186,9 @@ async def test_pdf_route_returns_the_typeset_document(monkeypatch):
 
 def test_a_company_subject_shows_denomination_and_registered_office():
     doc = subject_doc()
-    doc["xml_parsed"]["VisuraSoggettoAttuale"]["DatiRichiesta"]["SoggettoIndividuato"] = {"SoggettoPNF": {
-        "CodiceFiscale": "00110110822", "Denominazione": "S.I.A.T. S.P.A.", "Sede": "PALERMO (PA)"}}
+    doc["xml_parsed"]["VisuraSoggettoAttuale"]["DatiRichiesta"]["SoggettoIndividuato"] = {
+        "SoggettoPNF": {"CodiceFiscale": "00110110822", "Denominazione": "S.I.A.T. S.P.A.", "Sede": "PALERMO (PA)"}
+    }
 
     context = build_context(doc, None, None, TODAY)
 
@@ -155,10 +201,16 @@ def test_a_company_subject_shows_denomination_and_registered_office():
 
 def test_owners_with_a_degraded_birth_date_get_the_date_from_the_codice_fiscale():
     doc = subject_doc()
-    mutation = doc["xml_parsed"]["VisuraSoggettoAttuale"]["GruppoUnitaImmobiliari"][0]["IntestazioneGruppo"]["MutazioneSoggettiva"][0]
-    mutation["Intestazione"]["Intestato"][0].update({"Nominativo": "GRISTINA Antonio  /0/08/ il ; Comune  Nato a PALERMO (PA)", "CF": "GRSNTN62D08G273W"})
+    mutation = doc["xml_parsed"]["VisuraSoggettoAttuale"]["GruppoUnitaImmobiliari"][0]["IntestazioneGruppo"][
+        "MutazioneSoggettiva"
+    ][0]
+    mutation["Intestazione"]["Intestato"][0].update(
+        {"Nominativo": "GRISTINA Antonio  /0/08/ il ; Comune  Nato a PALERMO (PA)", "CF": "GRSNTN62D08G273W"}
+    )
 
     context = build_context(doc, None, None, TODAY)
 
-    owner = next(i for i in next(s for s in context["sections"] if s["title"] == "NAPOLI")["items"] if i["kind"] == "mutations")["items"][0]["owners"][0]
+    owner = next(
+        i for i in next(s for s in context["sections"] if s["title"] == "NAPOLI")["items"] if i["kind"] == "mutations"
+    )["items"][0]["owners"][0]
     assert owner["name"] == "GRISTINA Antonio" and owner["sub"] == "nato il 08/04/1962 · PALERMO (PA)"

@@ -15,6 +15,7 @@ import re
 import sys
 from datetime import datetime
 from pathlib import Path
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
 from sister.environment import load_environment  # noqa: E402
@@ -53,8 +54,8 @@ _RE_IMMOBILE = re.compile(
 )
 
 # Soggetto pattern: <tipo>_<COGNOME>_<Nome>_<CF>[_PROV].<ext>
-    # e.g. vs_att_COGNOME_Nome_CF.pdf
-    #      vs_sin_COGNOME_Nome_CF_RA.pdf
+# e.g. vs_att_COGNOME_Nome_CF.pdf
+#      vs_sin_COGNOME_Nome_CF_RA.pdf
 _RE_SOGGETTO = re.compile(
     r"^(?P<tipo>[a-z_]+)"
     r"_(?P<cognome>[A-Z][A-Z0-9]*(?:_[A-Z][A-Z0-9]*)*)"
@@ -175,8 +176,16 @@ async def run(dry_run: bool = False):
         if ext in (".p7m", ".xml"):
             xml_data = _parse_visura_xml(abs_path)
             if xml_data:
-                for key in ("provincia", "comune", "foglio", "particella", "subalterno", "sezione_urbana",
-                            "tipo_catasto", "document_type"):
+                for key in (
+                    "provincia",
+                    "comune",
+                    "foglio",
+                    "particella",
+                    "subalterno",
+                    "sezione_urbana",
+                    "tipo_catasto",
+                    "document_type",
+                ):
                     if xml_data.get(key):
                         fields[key] = xml_data[key]
                 fields["xml_content"] = xml_data.get("xml_content", "")

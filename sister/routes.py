@@ -85,7 +85,8 @@ def _submit_result_to_response(results: list, tipos_catasto: list, message: str)
 
 def _cached_answer_meta(result: SubmitResult) -> dict:
     """When a cached answer was given and whether it is stale (older than the cache window, returned only because the
-    client sent ``reuse_previous``): the CLI and the batch engine ask before downloading again only when ``stale`` is set."""
+    client sent ``reuse_previous``): the CLI and the batch engine ask before downloading again only when ``stale`` is set.
+    """
     resp = result.response
     return {
         "error": resp.error,
@@ -322,12 +323,14 @@ async def extract_sezioni(request: SezioniExtractionRequest, service: VisuraServ
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return JSONResponse(
-        jsonable_encoder({
-            **job,
-            "status_url": f"/api/v1/sezioni/extract/{job_id}",
-            "cancel_url": f"/api/v1/sezioni/extract/{job_id}/cancel",
-            "resume_url": f"/api/v1/sezioni/extract/{job_id}/resume",
-        }),
+        jsonable_encoder(
+            {
+                **job,
+                "status_url": f"/api/v1/sezioni/extract/{job_id}",
+                "cancel_url": f"/api/v1/sezioni/extract/{job_id}/cancel",
+                "resume_url": f"/api/v1/sezioni/extract/{job_id}/resume",
+            }
+        ),
         status_code=202,
     )
 

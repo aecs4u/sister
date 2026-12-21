@@ -22,7 +22,9 @@ def _workflow_call(method: str, workflow_id: str) -> dict:
 
 @workflow_app.command("run")
 def workflow_run(
-    preset: str = typer.Option("custom", "--preset", help="Preset: custom, due-diligence, portfolio, fondiario, indirizzo, cross-reference"),
+    preset: str = typer.Option(
+        "custom", "--preset", help="Preset: custom, due-diligence, portfolio, fondiario, indirizzo, cross-reference"
+    ),
     provincia: str | None = typer.Option(None, "--provincia", "-P", help="Nome della provincia"),
     comune: str | None = typer.Option(None, "--comune", "-C", help="Nome del comune"),
     foglio: str | None = typer.Option(None, "--foglio", "-F", help="Numero di foglio"),
@@ -34,12 +36,22 @@ def workflow_run(
     azienda_id: str | None = typer.Option(None, "--azienda", help="Partita IVA o denominazione"),
     indirizzo: str | None = typer.Option(None, "--indirizzo", "-a", help="Indirizzo da cercare"),
     numero_nota: str | None = typer.Option(None, "--nota", help="Numero della nota o annotazione"),
-    with_steps: list[str] = typer.Option([], "--with", help="Passo aggiuntivo (ripetibile): elenco, mappa, fiduciali, originali, nota, ispezioni, ispezioni_cart"),
+    with_steps: list[str] = typer.Option(
+        [],
+        "--with",
+        help="Passo aggiuntivo (ripetibile): elenco, mappa, fiduciali, originali, nota, ispezioni, ispezioni_cart",
+    ),
     depth: str = typer.Option("standard", "--depth", "-d", help="Profondità: light, standard, deep, full"),
-    max_fanout: int = typer.Option(20, "--max-fanout", help="Numero massimo di immobili o intestatari espansi per passo"),
+    max_fanout: int = typer.Option(
+        20, "--max-fanout", help="Numero massimo di immobili o intestatari espansi per passo"
+    ),
     max_owners: int = typer.Option(10, "--max-owners", help="Numero massimo di intestatari espansi"),
-    max_properties_per_owner: int = typer.Option(20, "--max-properties-per-owner", help="Numero massimo di immobili per intestatario"),
-    max_historical_properties: int = typer.Option(5, "--max-history", help="Numero massimo di immobili per il pacchetto storico"),
+    max_properties_per_owner: int = typer.Option(
+        20, "--max-properties-per-owner", help="Numero massimo di immobili per intestatario"
+    ),
+    max_historical_properties: int = typer.Option(
+        5, "--max-history", help="Numero massimo di immobili per il pacchetto storico"
+    ),
     max_paid_steps: int = typer.Option(3, "--max-paid", help="Numero massimo di passi a pagamento"),
     max_total_steps: int = typer.Option(100, "--max-steps", help="Numero massimo complessivo di passi"),
     confirm_paid: bool = typer.Option(False, "--confirm-paid", help="Conferma i costi dei servizi a pagamento"),
@@ -91,7 +103,9 @@ def workflow_run(
         raise typer.BadParameter(str(exc)) from exc
 
     if dry_run:
-        console.print(f"[bold yellow]SIMULAZIONE[/bold yellow] — POST /api/v1/catasto/workflow/run (preset={preset}, profondità={depth})")
+        console.print(
+            f"[bold yellow]SIMULAZIONE[/bold yellow] — POST /api/v1/catasto/workflow/run (preset={preset}, profondità={depth})"
+        )
         console.print(f"  {plan.description}")
         console.print(f"  Passaggi: {' → '.join(plan.steps)}")
         _runtime.emit_data(

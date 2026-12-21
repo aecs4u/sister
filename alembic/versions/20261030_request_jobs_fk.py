@@ -28,7 +28,9 @@ def upgrade() -> None:
         return
     existing = {fk["name"] for fk in inspector.get_foreign_keys(TABLE)}
     if REQUEST_FK not in existing:
-        op.execute(f"DELETE FROM {TABLE} j WHERE NOT EXISTS (SELECT 1 FROM request r WHERE r.request_ref = j.request_id)")
+        op.execute(
+            f"DELETE FROM {TABLE} j WHERE NOT EXISTS (SELECT 1 FROM request r WHERE r.request_ref = j.request_id)"
+        )
         op.create_foreign_key(REQUEST_FK, TABLE, "request", ["request_id"], ["request_ref"], ondelete="CASCADE")
     if TYPE_FK not in existing:
         op.execute(

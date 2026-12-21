@@ -33,19 +33,36 @@ def test_links_jobs_to_requests_and_is_repeatable(pg_test_schema):
             for name in ("sister_request_jobs_request_id_fkey", "sister_request_jobs_request_type_fkey"):
                 conn.execute(text(f"ALTER TABLE sister_request_jobs DROP CONSTRAINT IF EXISTS {name}"))
             conn.execute(text("DELETE FROM sister_request_jobs"))
-            conn.execute(text("INSERT INTO request_type (code, label, description) VALUES ('visura', 'Visura', 'Visura') ON CONFLICT DO NOTHING"))
-            conn.execute(text("INSERT INTO request (request_ref, request_type, created_at) VALUES ('r1', 'visura', now())"))
+            conn.execute(
+                text(
+                    "INSERT INTO request_type (code, label, description) VALUES ('visura', 'Visura', 'Visura') ON CONFLICT DO NOTHING"
+                )
+            )
+            conn.execute(
+                text("INSERT INTO request (request_ref, request_type, created_at) VALUES ('r1', 'visura', now())")
+            )
             for ref in ("r1", "orphan"):
-                conn.execute(text("INSERT INTO sister_request_jobs (request_id, request_type, payload_json) VALUES (:r, 'visura', '{}')"), {"r": ref})
+                conn.execute(
+                    text(
+                        "INSERT INTO sister_request_jobs (request_id, request_type, payload_json) VALUES (:r, 'visura', '{}')"
+                    ),
+                    {"r": ref},
+                )
         _run(engine, "upgrade")
         assert _fk_names(engine) == {"sister_request_jobs_request_id_fkey", "sister_request_jobs_request_type_fkey"}
         with engine.connect() as conn:
-            assert conn.execute(text("SELECT request_id FROM sister_request_jobs")).scalars().all() == ["r1"]  # orphan removed
+            assert conn.execute(text("SELECT request_id FROM sister_request_jobs")).scalars().all() == [
+                "r1"
+            ]  # orphan removed
         _run(engine, "upgrade")  # second run changes nothing
 
         with pytest.raises(IntegrityError):
             with engine.begin() as conn:
-                conn.execute(text("INSERT INTO sister_request_jobs (request_id, request_type, payload_json) VALUES ('nope', 'visura', '{}')"))
+                conn.execute(
+                    text(
+                        "INSERT INTO sister_request_jobs (request_id, request_type, payload_json) VALUES ('nope', 'visura', '{}')"
+                    )
+                )
         with engine.begin() as conn:  # deleting the request removes its job
             conn.execute(text("DELETE FROM request WHERE request_ref = 'r1'"))
         with engine.connect() as conn:

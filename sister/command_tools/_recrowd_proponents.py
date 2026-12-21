@@ -36,7 +36,8 @@ POLL_TIMEOUT_SECONDS = 300
 RECENT_SUBMISSION_DAYS = 6
 RECENT_QUEUED_MINUTES = 60
 
-RECROWD_PROPONENTS_SQL = text("""
+RECROWD_PROPONENTS_SQL = text(
+    """
     SELECT p.id AS proponent_id,
            p.organization_name,
            COALESCE(
@@ -47,12 +48,14 @@ RECROWD_PROPONENTS_SQL = text("""
     FROM recrowd_proponents AS p
     LEFT JOIN recrowd_proponent_company_details AS d ON d.proponent_id = p.id
     ORDER BY p.organization_name
-""")
+"""
+)
 
 # raw payloads (response JSON, document text, XML tree) live in the archive schema
 ARCHIVE = '"' + os.getenv("DATABASE_ARCHIVE_SCHEMA", "sister_archive") + '"'
 
-HAS_ANALYTICAL_VISURA_SQL = text(f"""
+HAS_ANALYTICAL_VISURA_SQL = text(
+    f"""
     SELECT EXISTS (
         SELECT 1
         FROM document AS vd
@@ -96,9 +99,11 @@ HAS_ANALYTICAL_VISURA_SQL = text(f"""
               )
           )
     )
-""")
+"""
+)
 
-HAS_RECENT_SUBMISSION_SQL = text(f"""
+HAS_RECENT_SUBMISSION_SQL = text(
+    f"""
     SELECT EXISTS (
         SELECT 1
         FROM request AS vr
@@ -110,9 +115,11 @@ HAS_RECENT_SUBMISSION_SQL = text(f"""
           AND payload.data::jsonb ->> 'vista' = 'analitica'
           AND COALESCE(payload.data::jsonb ->> 'richieste', '[]') <> '[]'
     )
-""")
+"""
+)
 
-HAS_RECENT_QUEUED_REQUEST_SQL = text("""
+HAS_RECENT_QUEUED_REQUEST_SQL = text(
+    """
     SELECT EXISTS (
         SELECT 1
         FROM request AS vr
@@ -120,7 +127,8 @@ HAS_RECENT_QUEUED_REQUEST_SQL = text("""
           AND vr.responded_at IS NULL
           AND vr.created_at >= CURRENT_TIMESTAMP - (:minutes * INTERVAL '1 minute')
     )
-""")
+"""
+)
 
 
 def _postgres_url(raw: str) -> URL:
@@ -283,9 +291,7 @@ def run(args: argparse.Namespace) -> int:
     recrowd_engine = create_engine(_postgres_url(recrowd_dsn), pool_pre_ping=True)
     sister_engine = create_engine(_postgres_url(sister_dsn), pool_pre_ping=True)
     output_path = args.output or (
-        PROJECT_ROOT
-        / "outputs"
-        / f"recrowd_storica_analitica_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+        PROJECT_ROOT / "outputs" / f"recrowd_storica_analitica_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
     )
 
     try:
@@ -344,7 +350,9 @@ def run(args: argparse.Namespace) -> int:
                 code = record.get("fiscal_code")
                 if code and record.get("status") not in {"skipped_missing_code", "skipped_invalid_code"}:
                     if _has_analytical_visura(sister_engine, code):
-                        record["status"] = "already_present" if record.get("status") == "already_present" else "downloaded"
+                        record["status"] = (
+                            "already_present" if record.get("status") == "already_present" else "downloaded"
+                        )
             _save_progress(output_path, records, download_result=download_result)
 
         _save_progress(output_path, records, download_result=download_result)
@@ -352,7 +360,9 @@ def run(args: argparse.Namespace) -> int:
         if not args.execute:
             print("Dry run only. Pass --execute to submit the missing requests.")
         if args.execute and not args.download_ready:
-            print("Requests are submitted; pass --download-ready to import all ready Sister documents into the database.")
+            print(
+                "Requests are submitted; pass --download-ready to import all ready Sister documents into the database."
+            )
         return 0
     finally:
         recrowd_engine.dispose()

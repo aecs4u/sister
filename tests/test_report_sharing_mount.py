@@ -32,7 +32,9 @@ def _dependency():
 def test_the_current_package_gets_a_public_url_an_authorizer_and_the_shareable_pages(monkeypatch):
     seen = {}
 
-    def factory(*, auth_dependency, public_base_url, authorize_report_path, app_name="X", allowed_path_prefixes=("/reports/",)):
+    def factory(
+        *, auth_dependency, public_base_url, authorize_report_path, app_name="X", allowed_path_prefixes=("/reports/",)
+    ):
         seen.update(locals())
         return _router()
 
@@ -69,9 +71,18 @@ def test_a_missing_package_is_not_an_error(monkeypatch):
 @pytest.mark.parametrize(
     "path, allowed",
     [
-        ("/documents/12", True), ("/documents/12/pdf", True), ("/persons/RSSMRA80A01H501U", True), ("/companies/00360090393", True),
-        ("/results/abc", True), ("/omi/valuation", True), ("/valuation", True),
-        ("/admin/commands", False), ("/api/v1/visura/x", False), ("/documentsx", False), ("/", False), ("/settings", False),
+        ("/documents/12", True),
+        ("/documents/12/pdf", True),
+        ("/persons/RSSMRA80A01H501U", True),
+        ("/companies/00360090393", True),
+        ("/results/abc", True),
+        ("/omi/valuation", True),
+        ("/valuation", True),
+        ("/admin/commands", False),
+        ("/api/v1/visura/x", False),
+        ("/documentsx", False),
+        ("/", False),
+        ("/settings", False),
     ],
 )
 def test_only_report_pages_can_be_shared(path, allowed):

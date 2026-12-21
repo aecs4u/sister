@@ -46,8 +46,10 @@ def expand(environ: "os._Environ[str] | dict[str, str]" = os.environ) -> list[st
     try:
         data = json.loads(raw)
     except ValueError as exc:
-        _warn(f"{BUNDLE_VAR} is not valid JSON ({exc.__class__.__name__} at position "
-              f"{getattr(exc, 'pos', '?')}); no secrets were loaded")
+        _warn(
+            f"{BUNDLE_VAR} is not valid JSON ({exc.__class__.__name__} at position "
+            f"{getattr(exc, 'pos', '?')}); no secrets were loaded"
+        )
         return []
     if not isinstance(data, dict):
         _warn(f"{BUNDLE_VAR} must be a JSON object; no secrets were loaded")

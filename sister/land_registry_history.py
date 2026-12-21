@@ -82,21 +82,25 @@ def _source_record(document: dict[str, Any], max_events: int | None = _MAX_EVENT
         owners = []
         for owner in mutation.get("owners") or []:
             period = owner.get("period") or {}
-            owners.append({
-                "name": str(owner.get("name") or "").strip(),
-                "right": str(owner.get("right") or "").strip(),
-                "quota": str(owner.get("quota") or "").strip(),
-                "period": str(period.get("label") or "").strip(),
-            })
-        ownership.append({
-            "act": str(act.get("text") or act.get("type") or "Mutazione").strip(),
-            "date": str(act.get("date") or "").strip(),
-            "start": str(mutation.get("start") or "").strip(),
-            "end": str(mutation.get("end") or "").strip(),
-            "ongoing": bool(mutation.get("ongoing")),
-            "current": bool(mutation.get("current")),
-            "owners": owners,
-        })
+            owners.append(
+                {
+                    "name": str(owner.get("name") or "").strip(),
+                    "right": str(owner.get("right") or "").strip(),
+                    "quota": str(owner.get("quota") or "").strip(),
+                    "period": str(period.get("label") or "").strip(),
+                }
+            )
+        ownership.append(
+            {
+                "act": str(act.get("text") or act.get("type") or "Mutazione").strip(),
+                "date": str(act.get("date") or "").strip(),
+                "start": str(mutation.get("start") or "").strip(),
+                "end": str(mutation.get("end") or "").strip(),
+                "ongoing": bool(mutation.get("ongoing")),
+                "current": bool(mutation.get("current")),
+                "owners": owners,
+            }
+        )
 
     if not ownership:
         return None
@@ -120,16 +124,16 @@ def _select_sources(sources: list[dict[str, Any]]) -> list[dict[str, Any]]:
         return []
     latest = max(
         sources,
-        key=lambda source: (
-            _date_key(source["reference_date"]), source["created_at"], source["document_id"] or 0
-        ),
+        key=lambda source: (_date_key(source["reference_date"]), source["created_at"], source["document_id"] or 0),
     )
     historical = [source for source in sources if source["subtype"].startswith("storica")]
     best_history = max(
         historical,
         key=lambda source: (
-            source["event_count"], _SUBTYPE_RANK.get(source["subtype"], 0),
-            _date_key(source["reference_date"]), source["created_at"],
+            source["event_count"],
+            _SUBTYPE_RANK.get(source["subtype"], 0),
+            _date_key(source["reference_date"]),
+            source["created_at"],
         ),
         default=None,
     )
@@ -147,10 +151,14 @@ async def subject_land_registry_history(
     xml_parsed: dict[str, Any], *, max_events: int | None = _MAX_EVENTS_PER_SOURCE
 ) -> list[dict[str, Any]] | None:
     """Align the best stored per-unit ownership history with subject-visura table rows."""
-    subject = next(
-        (xml_parsed.get(key) for key in _SUBJECT_KEYS if isinstance(xml_parsed.get(key), dict)),
-        None,
-    ) if isinstance(xml_parsed, dict) else None
+    subject = (
+        next(
+            (xml_parsed.get(key) for key in _SUBJECT_KEYS if isinstance(xml_parsed.get(key), dict)),
+            None,
+        )
+        if isinstance(xml_parsed, dict)
+        else None
+    )
     if not subject:
         return None
 
@@ -174,9 +182,7 @@ async def subject_land_registry_history(
             "cadastre_type": cadastre_type,
             "province": identifier.get("Provincia") or group.get("Provincia") or request_province,
             "municipality": identifier.get("Comune") or _municipality_name(group.get("Descrizione")),
-            "section": (
-                identifier.get("SezUrbana") or identifier.get("SezCensuaria") or group.get("Sezione") or ""
-            ),
+            "section": (identifier.get("SezUrbana") or identifier.get("SezCensuaria") or group.get("Sezione") or ""),
             "sheet": identifier.get("Foglio") or "",
             "parcel": identifier.get("ParticellaNum") or identifier.get("Particella") or "",
             "subunit": identifier.get("Subalterno") if cadastre_type == "F" else "",
@@ -216,7 +222,5 @@ async def subject_land_registry_history(
         if source is not None:
             sources_by_location.setdefault(location, []).append(source)
     for group_index, section_name, row_index, key in row_locations:
-        output[group_index][section_name][row_index]["sources"] = _select_sources(
-            sources_by_location.get(key, [])
-        )
+        output[group_index][section_name][row_index]["sources"] = _select_sources(sources_by_location.get(key, []))
     return output

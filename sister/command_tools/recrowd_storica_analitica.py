@@ -26,8 +26,7 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__,
         add_help=False,
         epilog=(
-            "Examples: --items proponents --limit 2; "
-            "--items properties --limit-proponents 2 --limit-properties 5."
+            "Examples: --items proponents --limit 2; " "--items properties --limit-proponents 2 --limit-properties 5."
         ),
     )
     parser.add_argument(

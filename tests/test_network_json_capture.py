@@ -38,8 +38,8 @@ class _Response:
 
 
 def test_json_like_accepts_xssi_and_jsonp_without_evaluating_code():
-    assert network_json._json_like(")]}'\n{\"ok\":true}") == {"ok": True}
-    assert network_json._json_like("callback({\"rows\":[]});") == {"rows": []}
+    assert network_json._json_like(')]}\'\n{"ok":true}') == {"ok": True}
+    assert network_json._json_like('callback({"rows":[]});') == {"rows": []}
     assert network_json._json_like("callback(alert(1))") is None
     assert network_json._json_like("true") is None
 

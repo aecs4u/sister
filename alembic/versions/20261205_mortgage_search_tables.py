@@ -54,8 +54,10 @@ def upgrade() -> None:
         sa.Column("state", sa.String(24), server_default="preview", nullable=False),
         sa.Column("current_step", sa.String(32), server_default="preview", nullable=False),
         sa.Column(
-            "state_payload", sa.dialects.postgresql.JSONB(astext_type=sa.Text()),
-            server_default=sa.text("'{}'::jsonb"), nullable=False,
+            "state_payload",
+            sa.dialects.postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'{}'::jsonb"),
+            nullable=False,
         ),
         sa.Column("started_by", sa.String(255), nullable=False),
         sa.Column("started_at", sa.DateTime(timezone=True), nullable=False),
@@ -95,16 +97,24 @@ def upgrade() -> None:
         sa.Column("portal_selection_value", sa.Text(), nullable=True),
         sa.Column("note_document_id", sa.BigInteger(), nullable=True),
         sa.Column("title_document_id", sa.BigInteger(), nullable=True),
-        sa.ForeignKeyConstraint(["search_id"], [f"{schema}.mortgage_search.id"], name="fk_mortgage_search_formality_search"),
-        sa.ForeignKeyConstraint(["note_document_id"], [f"{schema}.document.id"], name="fk_mortgage_search_formality_note_document"),
-        sa.ForeignKeyConstraint(["title_document_id"], [f"{schema}.document.id"], name="fk_mortgage_search_formality_title_document"),
+        sa.ForeignKeyConstraint(
+            ["search_id"], [f"{schema}.mortgage_search.id"], name="fk_mortgage_search_formality_search"
+        ),
+        sa.ForeignKeyConstraint(
+            ["note_document_id"], [f"{schema}.document.id"], name="fk_mortgage_search_formality_note_document"
+        ),
+        sa.ForeignKeyConstraint(
+            ["title_document_id"], [f"{schema}.document.id"], name="fk_mortgage_search_formality_title_document"
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_mortgage_search_formality"),
         sa.UniqueConstraint("search_id", "ordinal", name="uq_mortgage_search_formality_ordinal"),
         schema=schema,
     )
     op.create_index(
-        "ix_mortgage_search_formality_register", "mortgage_search_formality",
-        ["registro_particolare", "registro_generale"], schema=schema,
+        "ix_mortgage_search_formality_register",
+        "mortgage_search_formality",
+        ["registro_particolare", "registro_generale"],
+        schema=schema,
     )
 
     op.create_table(
@@ -141,8 +151,10 @@ def upgrade() -> None:
         sa.Column("token_expires_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("clicked_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
-            "portal_request_ids", sa.dialects.postgresql.JSONB(astext_type=sa.Text()),
-            server_default=sa.text("'[]'::jsonb"), nullable=False,
+            "portal_request_ids",
+            sa.dialects.postgresql.JSONB(astext_type=sa.Text()),
+            server_default=sa.text("'[]'::jsonb"),
+            nullable=False,
         ),
         sa.Column("result", sa.dialects.postgresql.JSONB(astext_type=sa.Text()), nullable=True),
         sa.Column("reconciled_at", sa.DateTime(timezone=True), nullable=True),
@@ -150,19 +162,23 @@ def upgrade() -> None:
             "state IN ('intended', 'clicked', 'confirmed', 'uncertain', 'not_executed')",
             name="ck_mortgage_paid_action_state",
         ),
-        sa.ForeignKeyConstraint(["flow_id"], [f"{schema}.mortgage_search_flow.id"], name="fk_mortgage_paid_action_flow"),
+        sa.ForeignKeyConstraint(
+            ["flow_id"], [f"{schema}.mortgage_search_flow.id"], name="fk_mortgage_paid_action_flow"
+        ),
         sa.ForeignKeyConstraint(["search_id"], [f"{schema}.mortgage_search.id"], name="fk_mortgage_paid_action_search"),
         sa.PrimaryKeyConstraint("id", name="pk_mortgage_paid_action"),
         sa.UniqueConstraint("token_digest", name="uq_mortgage_paid_action_token_digest"),
         schema=schema,
     )
     op.create_index(
-        "uq_mortgage_paid_action_open_step", "mortgage_paid_action", ["flow_id", "step"], unique=True,
-        postgresql_where=sa.text("state IN ('intended', 'clicked', 'uncertain')"), schema=schema,
+        "uq_mortgage_paid_action_open_step",
+        "mortgage_paid_action",
+        ["flow_id", "step"],
+        unique=True,
+        postgresql_where=sa.text("state IN ('intended', 'clicked', 'uncertain')"),
+        schema=schema,
     )
-    op.create_index(
-        "ix_mortgage_paid_action_flow_state", "mortgage_paid_action", ["flow_id", "state"], schema=schema
-    )
+    op.create_index("ix_mortgage_paid_action_flow_state", "mortgage_paid_action", ["flow_id", "state"], schema=schema)
 
     op.create_table(
         "mortgage_search_request",
@@ -181,7 +197,9 @@ def upgrade() -> None:
             "status IN ('intended', 'requested', 'available', 'downloaded', 'failed', 'uncertain')",
             name="ck_mortgage_search_request_status",
         ),
-        sa.ForeignKeyConstraint(["search_id"], [f"{schema}.mortgage_search.id"], name="fk_mortgage_search_request_search"),
+        sa.ForeignKeyConstraint(
+            ["search_id"], [f"{schema}.mortgage_search.id"], name="fk_mortgage_search_request_search"
+        ),
         sa.ForeignKeyConstraint(
             ["formality_id"], [f"{schema}.mortgage_search_formality.id"], name="fk_mortgage_search_request_formality"
         ),
@@ -197,7 +215,10 @@ def upgrade() -> None:
         "ix_mortgage_search_request_flow", "mortgage_search_request", ["search_id", "kind", "status"], schema=schema
     )
     op.create_index(
-        "ix_mortgage_search_request_formality", "mortgage_search_request", ["formality_id", "kind", "status"], schema=schema
+        "ix_mortgage_search_request_formality",
+        "mortgage_search_request",
+        ["formality_id", "kind", "status"],
+        schema=schema,
     )
 
     op.create_table(
@@ -215,9 +236,15 @@ def upgrade() -> None:
         sa.Column("receipt_id", sa.BigInteger(), nullable=True),
         sa.Column("wallet_tx_id", sa.String(128), nullable=True),
         sa.CheckConstraint("kind IN ('inspection', 'note', 'title')", name="ck_mortgage_search_charge_kind"),
-        sa.CheckConstraint("basis IN ('cost_page', 'receipt', 'statement_detail', 'tariff')", name="ck_mortgage_search_charge_basis"),
-        sa.CheckConstraint("quantity > 0 AND unit_amount >= 0 AND amount >= 0", name="ck_mortgage_search_charge_amounts"),
-        sa.ForeignKeyConstraint(["search_id"], [f"{schema}.mortgage_search.id"], name="fk_mortgage_search_charge_search"),
+        sa.CheckConstraint(
+            "basis IN ('cost_page', 'receipt', 'statement_detail', 'tariff')", name="ck_mortgage_search_charge_basis"
+        ),
+        sa.CheckConstraint(
+            "quantity > 0 AND unit_amount >= 0 AND amount >= 0", name="ck_mortgage_search_charge_amounts"
+        ),
+        sa.ForeignKeyConstraint(
+            ["search_id"], [f"{schema}.mortgage_search.id"], name="fk_mortgage_search_charge_search"
+        ),
         sa.PrimaryKeyConstraint("id", name="pk_mortgage_search_charge"),
         schema=schema,
     )

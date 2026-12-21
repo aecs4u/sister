@@ -15,9 +15,7 @@ from sister import database, purchases_billing, web
 @pytest.mark.usefixtures("fresh_db")
 async def test_gift_coupon_reservation_is_single_use_replay_safe_and_freezable(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", "wallet-gift-test-secret")
-    code = await purchases_billing.create_gift_coupon(
-        Decimal("12.50"), 1, "admin@example.test", note="welcome gift"
-    )
+    code = await purchases_billing.create_gift_coupon(Decimal("12.50"), 1, "admin@example.test", note="welcome gift")
     digest = purchases_billing.gift_coupon_digest(code)
 
     first = await database.reserve_wallet_gift_coupon_redemption(digest, "sister:buyer@example.test")
@@ -42,7 +40,9 @@ async def test_gift_coupon_reservation_is_single_use_replay_safe_and_freezable(m
     assert redemption["status"] == "completed"
 
     assert await database.set_wallet_gift_coupon_status(coupon["id"], "frozen")
-    assert (await database.reserve_wallet_gift_coupon_redemption(digest, "sister:third@example.test"))["status"] == "frozen"
+    assert (await database.reserve_wallet_gift_coupon_redemption(digest, "sister:third@example.test"))[
+        "status"
+    ] == "frozen"
     assert await database.set_wallet_gift_coupon_status(coupon["id"], "active")
 
 
@@ -59,7 +59,9 @@ async def test_coupon_redemption_credits_wallet_and_admin_undo_posts_reversal(mo
         assert await purchases_billing.credit_balance("id:buyer@example.test") == Decimal("5")
         assert await purchases_billing.redeem_gift_coupon(code, "id:buyer@example.test") == "already_redeemed"
         (redemption,) = await database.list_wallet_gift_coupon_redemptions()
-        assert await purchases_billing.reverse_gift_coupon_redemption(redemption["id"], "admin@example.test") == "reversed"
+        assert (
+            await purchases_billing.reverse_gift_coupon_redemption(redemption["id"], "admin@example.test") == "reversed"
+        )
         assert await purchases_billing.credit_balance("email:buyer@example.test") == Decimal("0")
         (reversed_redemption,) = await database.list_wallet_gift_coupon_redemptions()
         assert reversed_redemption["status"] == "reversed"
@@ -116,7 +118,16 @@ def test_admin_wallet_template_shows_balance_ledger_and_gift_management(main_mod
     monkeypatch.setattr(
         purchases_billing,
         "wallet_admin_snapshot",
-        AsyncMock(return_value={"id": "wal_test", "balance": Decimal("9"), "currency": "credits", "locked": False, "active": True, "transactions": []}),
+        AsyncMock(
+            return_value={
+                "id": "wal_test",
+                "balance": Decimal("9"),
+                "currency": "credits",
+                "locked": False,
+                "active": True,
+                "transactions": [],
+            }
+        ),
     )
 
     response = TestClient(main_module.app).get("/admin/wallets?q=email%3Abuyer%40example.test")
@@ -162,7 +173,11 @@ async def test_wallet_gift_coupon_migration_matches_model():
         names = {"wallet_gift_coupon", "wallet_gift_coupon_redemption"}
         context = MigrationContext.configure(
             connection,
-            opts={"include_object": lambda obj, name, type_, reflected, compare_to: name in names if type_ == "table" else True},
+            opts={
+                "include_object": lambda obj, name, type_, reflected, compare_to: (
+                    name in names if type_ == "table" else True
+                )
+            },
         )
         assert compare_metadata(context, SQLModel.metadata) == []
 

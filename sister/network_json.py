@@ -79,9 +79,7 @@ class SISTERJsonCapture:
     def _is_sister_host(self, url: str) -> bool:
         host = (urlsplit(url).hostname or "").lower()
         return bool(host) and (
-            host == self._host
-            or host == "sister3.agenziaentrate.gov.it"
-            or host.endswith(".agenziaentrate.gov.it")
+            host == self._host or host == "sister3.agenziaentrate.gov.it" or host.endswith(".agenziaentrate.gov.it")
         )
 
     def _on_response(self, response) -> None:
@@ -217,7 +215,9 @@ def extract_property_rows(payload) -> list[dict[str, str]]:
             record_text = " ".join(str(item) for item in value.values() if not isinstance(item, (dict, list)))
             if row.get("Foglio") and row.get("Particella"):
                 if not re.search(r"soppress", record_text, re.IGNORECASE):
-                    signature = tuple(row.get(k, "").strip().upper() for k in ("Catasto", "Foglio", "Particella", "Sub"))
+                    signature = tuple(
+                        row.get(k, "").strip().upper() for k in ("Catasto", "Foglio", "Particella", "Sub")
+                    )
                     if signature not in seen:
                         seen.add(signature)
                         found.append(row)

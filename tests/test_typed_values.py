@@ -138,7 +138,9 @@ def test_normalize_category(text, expected):
     assert normalize_category(text) == expected
 
 
-@pytest.mark.parametrize(("text", "expected"), [("01", "1"), ("10", "10"), ("U", "U"), ("", None), ("0", None), (None, None)])
+@pytest.mark.parametrize(
+    ("text", "expected"), [("01", "1"), ("10", "10"), ("U", "U"), ("", None), ("0", None), (None, None)]
+)
 def test_normalize_class(text, expected):
     assert normalize_class(text) == expected
 

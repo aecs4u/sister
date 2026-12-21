@@ -152,9 +152,7 @@ async def test_soggetto_passes_fiscal_code(manager, monkeypatch):
     response = await manager.esegui_visura_soggetto(request)
 
     assert response.success is True
-    fake.assert_awaited_once_with(
-        PAGE, "RSSMRA85M01H501Z", tipo_catasto="E", provincia=None, cognome=None, nome=None
-    )
+    fake.assert_awaited_once_with(PAGE, "RSSMRA85M01H501Z", tipo_catasto="E", provincia=None, cognome=None, nome=None)
 
 
 async def test_persona_giuridica_maps_identifier_and_province(manager, monkeypatch):
@@ -181,9 +179,7 @@ async def test_persona_giuridica_error_is_wrapped(manager, monkeypatch):
 
 async def test_elenco_immobili_maps_location(manager, monkeypatch):
     fake = _fake(monkeypatch, "run_elenco_immobili")
-    request = ElencoImmobiliRequest(
-        request_id="el_1", cadastre_type="T", province="Trieste", municipality="TRIESTE"
-    )
+    request = ElencoImmobiliRequest(request_id="el_1", cadastre_type="T", province="Trieste", municipality="TRIESTE")
 
     response = await manager.esegui_elenco_immobili(request)
 
@@ -579,7 +575,7 @@ Nota disponibile in formato elettronico"""
             portal_items=[
                 {
                     "ordinal": 1,
-                "selection_value": "elenco-12-0-23-2",
+                    "selection_value": "elenco-12-0-23-2",
                     "registro_particolare": "11",
                     "registro_generale": "22",
                 }

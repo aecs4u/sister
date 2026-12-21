@@ -60,7 +60,13 @@ def upgrade() -> None:
     if "same_as_request_id" not in request_columns:
         op.add_column("request", sa.Column("same_as_request_id", sa.BigInteger(), nullable=True), schema=schema)
         op.create_foreign_key(
-            "fk_request_same_as", "request", "request", ["same_as_request_id"], ["id"], source_schema=schema, referent_schema=schema
+            "fk_request_same_as",
+            "request",
+            "request",
+            ["same_as_request_id"],
+            ["id"],
+            source_schema=schema,
+            referent_schema=schema,
         )
         op.create_index("ix_request_same_as", "request", ["same_as_request_id"], schema=schema)
 
@@ -74,9 +80,13 @@ def upgrade() -> None:
             sa.Column("right_id", sa.BigInteger(), nullable=True),
             *_period_columns(schema),
             sa.PrimaryKeyConstraint("id", name="pk_ownership_history"),
-            sa.ForeignKeyConstraint(["cadastral_unit_id"], [f"{schema}.cadastral_unit.id"], name="fk_ownership_history_unit"),
+            sa.ForeignKeyConstraint(
+                ["cadastral_unit_id"], [f"{schema}.cadastral_unit.id"], name="fk_ownership_history_unit"
+            ),
             sa.ForeignKeyConstraint(["subject_id"], [f"{schema}.subject.id"], name="fk_ownership_history_subject"),
-            sa.ForeignKeyConstraint(["subject_record_id"], [f"{schema}.subject_record.id"], name="fk_ownership_history_record"),
+            sa.ForeignKeyConstraint(
+                ["subject_record_id"], [f"{schema}.subject_record.id"], name="fk_ownership_history_record"
+            ),
             sa.ForeignKeyConstraint(["right_id"], [f"{schema}.ownership_right.id"], name="fk_ownership_history_right"),
             *_period_fks("ownership_history", schema),
             schema=schema,
@@ -111,12 +121,18 @@ def upgrade() -> None:
             sa.Column("partita", sa.String(), nullable=True),
             *_period_columns(schema),
             sa.PrimaryKeyConstraint("id", name="pk_property_state_history"),
-            sa.ForeignKeyConstraint(["cadastral_unit_id"], [f"{schema}.cadastral_unit.id"], name="fk_property_state_history_unit"),
+            sa.ForeignKeyConstraint(
+                ["cadastral_unit_id"], [f"{schema}.cadastral_unit.id"], name="fk_property_state_history_unit"
+            ),
             *_period_fks("property_state_history", schema),
             schema=schema,
         )
-        op.create_index("ix_property_state_history_unit", "property_state_history", ["cadastral_unit_id"], schema=schema)
-        op.create_index("ix_property_state_history_last_request", "property_state_history", ["last_request_id"], schema=schema)
+        op.create_index(
+            "ix_property_state_history_unit", "property_state_history", ["cadastral_unit_id"], schema=schema
+        )
+        op.create_index(
+            "ix_property_state_history_last_request", "property_state_history", ["last_request_id"], schema=schema
+        )
         op.execute(
             f"CREATE UNIQUE INDEX uq_property_state_history_open ON {schema}.property_state_history (cadastral_unit_id) "
             "WHERE ended_at IS NULL"

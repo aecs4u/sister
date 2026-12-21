@@ -2869,7 +2869,9 @@ async def get_parcel_subunits(dossier_id: str, allowed: set[str] | None = None) 
     members = []
     for member_id, candidates in visible.items():
         data = _unit_dossier_data(member_id, candidates, *records[member_id])
-        members.append({"id": member_id, **(data or {"unit": None, "properties": [], "files": [], "visura_surface": None})})
+        members.append(
+            {"id": member_id, **(data or {"unit": None, "properties": [], "files": [], "visura_surface": None})}
+        )
     return members, len(grouped) - len(members)
 
 

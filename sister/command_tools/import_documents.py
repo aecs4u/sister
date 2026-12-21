@@ -137,12 +137,8 @@ async def flatten_xml(session: AsyncSession, document_id: int, content: str | No
     old_nodes = (await session.scalars(select(DocumentXmlNode).where(DocumentXmlNode.document_id == document_id))).all()
     old_ids = [node.id for node in old_nodes]
     if old_ids:
-        await session.execute(
-            delete(DocumentXmlAttribute).where(DocumentXmlAttribute.node_id.in_(old_ids))
-        )
-    await session.execute(
-        delete(DocumentXmlNode).where(DocumentXmlNode.document_id == document_id)
-    )
+        await session.execute(delete(DocumentXmlAttribute).where(DocumentXmlAttribute.node_id.in_(old_ids)))
+    await session.execute(delete(DocumentXmlNode).where(DocumentXmlNode.document_id == document_id))
 
     def local_name(tag: Any) -> str:
         return etree.QName(tag).localname if isinstance(tag, str) else str(tag)
@@ -236,9 +232,7 @@ async def import_documents(files: list[Path], paired_xml: dict[str, Path]) -> di
 
             if document_type == "visura_soggetto":
                 scope = subject_search_scope(path.name, request_province=parsed.get("provincia"))
-                row.subject_search_scope = (
-                    scope["search_scope"] if scope["search_scope"] != "unknown" else None
-                )
+                row.subject_search_scope = scope["search_scope"] if scope["search_scope"] != "unknown" else None
                 row.subject_search_province = scope["search_province"] or None
 
             if parsed and (xml_content or any(parsed.get(key) for key in ("foglio", "particella"))):

@@ -57,15 +57,23 @@ def test_empty_session_profile_is_fetched_once_and_kept(monkeypatch):
 
     def fetch(user_id):
         calls.append(user_id)
-        return {"full_name": "Ada Lovelace", "first_name": "Ada", "last_name": "Lovelace",
-                "email": "ada@example.com", "image_url": "https://img.clerk.com/ada.png"}
+        return {
+            "full_name": "Ada Lovelace",
+            "first_name": "Ada",
+            "last_name": "Lovelace",
+            "email": "ada@example.com",
+            "image_url": "https://img.clerk.com/ada.png",
+        }
 
     monkeypatch.setattr(web, "_fetch_clerk_profile", fetch)
     session = {"clerk_user_id": "user_1", "user_email": "", "user_full_name": ""}  # what the mounted sync stores
     request = _Request(session)
     user = _run(request, _clerk_user())
     assert (user.full_name, user.email, user.image_url) == (
-        "Ada Lovelace", "ada@example.com", "https://img.clerk.com/ada.png")
+        "Ada Lovelace",
+        "ada@example.com",
+        "https://img.clerk.com/ada.png",
+    )
     assert session["user_image_url"] == "https://img.clerk.com/ada.png"
     assert _run(request, _clerk_user()).full_name == "Ada Lovelace"
     assert calls == ["user_1"]

@@ -32,7 +32,9 @@ _PLACE = re.compile(r"^\s*(.*?)\s*\(([A-Za-z]{2})\)\s*$")
 _NOTE_KINDS = ("trascrizione", "iscrizione", "annotazione")
 _SECTION = re.compile(r"^\s*Sezione ([A-D]) - .*$", re.M)
 # Header repeated on every page: from "Ispezione ipotecaria" to the "Registro particolare ... Presentazione" line.
-_PAGE_HEADER = re.compile(r"[ \t]*Ispezione ipotecaria[ \t]*\n[ \t]*Ufficio Provinciale.*?\n[ \t]*Registro particolare n\.[^\n]*\n", re.S)
+_PAGE_HEADER = re.compile(
+    r"[ \t]*Ispezione ipotecaria[ \t]*\n[ \t]*Ufficio Provinciale.*?\n[ \t]*Registro particolare n\.[^\n]*\n", re.S
+)
 _ROW_LABEL = re.compile(r"^\s*(Immobile|Comune|Catasto|Sezione|Natura|Consistenza|Indirizzo|Piano|Unità|Porzione)\b")
 
 
@@ -244,7 +246,10 @@ def parse_note_text(raw_text: str) -> dict[str, Any] | None:
     pages = [int(n) for n in re.findall(r"Pag\.\s*(\d+)", raw_text)]
     body = _PAGE_HEADER.sub("", raw_text)
     marks = list(_SECTION.finditer(body))
-    sections = {m.group(1): body[m.end() : (marks[i + 1].start() if i + 1 < len(marks) else len(body))] for i, m in enumerate(marks)}
+    sections = {
+        m.group(1): body[m.end() : (marks[i + 1].start() if i + 1 < len(marks) else len(body))]
+        for i, m in enumerate(marks)
+    }
     a, b, c, d = (sections.get(letter, "") for letter in "ABCD")
 
     date_time = re.search(r"Data\s+(\d{2}/\d{2}/\d{4})\s+Ora\s+(\d{2}:\d{2}:\d{2})", first_page)
@@ -253,7 +258,11 @@ def parse_note_text(raw_text: str) -> dict[str, Any] | None:
     presentation = re.search(r"Presentazione n\.\s*(\d+)\s+del\s+(\d{2}/\d{2}/\d{4})", first_page)
     title_block = a.split("Dati relativi alla convenzione")[0].split("Dati relativi all'ipoteca")[0]
     title_date = _find(r"^\s*Data\s+(\d{2}/\d{2}/\d{4})", title_block, re.M)
-    official = re.search(r"^\s*(?:Notaio|Pubblico ufficiale|Autorità emittente)\s+(.+?)(?:\s{2,}Codice fiscale\s+(.+?))?\s*$", title_block, re.M)
+    official = re.search(
+        r"^\s*(?:Notaio|Pubblico ufficiale|Autorità emittente)\s+(.+?)(?:\s{2,}Codice fiscale\s+(.+?))?\s*$",
+        title_block,
+        re.M,
+    )
     lien: dict[str, Any] = {}
     if "Dati relativi all'ipoteca" in a:
         lien_text = a.split("Dati relativi all'ipoteca", 1)[1].split("Altri dati")[0]
@@ -281,7 +290,9 @@ def parse_note_text(raw_text: str) -> dict[str, Any] | None:
             "ora": date_time.group(2) if date_time else None,
             "numero": clean(number.group(1)) if number else None,
             "data_numero": number.group(2) if number else None,
-            "inizio_ispezione": f"{started.group(3)}-{started.group(2)}-{started.group(1)}T{started.group(4)}" if started else None,
+            "inizio_ispezione": (
+                f"{started.group(3)}-{started.group(2)}-{started.group(1)}T{started.group(4)}" if started else None
+            ),
             "richiedente": _find(r"Richiedente\s+(\S+)", first_page),
             "tassa_versata_euro": _integer(_find(r"Tassa versata\s+€\s*(\d+)", first_page)),
             "pagine": max(pages) if pages else None,
@@ -322,7 +333,9 @@ def parse_note_text(raw_text: str) -> dict[str, Any] | None:
 # -- typed rows ---------------------------------------------------------------------------------------------------------
 
 
-async def project_note_data(session, extraction_id: int, data: dict[str, Any], *, is_mortgage_inspection: bool = True) -> None:
+async def project_note_data(
+    session, extraction_id: int, data: dict[str, Any], *, is_mortgage_inspection: bool = True
+) -> None:
     """Replace the typed rows of ``extraction_id`` with those of ``data`` (Ocular ``ispezione``/``nota`` structure)."""
     from .database import _resolve_subject
     from .db_models import MortgageInspection, MortgageInspectionParty, MortgageInspectionProperty
@@ -338,7 +351,9 @@ async def project_note_data(session, extraction_id: int, data: dict[str, Any], *
     section_c = note.get("sezione_c") or {}
     section_d = note.get("sezione_d") or {}
 
-    await session.execute(delete(MortgageInspectionProperty).where(MortgageInspectionProperty.inspection_id == extraction_id))
+    await session.execute(
+        delete(MortgageInspectionProperty).where(MortgageInspectionProperty.inspection_id == extraction_id)
+    )
     await session.execute(delete(MortgageInspectionParty).where(MortgageInspectionParty.inspection_id == extraction_id))
     await session.execute(delete(MortgageInspection).where(MortgageInspection.extraction_id == extraction_id))
 
@@ -349,51 +364,53 @@ async def project_note_data(session, extraction_id: int, data: dict[str, Any], *
             ("mortgage_lien_type", lien_data.get("specie")),
         ):
             await ensure_lookup(session, table, value)
-        session.add(MortgageInspection(
-            extraction_id=extraction_id,
-            inspection_date=parse_it_date(inspection_data.get("data")),
-            inspection_time=_time(inspection_data.get("ora")),
-            inspection_number=_string(inspection_data.get("numero")),
-            inspection_number_date=parse_it_date(inspection_data.get("data_numero")),
-            inspection_started_at=_datetime(inspection_data.get("inizio_ispezione")),
-            requester=_string(inspection_data.get("richiedente")),
-            tax_paid_eur=_integer(inspection_data.get("tassa_versata_euro")),
-            page_count=_integer(inspection_data.get("pagine")),
-            office=_string(office.get("ufficio_provinciale")),
-            service=_string(office.get("servizio")),
-            note_type=clean(note.get("tipo_nota")),
-            note_at=_datetime(note.get("utc_timestamp")),
-            registro_generale=_integer(note.get("registro_generale")),
-            registro_particolare=_integer(note.get("registro_particolare")),
-            presentazione_numero=_integer(note.get("presentazione_numero")),
-            presentazione_data=parse_it_date(note.get("presentazione_data")),
-            section_a_other_data=_string(section_a.get("altri_dati")),
-            section_d_text=_string(section_d.get("testo")),
-            lien_type=clean(lien_data.get("specie")),
-            lien_derived_from=_string(lien_data.get("derivante_da")),
-            lien_derived_from_code=_string(lien_data.get("derivante_da_codice_ufficiale")),
-            lien_derived_from_description=_string(lien_data.get("derivante_da_descrizione")),
-            lien_principal_eur=_integer(lien_data.get("capitale_euro")),
-            lien_annual_interest_rate_pct=_decimal(lien_data.get("tasso_interesse_annuo_pct")),
-            lien_semiannual_interest_rate=_string(lien_data.get("tasso_interesse_semestrale")),
-            lien_interest_eur=_integer(lien_data.get("interessi_euro")),
-            lien_expenses_eur=_integer(lien_data.get("spese_euro")),
-            lien_total_eur=_integer(lien_data.get("totale_euro")),
-            lien_variable_amounts=lien_data.get("importi_variabili"),
-            lien_foreign_currency=_string(lien_data.get("valuta_estera")),
-            lien_automatic_increase=lien_data.get("somma_aumento_automatico"),
-            lien_resolutive_condition=lien_data.get("condizione_risolutiva"),
-            lien_duration_years=_integer(lien_data.get("durata_anni")),
-            lien_duration_description=_string(lien_data.get("durata_descrizione")),
-            lien_mortgage_rank=_integer(lien_data.get("grado_ipoteca")),
-            title_type=clean(title_data.get("tipo_titolo")),
-            title_description=_string(title_data.get("descrizione")),
-            title_date=parse_it_date(title_data.get("data")),
-            title_repertory_number=_string(title_data.get("numero_repertorio")),
-            title_notary_name=_string(notary.get("nome")),
-            title_notary_fiscal_code=_string(notary.get("codice_fiscale")),
-            title_notary_location=_string(notary.get("sede")),
-        ))
+        session.add(
+            MortgageInspection(
+                extraction_id=extraction_id,
+                inspection_date=parse_it_date(inspection_data.get("data")),
+                inspection_time=_time(inspection_data.get("ora")),
+                inspection_number=_string(inspection_data.get("numero")),
+                inspection_number_date=parse_it_date(inspection_data.get("data_numero")),
+                inspection_started_at=_datetime(inspection_data.get("inizio_ispezione")),
+                requester=_string(inspection_data.get("richiedente")),
+                tax_paid_eur=_integer(inspection_data.get("tassa_versata_euro")),
+                page_count=_integer(inspection_data.get("pagine")),
+                office=_string(office.get("ufficio_provinciale")),
+                service=_string(office.get("servizio")),
+                note_type=clean(note.get("tipo_nota")),
+                note_at=_datetime(note.get("utc_timestamp")),
+                registro_generale=_integer(note.get("registro_generale")),
+                registro_particolare=_integer(note.get("registro_particolare")),
+                presentazione_numero=_integer(note.get("presentazione_numero")),
+                presentazione_data=parse_it_date(note.get("presentazione_data")),
+                section_a_other_data=_string(section_a.get("altri_dati")),
+                section_d_text=_string(section_d.get("testo")),
+                lien_type=clean(lien_data.get("specie")),
+                lien_derived_from=_string(lien_data.get("derivante_da")),
+                lien_derived_from_code=_string(lien_data.get("derivante_da_codice_ufficiale")),
+                lien_derived_from_description=_string(lien_data.get("derivante_da_descrizione")),
+                lien_principal_eur=_integer(lien_data.get("capitale_euro")),
+                lien_annual_interest_rate_pct=_decimal(lien_data.get("tasso_interesse_annuo_pct")),
+                lien_semiannual_interest_rate=_string(lien_data.get("tasso_interesse_semestrale")),
+                lien_interest_eur=_integer(lien_data.get("interessi_euro")),
+                lien_expenses_eur=_integer(lien_data.get("spese_euro")),
+                lien_total_eur=_integer(lien_data.get("totale_euro")),
+                lien_variable_amounts=lien_data.get("importi_variabili"),
+                lien_foreign_currency=_string(lien_data.get("valuta_estera")),
+                lien_automatic_increase=lien_data.get("somma_aumento_automatico"),
+                lien_resolutive_condition=lien_data.get("condizione_risolutiva"),
+                lien_duration_years=_integer(lien_data.get("durata_anni")),
+                lien_duration_description=_string(lien_data.get("durata_descrizione")),
+                lien_mortgage_rank=_integer(lien_data.get("grado_ipoteca")),
+                title_type=clean(title_data.get("tipo_titolo")),
+                title_description=_string(title_data.get("descrizione")),
+                title_date=parse_it_date(title_data.get("data")),
+                title_repertory_number=_string(title_data.get("numero_repertorio")),
+                title_notary_name=_string(notary.get("nome")),
+                title_notary_fiscal_code=_string(notary.get("codice_fiscale")),
+                title_notary_location=_string(notary.get("sede")),
+            )
+        )
         await session.flush()
 
     for unit_data in section_b.get("unita_negoziali") or []:
@@ -417,54 +434,61 @@ async def project_note_data(session, extraction_id: int, data: dict[str, Any], *
                 subunit=_string(property_data.get("subalterno")),
             )
             vani = _decimal(property_data.get("consistenza_vani"))
-            session.add(MortgageInspectionProperty(
-                inspection_id=extraction_id,
-                unit_number=unit_number,
-                property_number=_integer(property_data.get("numero_immobile")),
-                cadastral_unit_id=unit_id,
-                nature=_string(property_data.get("natura")),
-                nature_description=_string(property_data.get("natura_descrizione")),
-                # the column is an integer: a half room (8,5 vani) is not stored rather than rounded
-                room_count=int(vani) if vani is not None and vani == vani.to_integral_value() else None,
-                area_sqm=_decimal(property_data.get("consistenza_mq")),
-                floor=_string(property_data.get("piano")),
-                address=_string(property_data.get("indirizzo")),
-                civic_number=_string(property_data.get("numero_civico")),
-            ))
+            session.add(
+                MortgageInspectionProperty(
+                    inspection_id=extraction_id,
+                    unit_number=unit_number,
+                    property_number=_integer(property_data.get("numero_immobile")),
+                    cadastral_unit_id=unit_id,
+                    nature=_string(property_data.get("natura")),
+                    nature_description=_string(property_data.get("natura_descrizione")),
+                    # the column is an integer: a half room (8,5 vani) is not stored rather than rounded
+                    room_count=int(vani) if vani is not None and vani == vani.to_integral_value() else None,
+                    area_sqm=_decimal(property_data.get("consistenza_mq")),
+                    floor=_string(property_data.get("piano")),
+                    address=_string(property_data.get("indirizzo")),
+                    civic_number=_string(property_data.get("numero_civico")),
+                )
+            )
 
     for role in ("a_favore", "contro"):
         for ordinal, party_data in enumerate(section_c.get(role) or []):
             place = _PLACE.match(_string(party_data.get("luogo_nascita")) or "")
             entity = clean(party_data.get("denominazione"))
             surname, given = clean(party_data.get("cognome")), clean(party_data.get("nome"))
-            subject_id = await _resolve_subject(session, {
-                "fiscal_code": _string(party_data.get("codice_fiscale")),
-                "display_name": entity or " ".join(part for part in (surname, given) if part) or None,
-                "last_name": None if entity else surname,
-                "first_name": None if entity else given,
-                "gender": _string(party_data.get("sesso")),
-                "date_of_birth": parse_it_date(party_data.get("data_nascita")),
-                "birth_municipality": place.group(1) if place else _string(party_data.get("luogo_nascita")),
-                "birth_province": place.group(2) if place else None,
-                "subject_type": "legal_entity" if entity else "person",
-            })
+            subject_id = await _resolve_subject(
+                session,
+                {
+                    "fiscal_code": _string(party_data.get("codice_fiscale")),
+                    "display_name": entity or " ".join(part for part in (surname, given) if part) or None,
+                    "last_name": None if entity else surname,
+                    "first_name": None if entity else given,
+                    "gender": _string(party_data.get("sesso")),
+                    "date_of_birth": parse_it_date(party_data.get("data_nascita")),
+                    "birth_municipality": place.group(1) if place else _string(party_data.get("luogo_nascita")),
+                    "birth_province": place.group(2) if place else None,
+                    "subject_type": "legal_entity" if entity else "person",
+                },
+            )
             if subject_id is None:
                 continue
             quality = await ensure_lookup(session, "mortgage_party_quality", party_data.get("qualita"))
-            session.add(MortgageInspectionParty(
-                inspection_id=extraction_id,
-                role=role,
-                ordinal=ordinal,
-                subject_id=subject_id,
-                subject_number=_integer(party_data.get("numero_soggetto")),
-                quality=quality,
-                registered_office=_string(party_data.get("sede")),
-                mortgage_domicile=_string(party_data.get("domicilio_ipotecario")),
-                negotiation_unit_reference=_integer(party_data.get("unita_negoziale_riferimento")),
-                right_type=_string(party_data.get("tipo_diritto")),
-                share_numerator=_integer(party_data.get("quota_numeratore")),
-                share_denominator=_integer(party_data.get("quota_denominatore")),
-            ))
+            session.add(
+                MortgageInspectionParty(
+                    inspection_id=extraction_id,
+                    role=role,
+                    ordinal=ordinal,
+                    subject_id=subject_id,
+                    subject_number=_integer(party_data.get("numero_soggetto")),
+                    quality=quality,
+                    registered_office=_string(party_data.get("sede")),
+                    mortgage_domicile=_string(party_data.get("domicilio_ipotecario")),
+                    negotiation_unit_reference=_integer(party_data.get("unita_negoziale_riferimento")),
+                    right_type=_string(party_data.get("tipo_diritto")),
+                    share_numerator=_integer(party_data.get("quota_numeratore")),
+                    share_denominator=_integer(party_data.get("quota_denominatore")),
+                )
+            )
 
 
 async def backfill_mortgage_notes(
@@ -486,7 +510,9 @@ async def backfill_mortgage_notes(
         rows = [
             (extraction_id, payload)
             for extraction_id, payload in (await session.execute(stmt)).all()
-            if isinstance(payload, dict) and payload.get("raw_text") and "ispezione" not in payload
+            if isinstance(payload, dict)
+            and payload.get("raw_text")
+            and "ispezione" not in payload
             and (force or extraction_id not in done)
         ]
     if limit:

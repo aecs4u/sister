@@ -12,10 +12,7 @@ def database_dsn_suffix(environment: str | None = None) -> str:
         return "TEST"
     if selected in {"development", "dev", "local", "localhost"}:
         return "LOCALHOST"
-    raise ValueError(
-        "ENVIRONMENT must be development, testing, staging, or production "
-        f"(received {selected!r})"
-    )
+    raise ValueError("ENVIRONMENT must be development, testing, staging, or production " f"(received {selected!r})")
 
 
 def database_dsn_setting() -> str:

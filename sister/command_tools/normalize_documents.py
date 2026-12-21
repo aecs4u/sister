@@ -54,7 +54,11 @@ NAME = re.compile(
 XML_NOISE = re.compile(rb'\s(Data|Ora|Protocollo|Anno)="[^"]*"')  # SituazioneAl is a real parameter
 PDF_NOISE = [
     re.compile(p)
-    for p in (r"Ora:?\s*\d{1,2}:\d{2}:\d{2}", r"Numero Pratica:?\s*T?\d+/\d{4}", r"\bData\b\s*:?\s*\d{1,2}/\d{1,2}/\d{4}")
+    for p in (
+        r"Ora:?\s*\d{1,2}:\d{2}:\d{2}",
+        r"Numero Pratica:?\s*T?\d+/\d{4}",
+        r"\bData\b\s*:?\s*\d{1,2}/\d{1,2}/\d{4}",
+    )
 ]
 
 
@@ -160,7 +164,9 @@ def _derived_core(path: Path, core: str, date: str) -> str:
 
 
 def build_plan(documents: Path) -> dict:
-    names = sorted(p.name for p in documents.iterdir() if p.is_file() and not p.is_symlink() and not p.name.startswith("."))
+    names = sorted(
+        p.name for p in documents.iterdir() if p.is_file() and not p.is_symlink() and not p.name.startswith(".")
+    )
     groups: dict[tuple[str, str], list[dict]] = collections.defaultdict(list)
     for name in names:
         m = NAME.match(name)
@@ -204,7 +210,10 @@ def build_plan(documents: Path) -> dict:
                 {
                     "name": f"{base}{ext}",
                     "classes": [
-                        {"files": [f["new"] if "new" in f else f["old"] for f in files], "differs": differentiators(documents / files[0]["old"])}
+                        {
+                            "files": [f["new"] if "new" in f else f["old"] for f in files],
+                            "differs": differentiators(documents / files[0]["old"]),
+                        }
                         for files in ordered
                     ],
                 }
@@ -225,7 +234,9 @@ async def update_database(plan: dict, commit: bool) -> dict[str, int]:
             r.filename: r
             for r in (
                 await conn.execute(
-                    text("SELECT id, file_name AS filename, request_id AS response_id, document_type FROM document WHERE file_name = ANY(:n)"),
+                    text(
+                        "SELECT id, file_name AS filename, request_id AS response_id, document_type FROM document WHERE file_name = ANY(:n)"
+                    ),
                     {"n": sorted(wanted)},
                 )
             ).all()
@@ -357,7 +368,9 @@ def run(
     if not apply:
         counts = asyncio.run(update_database(plan, commit=False))
         print(
-            "\ndatabase: rows renamed", counts["_renamed"], "| rows removed",
+            "\ndatabase: rows renamed",
+            counts["_renamed"],
+            "| rows removed",
             {k: v for k, v in sorted(counts.items()) if not k.startswith("_")},
         )
         print("dry run: nothing changed (use --apply)")
@@ -375,7 +388,12 @@ def run(
         for source, target in reversed(done):
             os.rename(target, source)
         raise
-    print("database rows renamed:", counts["_renamed"], "| removed:", {k: v for k, v in counts.items() if not k.startswith("_")})
+    print(
+        "database rows renamed:",
+        counts["_renamed"],
+        "| removed:",
+        {k: v for k, v in counts.items() if not k.startswith("_")},
+    )
     print("responses re-linked to the kept document:", counts["_relinked"])
     if links and links.is_dir():
         print("aliases re-pointed:", repoint_links(plan, documents, links))
@@ -390,12 +408,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--backup-dir", type=Path, default=None, help="default: <documents>/../backups")
     parser.add_argument("--apply", action="store_true")
     parser.add_argument(
-        "--only", nargs="+", metavar="NAME",
+        "--only",
+        nargs="+",
+        metavar="NAME",
         help="rename just these files (current names); no other rename and no duplicate is touched",
     )
     args = parser.parse_args(argv)
     try:
-        return run(documents=args.documents, links=args.links, backup_dir=args.backup_dir, apply=args.apply, only=args.only)
+        return run(
+            documents=args.documents, links=args.links, backup_dir=args.backup_dir, apply=args.apply, only=args.only
+        )
     except ValueError as exc:
         parser.error(str(exc))
 

@@ -861,9 +861,7 @@ def _workflow_form_group(preset: str, spec: dict) -> FormGroup:
     )
 
 
-WORKFLOW_GROUPS: list[FormGroup] = [
-    _workflow_form_group(preset, spec) for preset, spec in _WORKFLOW_FORM_SPECS.items()
-]
+WORKFLOW_GROUPS: list[FormGroup] = [_workflow_form_group(preset, spec) for preset, spec in _WORKFLOW_FORM_SPECS.items()]
 
 
 # ---------------------------------------------------------------------------
@@ -899,9 +897,7 @@ def _web_param(fld, required: bool, endpoint_id: str) -> EndpointParam:
             "definitivo": "Definitivo",
             "provvisorio": "Provvisorio",
         }
-        input_type, options = "select", [("", "—")] + [
-            (key, option_labels.get(key, key)) for key in fld.choices
-        ]
+        input_type, options = "select", [("", "—")] + [(key, option_labels.get(key, key)) for key in fld.choices]
     elif fld.kind == "checkbox":
         input_type, options = "select", [("", "—"), ("true", "Sì"), ("false", "No")]
     return EndpointParam(
@@ -936,9 +932,7 @@ def generate_single_step_params() -> None:
             seen: set[str] = set()
             # required parameters first, then the form inputs in portal order
             leading = [*spec.required, *(name for group in spec.required_any for name in group)]
-            ordered = sorted(
-                spec.fields, key=lambda f: leading.index(f.param) if f.param in leading else len(leading)
-            )
+            ordered = sorted(spec.fields, key=lambda f: leading.index(f.param) if f.param in leading else len(leading))
             for fld in ordered:
                 if fld.param in seen:
                     continue
@@ -947,7 +941,11 @@ def generate_single_step_params() -> None:
                 if param.name in merged:
                     old = merged[param.name]
                     merged[param.name] = EndpointParam(
-                        **{**old.__dict__, "endpoints": old.endpoints + param.endpoints, "required": old.required and param.required}
+                        **{
+                            **old.__dict__,
+                            "endpoints": old.endpoints + param.endpoints,
+                            "required": old.required and param.required,
+                        }
                     )
                 else:
                     merged[param.name] = param

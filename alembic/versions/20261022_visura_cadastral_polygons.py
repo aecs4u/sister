@@ -42,9 +42,7 @@ def upgrade() -> None:
             PRIMARY KEY (feature_type, lookup_key)
         )"""
     )
-    op.execute(
-        f"CREATE INDEX IF NOT EXISTS ix_{_CACHE}_geom ON {_CACHE} USING GIST (geom)"
-    )
+    op.execute(f"CREATE INDEX IF NOT EXISTS ix_{_CACHE}_geom ON {_CACHE} USING GIST (geom)")
     op.execute(
         f"""CREATE INDEX IF NOT EXISTS ix_{_CACHE}_parcel_lookup
             ON {_CACHE} (municipality_code, province, sheet, parcel)

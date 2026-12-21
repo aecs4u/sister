@@ -29,9 +29,11 @@ async def create_extraction_job(job_id: str, cadastre_type: str, max_provinces: 
     now = datetime.now(timezone.utc).isoformat()
     async with _get_session_factory()() as session:
         await session.execute(
-            text("""INSERT INTO sezioni_extraction_jobs
+            text(
+                """INSERT INTO sezioni_extraction_jobs
                 (job_id, cadastre_type, max_provinces, status, progress_json, results_json, created_at, updated_at)
-                VALUES (:id, :type, :max, 'queued', '{}', '[]', :now, :now)"""),
+                VALUES (:id, :type, :max, 'queued', '{}', '[]', :now, :now)"""
+            ),
             {"id": job_id, "type": cadastre_type, "max": max_provinces, "now": now},
         )
         await session.commit()
@@ -72,23 +74,31 @@ async def update_extraction_job(
 
 async def get_extraction_job(job_id: str) -> dict | None:
     async with _get_session_factory()() as session:
-        row = (await session.execute(
-            text("""SELECT job_id, cadastre_type, max_provinces, status, progress_json,
+        row = (
+            await session.execute(
+                text(
+                    """SELECT job_id, cadastre_type, max_provinces, status, progress_json,
                          results_json, error, created_at, updated_at
-                  FROM sezioni_extraction_jobs WHERE job_id = :id"""),
-            {"id": job_id},
-        )).first()
+                  FROM sezioni_extraction_jobs WHERE job_id = :id"""
+                ),
+                {"id": job_id},
+            )
+        ).first()
     return _decode(row)
 
 
 async def list_extraction_jobs(limit: int = 50) -> list[dict]:
     async with _get_session_factory()() as session:
-        rows = (await session.execute(
-            text("""SELECT job_id, cadastre_type, max_provinces, status, progress_json,
+        rows = (
+            await session.execute(
+                text(
+                    """SELECT job_id, cadastre_type, max_provinces, status, progress_json,
                          results_json, error, created_at, updated_at
-                  FROM sezioni_extraction_jobs ORDER BY created_at DESC LIMIT :limit"""),
-            {"limit": limit},
-        )).fetchall()
+                  FROM sezioni_extraction_jobs ORDER BY created_at DESC LIMIT :limit"""
+                ),
+                {"limit": limit},
+            )
+        ).fetchall()
     jobs = [_decode(row) for row in rows]
     for job in jobs:
         job.pop("results", None)
@@ -99,7 +109,9 @@ async def pause_interrupted_extraction_jobs() -> None:
     now = datetime.now(timezone.utc).isoformat()
     async with _get_session_factory()() as session:
         await session.execute(
-            text("UPDATE sezioni_extraction_jobs SET status = 'paused', updated_at = :now WHERE status IN ('queued', 'running')"),
+            text(
+                "UPDATE sezioni_extraction_jobs SET status = 'paused', updated_at = :now WHERE status IN ('queued', 'running')"
+            ),
             {"now": now},
         )
         await session.commit()

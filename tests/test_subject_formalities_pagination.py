@@ -17,7 +17,13 @@ def _inspection(count: int, number: str = "T 1") -> dict:
         "inspection": {"number": number, "date": "2026-11-12", "office": "RAVENNA"},
         "note_request": {},
         "formalities": [
-            {"numero": n, "tipo": "TRASCRIZIONE", "verso": "CONTRO", "registro_particolare": str(n), "registro_generale": str(n + 100)}
+            {
+                "numero": n,
+                "tipo": "TRASCRIZIONE",
+                "verso": "CONTRO",
+                "registro_particolare": str(n),
+                "registro_generale": str(n + 100),
+            }
             for n in range(1, count + 1)
         ],
     }
@@ -36,7 +42,12 @@ def test_default_page_holds_the_first_rows_and_describes_the_whole_list():
 
 
 def test_requested_page_and_out_of_range_values():
-    for query, expected in ((("fp1", "3"), range(51, 61)), (("fp1", "99"), range(51, 61)), (("fp1", "0"), range(1, 26)), (("fp1", "x"), range(1, 26))):
+    for query, expected in (
+        (("fp1", "3"), range(51, 61)),
+        (("fp1", "99"), range(51, 61)),
+        (("fp1", "0"), range(1, 26)),
+        (("fp1", "x"), range(1, 26)),
+    ):
         inspections = [_inspection(60)]
         _paginate_formalities(inspections, [query])
         assert _numbers(inspections[0]) == list(expected), query
@@ -71,7 +82,9 @@ def test_empty_and_short_lists_need_no_pager():
 
 def _render(inspections) -> str:
     theme_root = Path(aecs4u_theme.__file__).parent / "templates"
-    env = Environment(loader=ChoiceLoader([FileSystemLoader(str(TEMPLATES)), FileSystemLoader(str(theme_root))]), autoescape=True)
+    env = Environment(
+        loader=ChoiceLoader([FileSystemLoader(str(TEMPLATES)), FileSystemLoader(str(theme_root))]), autoescape=True
+    )
     env.globals["csrf_input"] = lambda: ""
     return env.from_string(
         '{% from "components/subject_formalities.html" import subject_formalities_panel %}{{ subject_formalities_panel(f) }}'

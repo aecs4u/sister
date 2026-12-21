@@ -46,11 +46,7 @@ def upgrade() -> None:
             "ON DELETE RESTRICT NOT VALID"
         )
     )
-    op.execute(
-        sa.text(
-            f"ALTER TABLE {qualified_table} VALIDATE CONSTRAINT {preparer.quote(CONSTRAINT_NAME)}"
-        )
-    )
+    op.execute(sa.text(f"ALTER TABLE {qualified_table} VALIDATE CONSTRAINT {preparer.quote(CONSTRAINT_NAME)}"))
 
 
 def downgrade() -> None:

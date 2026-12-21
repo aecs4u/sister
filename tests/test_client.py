@@ -96,9 +96,12 @@ async def test_async_with_uses_one_client_for_every_request(monkeypatch):
     made = []
 
     def factory():
-        made.append(httpx.AsyncClient(base_url="http://x", transport=httpx.MockTransport(
-            lambda request: httpx.Response(200, json={"status": "healthy"})
-        )))
+        made.append(
+            httpx.AsyncClient(
+                base_url="http://x",
+                transport=httpx.MockTransport(lambda request: httpx.Response(200, json={"status": "healthy"})),
+            )
+        )
         return made[-1]
 
     c = VisuraClient(base_url="http://x")

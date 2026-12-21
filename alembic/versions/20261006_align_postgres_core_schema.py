@@ -32,16 +32,11 @@ def _column(bind, table_name: str, column_name: str):
 
 def _align_created_at(bind, table_name: str) -> None:
     column = _column(bind, table_name, "created_at")
-    if column is None or (
-        isinstance(column["type"], sa.DateTime) and column["type"].timezone
-    ):
+    if column is None or (isinstance(column["type"], sa.DateTime) and column["type"].timezone):
         return
 
     invalid = bind.execute(
-        sa.text(
-            f"SELECT count(*) FROM {table_name} "
-            "WHERE created_at IS NULL OR btrim(created_at::text) = ''"
-        )
+        sa.text(f"SELECT count(*) FROM {table_name} " "WHERE created_at IS NULL OR btrim(created_at::text) = ''")
     ).scalar_one()
     if invalid:
         raise RuntimeError(f"{table_name}.created_at has {invalid} empty values; repair them before migrating")
@@ -114,9 +109,10 @@ def _suspend_dependent_views(bind):
     their definitions, indexes, ownership, grants, and relevant options before
     dropping them, then restore them after the column types have changed.
     """
-    dependent = bind.execute(
-        sa.text(
-            """WITH RECURSIVE dependent_views AS (
+    dependent = (
+        bind.execute(
+            sa.text(
+                """WITH RECURSIVE dependent_views AS (
                 SELECT v.oid, v.relkind, 1 AS depth
                 FROM pg_depend d
                 JOIN pg_rewrite r ON r.oid = d.objid
@@ -138,13 +134,17 @@ def _suspend_dependent_views(bind):
             SELECT oid, relkind, max(depth) AS depth
             FROM dependent_views
             GROUP BY oid, relkind"""
+            )
         )
-    ).mappings().all()
+        .mappings()
+        .all()
+    )
     views = []
     for row in dependent:
-        view = bind.execute(
-            sa.text(
-                """SELECT n.nspname AS schema_name,
+        view = (
+            bind.execute(
+                sa.text(
+                    """SELECT n.nspname AS schema_name,
                           c.relname AS view_name,
                           c.relkind AS kind,
                           pg_get_viewdef(c.oid, true) AS definition,
@@ -158,30 +158,40 @@ def _suspend_dependent_views(bind):
                    LEFT JOIN information_schema.views iv
                      ON iv.table_schema = n.nspname AND iv.table_name = c.relname
                    WHERE c.oid = :oid"""
-            ),
-            {"oid": row["oid"]},
-        ).mappings().one()
-        indexes = []
-        if view["kind"] == "m":
-            indexes = bind.execute(
-                sa.text(
-                    "SELECT pg_get_indexdef(indexrelid) FROM pg_index "
-                    "WHERE indrelid = :oid ORDER BY indexrelid"
                 ),
                 {"oid": row["oid"]},
-            ).scalars().all()
-        grants = bind.execute(
-            sa.text(
-                """SELECT CASE WHEN acl.grantee = 0 THEN NULL
+            )
+            .mappings()
+            .one()
+        )
+        indexes = []
+        if view["kind"] == "m":
+            indexes = (
+                bind.execute(
+                    sa.text(
+                        "SELECT pg_get_indexdef(indexrelid) FROM pg_index " "WHERE indrelid = :oid ORDER BY indexrelid"
+                    ),
+                    {"oid": row["oid"]},
+                )
+                .scalars()
+                .all()
+            )
+        grants = (
+            bind.execute(
+                sa.text(
+                    """SELECT CASE WHEN acl.grantee = 0 THEN NULL
                                 ELSE pg_get_userbyid(acl.grantee) END AS grantee,
                           acl.privilege_type,
                           acl.is_grantable
                    FROM pg_class c
                    CROSS JOIN LATERAL aclexplode(c.relacl) acl
                    WHERE c.oid = :oid"""
-            ),
-            {"oid": row["oid"]},
-        ).mappings().all()
+                ),
+                {"oid": row["oid"]},
+            )
+            .mappings()
+            .all()
+        )
         views.append({**view, "depth": row["depth"], "grants": grants, "indexes": indexes})
 
     preparer = bind.dialect.identifier_preparer
@@ -205,11 +215,7 @@ def _restore_dependent_views(bind, views) -> None:
         with_options = f" WITH ({', '.join(options)})" if options else ""
         if view["kind"] == "m":
             relation_type = "MATERIALIZED VIEW"
-            tablespace = (
-                f" TABLESPACE {preparer.quote(view['tablespace'])}"
-                if view["tablespace"]
-                else ""
-            )
+            tablespace = f" TABLESPACE {preparer.quote(view['tablespace'])}" if view["tablespace"] else ""
             definition = (
                 f"CREATE {relation_type} {name}{with_options}{tablespace} "
                 f"AS {_align_dependent_view_types(view['definition'])} WITH DATA"
@@ -224,9 +230,7 @@ def _restore_dependent_views(bind, views) -> None:
         op.execute(definition)
         for index_definition in view["indexes"]:
             op.execute(index_definition)
-        op.execute(
-            f"ALTER {relation_type} {name} OWNER TO {preparer.quote(view['owner'])}"
-        )
+        op.execute(f"ALTER {relation_type} {name} OWNER TO {preparer.quote(view['owner'])}")
         for grant in view["grants"]:
             privilege = grant["privilege_type"]
             if privilege not in {"SELECT", "INSERT", "UPDATE", "DELETE", "TRUNCATE", "REFERENCES", "TRIGGER"}:

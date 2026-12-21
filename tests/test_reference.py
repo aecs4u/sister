@@ -92,7 +92,9 @@ async def test_foreign_birthplace_prefix_is_dropped():
     async with await _session() as session:
         comune = await reference.get_or_create_comune(session, "NATO IN BRASILE", "EE")
         assert comune is None  # foreign birthplaces have no ISTAT municipality
-        sid = await reference.get_or_create_subject(session, display_name="TEST PERSON", birth_municipality="NATO IN BRASILE", birth_province="EE")
+        sid = await reference.get_or_create_subject(
+            session, display_name="TEST PERSON", birth_municipality="NATO IN BRASILE", birth_province="EE"
+        )
         subject = await session.get(Subject, sid)
         assert subject.birth_comune_id is None
         assert subject.birth_municipality_text == "BRASILE"
@@ -104,8 +106,16 @@ async def test_foreign_birthplace_prefix_is_dropped():
 
 async def test_cadastral_unit_is_created_once_and_absent_parts_are_null():
     async with await _session() as session:
-        args = dict(cadastre_type="F", province="Ravenna", municipality="Ravenna", municipality_code="H199",
-                    section="ra", sheet="103", parcel="1714", subunit="")
+        args = dict(
+            cadastre_type="F",
+            province="Ravenna",
+            municipality="Ravenna",
+            municipality_code="H199",
+            section="ra",
+            sheet="103",
+            parcel="1714",
+            subunit="",
+        )
         first = await reference.get_or_create_cadastral_unit(session, **args)
         assert await reference.get_or_create_cadastral_unit(session, **args) == first
         assert await _rows(session, "SELECT cadastre_type, section, sheet, parcel, subunit FROM cadastral_unit") == [
@@ -129,11 +139,21 @@ async def test_subject_by_fiscal_code_is_completed_but_never_overwritten():
     async with await _session() as session:
         bare = await reference.get_or_create_subject(session, fiscal_code="rssmra70a01h501z")
         rich = await reference.get_or_create_subject(
-            session, fiscal_code="RSSMRA70A01H501Z", display_name="ROSSI MARIO", last_name="ROSSI", first_name="MARIO",
-            gender="m", date_of_birth="01/01/1970", birth_municipality="Roma", birth_province="RM", subject_type="person",
+            session,
+            fiscal_code="RSSMRA70A01H501Z",
+            display_name="ROSSI MARIO",
+            last_name="ROSSI",
+            first_name="MARIO",
+            gender="m",
+            date_of_birth="01/01/1970",
+            birth_municipality="Roma",
+            birth_province="RM",
+            subject_type="person",
         )
         assert rich == bare
-        later = await reference.get_or_create_subject(session, fiscal_code="RSSMRA70A01H501Z", display_name="SOMEONE ELSE")
+        later = await reference.get_or_create_subject(
+            session, fiscal_code="RSSMRA70A01H501Z", display_name="SOMEONE ELSE"
+        )
         assert later == bare
         row = (
             await session.execute(
@@ -143,8 +163,7 @@ async def test_subject_by_fiscal_code_is_completed_but_never_overwritten():
                     Subject.birth_date,
                     IstatMunicipality.italian_name,
                     Subject.subject_type,
-                )
-                .join(IstatMunicipality, Subject.birth_comune_id == IstatMunicipality.numeric_code)
+                ).join(IstatMunicipality, Subject.birth_comune_id == IstatMunicipality.numeric_code)
             )
         ).one()
         assert tuple(row) == ("ROSSI MARIO", "M", date(1970, 1, 1), "Roma", "person")
@@ -153,18 +172,27 @@ async def test_subject_by_fiscal_code_is_completed_but_never_overwritten():
 async def test_subject_without_fiscal_code_is_matched_on_name_and_birth_date():
     async with await _session() as session:
         a = await reference.get_or_create_subject(session, display_name="Bianchi Anna", date_of_birth="02/03/1950")
-        assert await reference.get_or_create_subject(session, display_name="BIANCHI ANNA", date_of_birth="02/03/1950") == a
-        assert await reference.get_or_create_subject(session, display_name="BIANCHI ANNA", date_of_birth="03/03/1950") != a
-        assert await reference.get_or_create_subject(session, display_name="BIANCHI ANNA") != a  # no birth date: another row
+        assert (
+            await reference.get_or_create_subject(session, display_name="BIANCHI ANNA", date_of_birth="02/03/1950") == a
+        )
+        assert (
+            await reference.get_or_create_subject(session, display_name="BIANCHI ANNA", date_of_birth="03/03/1950") != a
+        )
+        assert (
+            await reference.get_or_create_subject(session, display_name="BIANCHI ANNA") != a
+        )  # no birth date: another row
 
 
 async def test_subject_junk_values_become_null_not_errors():
     async with await _session() as session:
-        sid = await reference.get_or_create_subject(session, fiscal_code="  ", display_name="X", gender="?", subject_type="alien",
-                                                    date_of_birth="31/02/1970")
-        assert (await _rows(session, "SELECT fiscal_code, gender, subject_type, birth_date FROM subject WHERE id = :i", i=sid)) == [
-            (None, None, None, None)
-        ]
+        sid = await reference.get_or_create_subject(
+            session, fiscal_code="  ", display_name="X", gender="?", subject_type="alien", date_of_birth="31/02/1970"
+        )
+        assert (
+            await _rows(
+                session, "SELECT fiscal_code, gender, subject_type, birth_date FROM subject WHERE id = :i", i=sid
+            )
+        ) == [(None, None, None, None)]
 
 
 # --- rights -----------------------------------------------------------------------------------------------
@@ -172,7 +200,9 @@ async def test_subject_junk_values_become_null_not_errors():
 
 async def test_equal_shares_are_one_right():
     async with await _session() as session:
-        a = await reference.get_or_create_right(session, right_type="Proprieta'", right_code="1", ownership_share="500/1000")
+        a = await reference.get_or_create_right(
+            session, right_type="Proprieta'", right_code="1", ownership_share="500/1000"
+        )
         b = await reference.get_or_create_right(session, right_type="Proprieta'", right_code="1", ownership_share="1/2")
         assert a == b
         assert await _rows(session, "SELECT share_numerator, share_denominator FROM ownership_right") == [(1, 2)]
@@ -183,7 +213,9 @@ async def test_equal_shares_are_one_right():
 
 async def test_right_period_is_part_of_the_right_and_a_reversed_one_is_kept():
     async with await _session() as session:
-        open_ended = await reference.get_or_create_right(session, right_type="Usufrutto", ownership_share="1/1", start_date="01/01/2000")
+        open_ended = await reference.get_or_create_right(
+            session, right_type="Usufrutto", ownership_share="1/1", start_date="01/01/2000"
+        )
         closed = await reference.get_or_create_right(
             session, right_type="Usufrutto", ownership_share="1/1", start_date="01/01/2000", end_date="31/12/2010"
         )
@@ -197,7 +229,9 @@ async def test_right_period_is_part_of_the_right_and_a_reversed_one_is_kept():
 async def test_right_with_nothing_known_is_still_a_right():
     async with await _session() as session:
         a = await reference.get_or_create_right(session)
-        assert await reference.get_or_create_right(session, ownership_share="not a share") == a  # unparsable share = no share
+        assert (
+            await reference.get_or_create_right(session, ownership_share="not a share") == a
+        )  # unparsable share = no share
 
 
 # --- lookups and offices ----------------------------------------------------------------------------------
@@ -208,7 +242,9 @@ async def test_lookup_rows_are_created_once_and_descriptions_complete_later():
         assert await reference.ensure_lookup(session, "cadastral_category", "A/2") == "A/2"
         assert await reference.ensure_lookup(session, "cadastral_category", "A/2", "ABITAZIONI DI TIPO CIVILE") == "A/2"
         assert await reference.ensure_lookup(session, "cadastral_category", "A/2", "something else") == "A/2"
-        assert await _rows(session, "SELECT code, description FROM cadastral_category") == [("A/2", "ABITAZIONI DI TIPO CIVILE")]
+        assert await _rows(session, "SELECT code, description FROM cadastral_category") == [
+            ("A/2", "ABITAZIONI DI TIPO CIVILE")
+        ]
         assert await reference.ensure_lookup(session, "land_quality", "  ") is None
         with pytest.raises(ValueError):
             await reference.ensure_lookup(session, "municipalities; DROP TABLE municipalities", "x")
@@ -243,9 +279,16 @@ async def test_record_activity_stores_leaves_and_the_archived_payload():
     assert activity_id is not None
     async with await _session() as session:
         leaves = await _rows(
-            session, "SELECT section, path, value FROM activity_log_attribute WHERE activity_id = :i ORDER BY section, path", i=activity_id
+            session,
+            "SELECT section, path, value FROM activity_log_attribute WHERE activity_id = :i ORDER BY section, path",
+            i=activity_id,
         )
-        assert leaves == [("params", "files.0", "a"), ("params", "files.1", "b"), ("params", "force", "true"), ("result", "indexed", "3")]
+        assert leaves == [
+            ("params", "files.0", "a"),
+            ("params", "files.1", "b"),
+            ("params", "force", "true"),
+            ("result", "indexed", "3"),
+        ]
     (recent,) = await database.get_recent_activity(limit=1)
     assert recent["params"] == {"force": True, "files": ["a", "b"]} and recent["result"] == {"indexed": 3}
     assert recent["action"] == "documents.import"

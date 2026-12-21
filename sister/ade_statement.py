@@ -221,8 +221,7 @@ def _labelled_money(text: str, labels: tuple[str, ...]) -> Decimal | None:
 def _period(text: str) -> tuple[date, date]:
     folded = _fold(text)
     match = re.search(
-        r"(?:dal|da)\s+(?:giorno\s+)?(\d{2}/\d{2}/\d{4})"
-        r"\s+(?:al|a)\s+(?:giorno\s+)?(\d{2}/\d{2}/\d{4})",
+        r"(?:dal|da)\s+(?:giorno\s+)?(\d{2}/\d{2}/\d{4})" r"\s+(?:al|a)\s+(?:giorno\s+)?(\d{2}/\d{2}/\d{4})",
         folded,
         re.I,
     )
@@ -289,10 +288,7 @@ def parse_statement_detail_html(html: str | bytes) -> dict[str, Any]:
     visible_text = soup.get_text(" ", strip=True)
     source_text = " ".join([visible_text, *(str(anchor.get("href") or "") for anchor in soup.find_all("a"))])
     inspection_numbers = sorted(
-        {
-            f"T {match.group(1)}"
-            for match in re.finditer(r"\bT\s*(?:1\s*)?(\d{3,})\b", source_text, flags=re.I)
-        }
+        {f"T {match.group(1)}" for match in re.finditer(r"\bT\s*(?:1\s*)?(\d{3,})\b", source_text, flags=re.I)}
     )
     portal_request_ids = sorted(
         {

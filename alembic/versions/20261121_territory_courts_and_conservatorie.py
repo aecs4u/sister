@@ -48,8 +48,10 @@ def upgrade() -> None:
             sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
             sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
             sa.ForeignKeyConstraint(
-                ["province_code"], [f"{schema}.territory_province.code"],
-                name="fk_court_province_code_territory_province", ondelete="SET NULL",
+                ["province_code"],
+                [f"{schema}.territory_province.code"],
+                name="fk_court_province_code_territory_province",
+                ondelete="SET NULL",
             ),
             sa.PrimaryKeyConstraint("id", name="pk_court"),
             sa.UniqueConstraint("code", name="uq_court_code"),
@@ -64,7 +66,9 @@ def upgrade() -> None:
             "court_municipality",
             sa.Column("court_id", sa.Integer(), nullable=False),
             sa.Column("municipality_code", sa.Integer(), nullable=False),
-            sa.ForeignKeyConstraint(["court_id"], [f"{schema}.court.id"], name="fk_court_municipality_court_id_court", ondelete="CASCADE"),
+            sa.ForeignKeyConstraint(
+                ["court_id"], [f"{schema}.court.id"], name="fk_court_municipality_court_id_court", ondelete="CASCADE"
+            ),
             sa.PrimaryKeyConstraint("court_id", "municipality_code", name="pk_court_municipality"),
             schema=schema,
         )
@@ -87,8 +91,10 @@ def upgrade() -> None:
             sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
             sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
             sa.ForeignKeyConstraint(
-                ["province_code"], [f"{schema}.territory_province.code"],
-                name="fk_conservatoria_office_province_code_territory_province", ondelete="SET NULL",
+                ["province_code"],
+                [f"{schema}.territory_province.code"],
+                name="fk_conservatoria_office_province_code_territory_province",
+                ondelete="SET NULL",
             ),
             sa.PrimaryKeyConstraint("id", name="pk_conservatoria_office"),
             sa.UniqueConstraint("code", name="uq_conservatoria_office_code"),
@@ -108,8 +114,10 @@ def upgrade() -> None:
             sa.Column("office_id", sa.Integer(), nullable=False),
             sa.Column("municipality_code", sa.Integer(), nullable=False),
             sa.ForeignKeyConstraint(
-                ["office_id"], [f"{schema}.conservatoria_office.id"],
-                name="fk_conservatoria_municipality_office_id_conservatoria_office", ondelete="CASCADE",
+                ["office_id"],
+                [f"{schema}.conservatoria_office.id"],
+                name="fk_conservatoria_municipality_office_id_conservatoria_office",
+                ondelete="CASCADE",
             ),
             sa.PrimaryKeyConstraint("office_id", "municipality_code", name="pk_conservatoria_municipality"),
             schema=schema,
@@ -131,11 +139,18 @@ def upgrade() -> None:
             sa.CheckConstraint("cadastre_type IN ('F', 'T')", name="ck_conservatoria_section_cadastre_type"),
             sa.ForeignKeyConstraint(
                 ["office_id", "municipality_code"],
-                [f"{schema}.conservatoria_municipality.office_id", f"{schema}.conservatoria_municipality.municipality_code"],
-                name="fk_conservatoria_section_office_municipality", ondelete="CASCADE",
+                [
+                    f"{schema}.conservatoria_municipality.office_id",
+                    f"{schema}.conservatoria_municipality.municipality_code",
+                ],
+                name="fk_conservatoria_section_office_municipality",
+                ondelete="CASCADE",
             ),
             sa.PrimaryKeyConstraint(
-                "office_id", "municipality_code", "cadastre_type", "section_code",
+                "office_id",
+                "municipality_code",
+                "cadastre_type",
+                "section_code",
                 name="pk_conservatoria_section",
             ),
             schema=schema,
@@ -162,7 +177,9 @@ def upgrade() -> None:
 def downgrade() -> None:
     schema = _schema()
     op.drop_table("conservatoria_section", schema=schema)
-    op.drop_index("ix_conservatoria_municipality_municipality_code", table_name="conservatoria_municipality", schema=schema)
+    op.drop_index(
+        "ix_conservatoria_municipality_municipality_code", table_name="conservatoria_municipality", schema=schema
+    )
     op.drop_table("conservatoria_municipality", schema=schema)
     op.drop_index("ix_conservatoria_office_province_code", table_name="conservatoria_office", schema=schema)
     op.drop_index("ix_conservatoria_office_municipality_code", table_name="conservatoria_office", schema=schema)

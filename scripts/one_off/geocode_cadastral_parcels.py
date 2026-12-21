@@ -170,7 +170,10 @@ def _distance_m(point_a: tuple[float, float], point_b: tuple[float, float]) -> f
     lon_b, lat_b = point_b
     lat_delta = math.radians(lat_b - lat_a)
     lon_delta = math.radians(lon_b - lon_a)
-    h = math.sin(lat_delta / 2) ** 2 + math.cos(math.radians(lat_a)) * math.cos(math.radians(lat_b)) * math.sin(lon_delta / 2) ** 2
+    h = (
+        math.sin(lat_delta / 2) ** 2
+        + math.cos(math.radians(lat_a)) * math.cos(math.radians(lat_b)) * math.sin(lon_delta / 2) ** 2
+    )
     return 6_371_000 * 2 * math.asin(min(1.0, math.sqrt(h)))
 
 
@@ -223,8 +226,7 @@ async def _load_references(connection: psycopg.AsyncConnection) -> list[dict[str
 
 async def _load_existing(connection: psycopg.AsyncConnection) -> dict[tuple[str, str, str, str], str]:
     cursor = await connection.execute(
-        "SELECT cadastral_code, section, sheet, parcel, location_source "
-        "FROM sister.cadastral_parcel_coordinate"
+        "SELECT cadastral_code, section, sheet, parcel, location_source " "FROM sister.cadastral_parcel_coordinate"
     )
     rows = await cursor.fetchall()
     return {(str(a), str(b), str(c), str(d)): str(source) for a, b, c, d, source in rows}
@@ -279,10 +281,16 @@ async def _backfill_geometry(
                     invalid += 1
                     continue
                 item = batch[index]
-                inserts.append((
-                    *_parcel_key(item), latitude, longitude,
-                    "cadastral_geometry", None, "point_on_surface",
-                ))
+                inserts.append(
+                    (
+                        *_parcel_key(item),
+                        latitude,
+                        longitude,
+                        "cadastral_geometry",
+                        None,
+                        "point_on_surface",
+                    )
+                )
             except Exception:  # noqa: BLE001 - one malformed geometry must not stop the resumable backfill
                 invalid += 1
         if inserts:
@@ -339,9 +347,7 @@ async def _backfill_anncsu(
 
     wanted_keys = sorted(wanted)
     codes, streets, civics = zip(*wanted_keys)
-    anncsu_cursor = await anncsu_connection.execute(
-        _ANNCSU_MATCH_QUERY, (list(codes), list(streets), list(civics))
-    )
+    anncsu_cursor = await anncsu_connection.execute(_ANNCSU_MATCH_QUERY, (list(codes), list(streets), list(civics)))
     addresses: dict[tuple[str, str, str], list[tuple[Any, ...]]] = defaultdict(list)
     for row in await anncsu_cursor.fetchall():
         key = (str(row[0]).upper(), str(row[1]).upper(), str(row[2]))
@@ -362,9 +368,15 @@ async def _backfill_anncsu(
         if any(_distance_m(best_point, (float(row[1]), float(row[2]))) > 100 for row in matched_rows):
             continue
         method = "coordinate_method_" + str(best[3] or "unknown")
-        inserts.append((
-            *parcel_key, best_point[1], best_point[0], str(best[0]), method,
-        ))
+        inserts.append(
+            (
+                *parcel_key,
+                best_point[1],
+                best_point[0],
+                str(best[0]),
+                method,
+            )
+        )
 
     if inserts:
         async with sister_connection.cursor() as cursor:
@@ -387,9 +399,7 @@ async def run_backfill(keys_per_query: int, skip_anncsu: bool) -> None:
         references = await _load_references(sister_connection)
         existing = await _load_existing(sister_connection)
         print(f"SISTER: {len(references)} parcel identities; {len(existing)} already located")
-        geometry_saved = await _backfill_geometry(
-            sister_connection, references, existing, keys_per_query
-        )
+        geometry_saved = await _backfill_geometry(sister_connection, references, existing, keys_per_query)
         anncsu_saved = 0
         anncsu_dsn = None if skip_anncsu else _anncsu_dsn(sister_dsn)
         if anncsu_dsn:
@@ -413,11 +423,14 @@ async def run_backfill(keys_per_query: int, skip_anncsu: bool) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--keys-per-query", type=int, default=100,
+        "--keys-per-query",
+        type=int,
+        default=100,
         help="maximum parcel keys per cadastral lookup query (default: 100)",
     )
     parser.add_argument(
-        "--skip-anncsu", action="store_true",
+        "--skip-anncsu",
+        action="store_true",
         help="backfill cadastral geometry only",
     )
     args = parser.parse_args()

@@ -38,7 +38,10 @@ async def detect_sister_page_state(page) -> SisterPageState:
     if "NESSUNA CORRISPONDENZA TROVATA" in body:
         return SisterPageState("no_match", url)
     for selector in (
-        "iframe[src*='recaptcha']", "iframe[src*='hcaptcha']", ".g-recaptcha", ".h-captcha",
+        "iframe[src*='recaptcha']",
+        "iframe[src*='hcaptcha']",
+        ".g-recaptcha",
+        ".h-captcha",
         "input[name='inCaptchaChars']",
     ):
         if await _count(page, selector):

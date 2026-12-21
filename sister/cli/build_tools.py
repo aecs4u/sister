@@ -6,13 +6,17 @@ import typer
 
 from . import _runtime
 
-build_app = typer.Typer(name="build", help="Crea grafi documentali ed esportazioni cartografiche.", no_args_is_help=True)
+build_app = typer.Typer(
+    name="build", help="Crea grafi documentali ed esportazioni cartografiche.", no_args_is_help=True
+)
 
 
 @build_app.command("dossier-graph")
 def build_dossier_graph(
     seed: list[str] = typer.Option([], "--seed", help="Codice fiscale o partita IVA; ripetibile"),
-    from_batch: Path | None = typer.Option(None, "--from-batch", help="Cartella con risultati batch da cui ricavare i soggetti"),
+    from_batch: Path | None = typer.Option(
+        None, "--from-batch", help="Cartella con risultati batch da cui ricavare i soggetti"
+    ),
     resume: Path | None = typer.Option(None, "--resume", help="File JSON del grafo da continuare"),
     out: Path | None = typer.Option(None, "--out", help="Percorso del file JSON"),
     max_depth: int = typer.Option(0, "--max-depth", min=0, help="Profondità massima; 0 senza limite"),
