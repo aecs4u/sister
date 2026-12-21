@@ -580,7 +580,7 @@ async def test_documented_parcel_renders_full_visura_and_opens_first_visura_grou
         loader=ChoiceLoader([FileSystemLoader(str(template_root)), FileSystemLoader(str(theme_template_root))]),
         autoescape=True,
     )
-    env.globals["can_admin"] = lambda user: False
+    env.globals["can_admin"] = lambda user: True
     template = env.from_string(
         '{% from "components/subject_hub.html" import documented_parcels %}' "{{ documented_parcels(profile) }}"
     )

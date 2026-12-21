@@ -75,11 +75,23 @@ LOCATION = dict(provincia="Trieste", comune="TRIESTE", foglio="9", particella="1
         (lambda c: c.search(**LOCATION, tipo_catasto="F"), "add_requests_batch"),
         (lambda c: c.intestati(**LOCATION, tipo_catasto="F", subalterno="3"), "add_intestati_request"),
         (lambda c: c.soggetto(codice_fiscale="rssmra85m01h501z"), "add_soggetto_request"),
-        (lambda c: c.persona_giuridica(identificativo="02471840997", tipo_catasto="E"), "add_persona_giuridica_request"),
-        (lambda c: c.elenco_immobili(provincia="Trieste", comune="TRIESTE", tipo_catasto="T"), "add_elenco_immobili_request"),
         (
-            lambda c: c.ispezione_ipotecaria(tipo_ricerca="immobile", provincia="Trieste", comune="TRIESTE",
-                                             tipo_catasto="F", foglio="9", particella="166"),
+            lambda c: c.persona_giuridica(identificativo="02471840997", tipo_catasto="E"),
+            "add_persona_giuridica_request",
+        ),
+        (
+            lambda c: c.elenco_immobili(provincia="Trieste", comune="TRIESTE", tipo_catasto="T"),
+            "add_elenco_immobili_request",
+        ),
+        (
+            lambda c: c.ispezione_ipotecaria(
+                tipo_ricerca="immobile",
+                provincia="Trieste",
+                comune="TRIESTE",
+                tipo_catasto="F",
+                foglio="9",
+                particella="166",
+            ),
             "add_ispezione_ipotecaria_request",
         ),
         (
@@ -87,8 +99,9 @@ LOCATION = dict(provincia="Trieste", comune="TRIESTE", foglio="9", particella="1
             "add_mortgage_flow_request",
         ),
         (
-            lambda c: c.generic_search(search_type="indirizzo", provincia="Trieste", comune="TRIESTE",
-                                       indirizzo="VIA ROMA"),
+            lambda c: c.generic_search(
+                search_type="indirizzo", provincia="Trieste", comune="TRIESTE", indirizzo="VIA ROMA"
+            ),
             "add_generic_request",
         ),
     ],
@@ -186,12 +199,12 @@ async def test_mortgage_search_quote_client_forwards_richieste_save_id(monkeypat
 
 async def test_history_and_health_routes_exist(fake_service, client, main_module, monkeypatch):
     async def _health(_service):
-        return {"status": "healthy"}
+        return main_module.JSONResponse({"status": "ok"})
 
     monkeypatch.setattr(main_module, "health_check", _health)
 
     assert (await client.history(provincia="Trieste", limit=5))["count"] == 0
-    assert (await client.health())["status"] == "healthy"
+    assert (await client.health())["status"] == "ok"
 
 
 async def test_custom_workflow_submission_uses_persisted_workflow_route(fake_service, client, main_module, monkeypatch):

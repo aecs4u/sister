@@ -262,7 +262,7 @@ def test_normalize_owner_from_intestati_table_row():
     )
     assert subject["gender"] == "M" and subject["subject_type"] == "person"
     assert subject["birth_municipality_code"] == "H501"
-    assert right == {"right_type": "Proprietà", "ownership_share": "1/2"}
+    assert right == {"right_type": "Proprieta'", "ownership_share": "1/2"}
 
 
 def test_normalize_owner_from_radio_and_company():

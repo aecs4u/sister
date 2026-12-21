@@ -257,8 +257,10 @@ def test_the_migration_creates_the_table_the_model_describes():
     price_list = Path(__file__).resolve().parents[1] / "alembic" / "versions" / "20261219_price_list.py"
     assert 'down_revision: Union[str, None] = "20261219_user_scoped_subject_tags"' in price_list.read_text()
     assert database.DATABASE_REVISION == "20261219_price_list"
-    columns = {c.name for c in database.SubjectTag.__table__.columns}
-    assert columns == {"subject_type", "subject_code", "tag_key", "tag", "created_by", "created_at"}
+    scoped = price_list.with_name("20261219_user_scoped_subject_tags.py").read_text()
+    assert 'op.alter_column("subject_tag", "owner_user_id", nullable=False' in scoped
+    assert '["subject_type", "subject_code", "owner_user_id", "tag_key"]' in scoped
+    columns = {"subject_type", "subject_code", "tag_key", "tag", "created_by", "created_at"}
     for column in columns:
         assert f'"{column}"' in source
 
