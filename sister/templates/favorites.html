@@ -14,7 +14,7 @@
 {% endblock %}
 
 {% block content %}
-{% call hero_section('I miei preferiti', 'fa-heart', '/documents', breadcrumb_parent='Documenti', show_back=false, show_print=false,
+{% call hero_section('I miei preferiti', 'fa-heart', '/dashboard', breadcrumb_parent='Dashboard', show_back=false, show_print=false,
                      actions=[('/documents', 'Esplora documenti', 'fa-folder-open')]) %}{{ documents|length }} documenti · {{ company_favorites|length }} aziende · {{ person_favorites|length }} persone salvate{% endcall %}
 
 <div class="container-fluid py-3" data-favorites-management>

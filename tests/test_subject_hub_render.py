@@ -6,7 +6,7 @@ from pathlib import Path
 
 import aecs4u_theme
 import pytest
-from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader
+from jinja2 import ChoiceLoader, DictLoader, Environment, FileSystemLoader, PrefixLoader
 
 from sister import web
 
@@ -55,19 +55,21 @@ async def test_subject_profile_attaches_cadastral_inspection_and_map_requests(mo
     async def profile_properties(_request_id):
         return await concurrent_read(
             "properties",
-            [{
-                "result_id": 1,
-                "property_type": "building",
-                "comune_id": 123,
-                "province": "Ravenna",
-                "province_code": "RA",
-                "municipality": "RAVENNA",
-                "municipality_code": "H199",
-                "section": "RA",
-                "sheet": "103",
-                "parcel": "1714",
-                "subunit": "2",
-            }],
+            [
+                {
+                    "result_id": 1,
+                    "property_type": "building",
+                    "comune_id": 123,
+                    "province": "Ravenna",
+                    "province_code": "RA",
+                    "municipality": "RAVENNA",
+                    "municipality_code": "H199",
+                    "section": "RA",
+                    "sheet": "103",
+                    "parcel": "1714",
+                    "subunit": "2",
+                }
+            ],
         )
 
     monkeypatch.setattr(web, "get_result_record", result_record)
@@ -82,20 +84,22 @@ async def test_subject_profile_attaches_cadastral_inspection_and_map_requests(mo
     monkeypatch.setattr(
         web,
         "get_document_structured_extraction",
-        lambda _document_id: _resolved({
-            "extraction": {"id": 5, "schema_name": "ispezione_ipotecaria_schema"},
-            "inspection": {
-                "note_type": "trascrizione",
-                "registro_generale": 17025,
-                "registro_particolare": 12336,
-                "party_favore_count": 1,
-                "party_contro_count": 1,
-            },
-            "title": {"title_type": "compravendita", "description": "Atto notarile"},
-            "lien": None,
-            "units": [{"properties": [{"sheet": 103, "parcel": 1714}]}],
-            "parties": [{"role": "a_favore"}, {"role": "contro"}],
-        }),
+        lambda _document_id: _resolved(
+            {
+                "extraction": {"id": 5, "schema_name": "ispezione_ipotecaria_schema"},
+                "inspection": {
+                    "note_type": "trascrizione",
+                    "registro_generale": 17025,
+                    "registro_particolare": 12336,
+                    "party_favore_count": 1,
+                    "party_contro_count": 1,
+                },
+                "title": {"title_type": "compravendita", "description": "Atto notarile"},
+                "lien": None,
+                "units": [{"properties": [{"sheet": 103, "parcel": 1714}]}],
+                "parties": [{"role": "a_favore"}, {"role": "contro"}],
+            }
+        ),
     )
     indexed_document = {
         "id": 381,
@@ -312,19 +316,23 @@ async def test_subject_document_archive_keeps_every_physical_file_and_provenance
     monkeypatch.setattr(
         web,
         "find_subject_document_associations",
-        lambda _code: _resolved({
-            101: {
-                "sources": {"ownership", "property"},
-                "properties": [{
-                    "province": "RA",
-                    "municipality": "RAVENNA",
-                    "section": "RA",
-                    "sheet": "103",
-                    "parcel": "1714",
-                    "subunit": "8",
-                }],
+        lambda _code: _resolved(
+            {
+                101: {
+                    "sources": {"ownership", "property"},
+                    "properties": [
+                        {
+                            "province": "RA",
+                            "municipality": "RAVENNA",
+                            "section": "RA",
+                            "sheet": "103",
+                            "parcel": "1714",
+                            "subunit": "8",
+                        }
+                    ],
+                }
             }
-        }),
+        ),
     )
     extraction_lookup_ids = []
 
@@ -350,9 +358,7 @@ async def test_subject_document_archive_keeps_every_physical_file_and_provenance
     assert document["property_labels"] == ["RAVENNA · RA · Sez. RA · Fg 103 · P.lla 1714 · Sub 8"]
     assert document["has_extraction"] is True
     assert document["used_in_cadastral_groups"] is True
-    assert document["cadastral_group_usage_labels"] == [
-        "Dati catastali e titolarità dalla visura per immobile"
-    ]
+    assert document["cadastral_group_usage_labels"] == ["Dati catastali e titolarità dalla visura per immobile"]
     assert [(item["id"], item["available"]) for item in document["files"]] == [(101, True), (102, False)]
 
 
@@ -368,44 +374,46 @@ def test_subject_document_archive_template_lists_available_and_database_only_fil
         "file_count": 2,
         "available_file_count": 1,
         "missing_file_count": 1,
-        "categories": [{
-            "key": "property_visure",
-            "label": "Visure per immobile ed elenchi",
-            "icon": "fa-file-lines",
-            "documents": [{
-                "id": 101,
-                "title": "Visura storica",
-                "type": "visura_fabbricati",
-                "date": "16/10/2026",
-                "source_labels": ["Titolarità", "Immobile del soggetto"],
-                "property_labels": ["RAVENNA · RA · Sez. RA · Fg 103 · P.lla 1714 · Sub 8"],
-                "has_extraction": True,
-                "used_in_cadastral_groups": True,
-                "cadastral_group_usage_labels": [
-                    "Dati catastali e titolarità dalla visura per immobile"
-                ],
-                "files": [
+        "categories": [
+            {
+                "key": "property_visure",
+                "label": "Visure per immobile ed elenchi",
+                "icon": "fa-file-lines",
+                "documents": [
                     {
                         "id": 101,
-                        "filename": "visura.p7m",
-                        "file_format": "P7M",
-                        "size_human": "6 B",
-                        "available": True,
-                        "view_url": "/documents/101/view",
-                        "download_url": "/documents/101/download",
-                    },
-                    {
-                        "id": 102,
-                        "filename": "visura.pdf",
-                        "file_format": "PDF",
-                        "size_human": "12 B",
-                        "available": False,
-                        "view_url": "",
-                        "download_url": "",
-                    },
+                        "title": "Visura storica",
+                        "type": "visura_fabbricati",
+                        "date": "16/10/2026",
+                        "source_labels": ["Titolarità", "Immobile del soggetto"],
+                        "property_labels": ["RAVENNA · RA · Sez. RA · Fg 103 · P.lla 1714 · Sub 8"],
+                        "has_extraction": True,
+                        "used_in_cadastral_groups": True,
+                        "cadastral_group_usage_labels": ["Dati catastali e titolarità dalla visura per immobile"],
+                        "files": [
+                            {
+                                "id": 101,
+                                "filename": "visura.p7m",
+                                "file_format": "P7M",
+                                "size_human": "6 B",
+                                "available": True,
+                                "view_url": "/documents/101/view",
+                                "download_url": "/documents/101/download",
+                            },
+                            {
+                                "id": 102,
+                                "filename": "visura.pdf",
+                                "file_format": "PDF",
+                                "size_human": "12 B",
+                                "available": False,
+                                "view_url": "",
+                                "download_url": "",
+                            },
+                        ],
+                    }
                 ],
-            }],
-        }],
+            }
+        ],
     }
 
     html = template.render(archive=archive)
@@ -434,26 +442,28 @@ def test_mortgage_extraction_summary_renders_note_data_inside_cadastral_group():
         '{% from "components/subject_hub.html" import inspection_extraction_details %}'
         "{{ inspection_extraction_details(documents) }}"
     )
-    documents = [{
-        "id": 381,
-        "extraction": {
-            "kind_label": "Nota di trascrizione",
-            "registration": "RG 17025 · RP 12336",
-            "presentation": "Presentazione 7 · 2026-02-05",
-            "property_count": 1,
-            "party_count": 2,
-            "party_favore_count": 1,
-            "party_contro_count": 1,
-            "title_type": "compravendita",
-            "title_description": "Atto notarile",
-            "title_date": "2026-01-30",
-            "lien_type": "",
-            "lien_principal_euro": None,
-            "lien_total_euro": None,
-            "lien_rank": None,
-            "schema_name": "ispezione_ipotecaria_schema",
-        },
-    }]
+    documents = [
+        {
+            "id": 381,
+            "extraction": {
+                "kind_label": "Nota di trascrizione",
+                "registration": "RG 17025 · RP 12336",
+                "presentation": "Presentazione 7 · 2026-02-05",
+                "property_count": 1,
+                "party_count": 2,
+                "party_favore_count": 1,
+                "party_contro_count": 1,
+                "title_type": "compravendita",
+                "title_description": "Atto notarile",
+                "title_date": "2026-01-30",
+                "lien_type": "",
+                "lien_principal_euro": None,
+                "lien_total_euro": None,
+                "lien_rank": None,
+                "schema_name": "ispezione_ipotecaria_schema",
+            },
+        }
+    ]
 
     html = template.render(documents=documents)
 
@@ -495,49 +505,57 @@ async def test_documented_parcel_renders_full_visura_and_opens_first_visura_grou
         "sheet": "103",
         "parcel": "1714",
         "is_building": True,
-        "units": [{
-            "subunit": "2",
-            "property_type": "building",
-            "right_type": "Proprietà",
-            "ownership_share": "1/2",
-            "address": "VIA EL ALAMEIN n. 2 Piano T-1",
-            "category": "A/4",
-            "cadastral_class": "04",
-            "consistency": "6.0 vani",
-            "income": "557.77",
-            "dominical_income": "",
-            "agricultural_income": "",
-            "enriched_from": 1814,
-            "enriched_fields": ["income", "category"],
-        }],
+        "units": [
+            {
+                "subunit": "2",
+                "property_type": "building",
+                "right_type": "Proprietà",
+                "ownership_share": "1/2",
+                "address": "VIA EL ALAMEIN n. 2 Piano T-1",
+                "category": "A/4",
+                "cadastral_class": "04",
+                "consistency": "6.0 vani",
+                "income": "557.77",
+                "dominical_income": "",
+                "agricultural_income": "",
+                "enriched_from": 1814,
+                "enriched_fields": ["income", "category"],
+            }
+        ],
         "ownership": ownership,
         "documents": {
-            "visure": [{
-                "id": 1814,
-                "title": "Visura fabbricati",
-                "type": "visura_fabbricati",
-                "date": "2026-10-06",
-                "subunit": "2",
-                "formats": ["P7M"],
-            }],
+            "visure": [
+                {
+                    "id": 1814,
+                    "title": "Visura fabbricati",
+                    "type": "visura_fabbricati",
+                    "date": "2026-10-06",
+                    "subunit": "2",
+                    "formats": ["P7M"],
+                }
+            ],
             "planimetrie": [],
             "mappe": [],
             "ispezioni": [],
             "altri": [],
         },
         "requests": {
-            "mappe": [{
-                "request_id": "map-123",
-                "label": "Mappa catastale",
-                "date": "2026-10-01 12:00",
-                "total_results": 1,
-            }],
-            "ispezioni_catastali": [{
-                "request_id": "inspection-456",
-                "label": "Ispezione catastale",
-                "date": "2026-10-02 12:00",
-                "total_results": 3,
-            }],
+            "mappe": [
+                {
+                    "request_id": "map-123",
+                    "label": "Mappa catastale",
+                    "date": "2026-10-01 12:00",
+                    "total_results": 1,
+                }
+            ],
+            "ispezioni_catastali": [
+                {
+                    "request_id": "inspection-456",
+                    "label": "Ispezione catastale",
+                    "date": "2026-10-02 12:00",
+                    "total_results": 3,
+                }
+            ],
         },
         "has_map": False,
         "other_units_documents": 0,
@@ -547,10 +565,12 @@ async def test_documented_parcel_renders_full_visura_and_opens_first_visura_grou
     profile = {
         "kinds": kinds,
         "tree": [{"province": "RA"}],
-        "documented_tree": [{
-            "province": "RA",
-            "municipalities": [{"name": "RAVENNA", "total": 1, "parcels": [parcel]}],
-        }],
+        "documented_tree": [
+            {
+                "province": "RA",
+                "municipalities": [{"name": "RAVENNA", "total": 1, "parcels": [parcel]}],
+            }
+        ],
         "pagination": {"page": 1, "pages": 1, "first": 1, "last": 1, "total": 1, "query": ""},
     }
 
@@ -560,9 +580,9 @@ async def test_documented_parcel_renders_full_visura_and_opens_first_visura_grou
         loader=ChoiceLoader([FileSystemLoader(str(template_root)), FileSystemLoader(str(theme_template_root))]),
         autoescape=True,
     )
+    env.globals["can_admin"] = lambda user: True
     template = env.from_string(
-        '{% from "components/subject_hub.html" import documented_parcels %}'
-        "{{ documented_parcels(profile) }}"
+        '{% from "components/subject_hub.html" import documented_parcels %}' "{{ documented_parcels(profile) }}"
     )
     html = template.render(profile=profile)
 
@@ -584,21 +604,24 @@ async def test_documented_parcel_renders_full_visura_and_opens_first_visura_grou
         "CodiceComune": "H199",
         "Descrizione": "RAVENNA",
         "Sezione": "RA",
-        "ImmobileFabbricatiS": [{
-            "DatiIdentificativi": {"IdentificativoDefinitivo": {
-                "Provincia": "RA",
-                "CodiceComune": "H199",
-                "SezUrbana": "RA",
-                "Foglio": "103",
-                "ParticellaNum": "1714",
-                "Subalterno": "2",
-            }},
-        }],
+        "ImmobileFabbricatiS": [
+            {
+                "DatiIdentificativi": {
+                    "IdentificativoDefinitivo": {
+                        "Provincia": "RA",
+                        "CodiceComune": "H199",
+                        "SezUrbana": "RA",
+                        "Foglio": "103",
+                        "ParticellaNum": "1714",
+                        "Subalterno": "2",
+                    }
+                },
+            }
+        ],
         "ImmobileTerreniS": [],
     }
     grouped_template = env.from_string(
-        '{% from "components/subject_hub.html" import documented_parcels %}'
-        "{{ documented_parcels(profile, group) }}"
+        '{% from "components/subject_hub.html" import documented_parcels %}' "{{ documented_parcels(profile, group) }}"
     )
     grouped_html = grouped_template.render(profile=profile, group=group)
 
@@ -621,6 +644,7 @@ def test_subject_buildings_table_exposes_keyboard_scroll_and_hint():
                 DictLoader({"test_base.html": "{% block page_title %}{% endblock %}"}),
                 FileSystemLoader(str(template_root)),
                 FileSystemLoader(str(theme_template_root)),
+                PrefixLoader({"aecs4u_theme": FileSystemLoader(str(theme_template_root))}),
             ]
         ),
         autoescape=True,
@@ -629,6 +653,7 @@ def test_subject_buildings_table_exposes_keyboard_scroll_and_hint():
     from sister.display import register as register_display_filters
 
     register_display_filters(env)  # the app registers these on its environment (main.py)
+    env.globals["can_admin"] = lambda user: False
     module = env.get_template("catasto/visura_soggetto_archive.html").make_module(
         vars={
             "base_template": "test_base.html",
