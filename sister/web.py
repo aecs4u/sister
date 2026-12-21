@@ -18015,7 +18015,9 @@ async def _render_lot_dossier(request: Request, user, dossier_id: str, view: str
         logger.warning("Loading lot dossier %s from SISTER failed: %s", dossier_id, type(exc).__name__)
         raise HTTPException(status_code=503, detail="Archivio dei dossier temporaneamente non disponibile") from exc
 
-    return await _render_member_dossiers(request, user, scope, dossier_id, view, members, declared_members - len(member_ids))
+    return await _render_member_dossiers(
+        request, user, scope, dossier_id, view, members, declared_members - len(member_ids)
+    )
 
 
 async def _render_member_dossiers(request, user, scope, dossier_id, view, members, hidden_members, *, parcel=False):
@@ -18062,7 +18064,10 @@ async def _render_member_dossiers(request, user, scope, dossier_id, view, member
     summary["surface"] = unit_dossiers.lot_surface_table(
         members,
         parts,
-        {member["id"]: content["manifest"].get("surface_check") for member, content in zip(members, contents, strict=True)},
+        {
+            member["id"]: content["manifest"].get("surface_check")
+            for member, content in zip(members, contents, strict=True)
+        },
     )
     summary["parcel"] = parcel
     manifest["files"] = []
@@ -18085,9 +18090,7 @@ async def _render_member_dossiers(request, user, scope, dossier_id, view, member
                 if item.get("viewer_tab"):
                     item["viewer_tab"] = prefix + item["viewer_tab"]
                 manifest["files"].append({**item, "member": member_id, "member_label": label})
-    return _render_dossier_content(
-        request, user, dossier_id, view, manifest, contents, summary, hidden_members
-    )
+    return _render_dossier_content(request, user, dossier_id, view, manifest, contents, summary, hidden_members)
 
 
 @router.get("/dossiers/{dossier_id}", response_class=HTMLResponse)
