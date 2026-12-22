@@ -351,6 +351,14 @@ app = FastAPI(
 api_v1_router = APIRouter(prefix="/api/v1")
 
 
+@app.middleware("http")
+async def noindex_non_public_responses(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.rstrip("/") != "/landing":
+        response.headers.setdefault("X-Robots-Tag", "noindex, nofollow")
+    return response
+
+
 @app.get("/robots.txt", include_in_schema=False)
 async def robots_txt():
     """Keep authenticated routes out of search indexes while allowing the public service landing page."""
@@ -769,7 +777,7 @@ try:
         auth_setup = setup_auth(
             app,
             config=auth_config,
-            include_routes=True,
+            include_oidc_routes=True,
             # The default auth mount exposes the package's internal static/
             # directory, which only contains clerk-auth.js. The auth page
             # templates reference the complete demo/static bundle instead.

@@ -11,7 +11,7 @@ The entitlement stays the ``document_purchase`` table (``database.create_documen
   a failed handler makes Stripe retry) calls ``fulfil_checkout_session`` for ``checkout.session.completed``. A
   ``payment_ref`` that was already used never grants twice.
 
-Stripe requires ``STRIPE_API_KEY``, ``STRIPE_WEBHOOK_SECRET`` and a Stripe price on the price list (table ``price``, module
+Stripe requires ``STRIPE_SECRET_KEY``, ``STRIPE_WEBHOOK_SECRET`` and a Stripe price on the price list (table ``price``, module
 ``prices``): ``document``, ``subject:person`` and ``subject:company``. Add every such price to ``ALLOWED_STRIPE_PRICE_IDS``.
 The amount shown to the buyer and the credit cost are the same rows: the database is the single source of truth.
 
@@ -46,7 +46,7 @@ KEY_FIELD = "sister_user_key"
 
 
 def _stripe_keys_configured() -> bool:
-    return all(os.getenv(name, "").strip() for name in ("STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"))
+    return all(os.getenv(name, "").strip() for name in ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"))
 
 
 def document_price_id() -> str | None:

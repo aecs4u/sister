@@ -304,7 +304,7 @@ def test_webhook_mounts_before_the_price_list_is_loaded(monkeypatch):
     from sister import prices
     from sister import purchases_billing as pb
 
-    monkeypatch.setenv("STRIPE_API_KEY", "sk_test")
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test")
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_test")
     monkeypatch.setattr(prices, "_snapshot", None)  # the state at app construction
     monkeypatch.setattr(pb, "register_stripe_handlers", lambda: None)
@@ -320,7 +320,7 @@ def test_billing_stays_off_without_stripe_settings(monkeypatch):
     from sister import purchases_billing as pb
     from tests.price_fixtures import rec, use_prices
 
-    for name in ("STRIPE_API_KEY", "STRIPE_WEBHOOK_SECRET"):
+    for name in ("STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"):
         monkeypatch.delenv(name, raising=False)
     use_prices(monkeypatch)
     assert pb.billing_configured() is False and pb.mount_billing(object()) is False
@@ -328,7 +328,7 @@ def test_billing_stays_off_without_stripe_settings(monkeypatch):
     use_prices(monkeypatch, rec("document", amount="1290", price_id="price_doc"))
     assert pb.document_price_label() == "€ 1.290,00"
     assert pb.billing_configured() is False  # a Stripe price alone is not enough without the Stripe keys
-    monkeypatch.setenv("STRIPE_API_KEY", "sk_test")
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test")
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_test")
     assert pb.billing_configured() is True
     # The environment is no longer a source of prices.
@@ -367,7 +367,7 @@ def test_subject_purchase_links_and_prices_are_type_specific(monkeypatch):
     token = pb.subject_purchase_link_token("person", "rssmra80a01h501u")
     assert pb.subject_from_purchase_token(token) == ("person", "RSSMRA80A01H501U")
     assert pb.subject_from_purchase_token(token[:-2] + "xx") is None
-    monkeypatch.setenv("STRIPE_API_KEY", "sk_test")
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test")
     monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "whsec_test")
     from tests.price_fixtures import rec, use_prices
 

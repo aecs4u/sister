@@ -7618,7 +7618,7 @@ def _floor_plan_page(
     status_code: int = 200,
 ):
     response = _get_theme(request).render(
-        "floor_plan.html",
+        "property_3d.html",
         request,
         user=user,
         error_message=error_message,
@@ -7626,7 +7626,9 @@ def _floor_plan_page(
         property_index=property_index,
         tolerance_m2=tolerance_m2,
         tolerance_percent=tolerance_percent,
+        start_details=False,
         floor_plan_url="/floor-plan",
+        property_3d_url="/property-3d",
     )
     response.status_code = status_code
     return response
@@ -7786,7 +7788,9 @@ def _property_3d_page(
         "property_3d.html",
         request,
         user=user,
+        start_details=True,
         property_3d_url="/property-3d",
+        floor_plan_url="/floor-plan",
         error_message=error_message,
         source_type=source_type,
         address=address,
@@ -7799,19 +7803,59 @@ def _property_3d_page(
     return response
 
 
+@router.get("/api/property-3d/visure", response_class=JSONResponse)
+async def web_property_3d_visure(
+    provincia: str = Query(..., min_length=2, max_length=80),
+    comune: str = Query(..., min_length=2, max_length=120),
+    foglio: str = Query(..., min_length=1, max_length=20),
+    particella: str = Query(..., min_length=1, max_length=30),
+    tipo_catasto: str = Query("F", min_length=1, max_length=1),
+    user=Depends(_require_auth),
+):
+    """Find an archived successful property visura for the entered parcel."""
+    if tipo_catasto.upper() not in {"F", "T"}:
+        raise HTTPException(status_code=422, detail="Tipo catastale non valido.")
+    from .database import find_responses
+    from .floor_plan import extract_visura_area_m2
+
+    responses = await find_responses(
+        provincia=provincia, comune=comune, foglio=foglio, particella=particella,
+        tipo_catasto=tipo_catasto.upper(), limit=100, status="completed",
+    )
+    candidates = []
+    for row in responses:
+        if row.get("request_type") not in {"visura", "visura_fabbricati", "visura_terreni", "visura_storica"}:
+            continue
+        data = row.get("data")
+        area = extract_visura_area_m2(data) if isinstance(data, dict) else None
+        if area is not None:
+            candidates.append({
+                "request_id": row["request_id"],
+                "requested_at": row.get("requested_at"),
+                "request_type": row.get("request_type"),
+                "area_m2": area,
+                "foglio": row.get("foglio"),
+                "particella": row.get("particella"),
+                "subalterno": row.get("subalterno"),
+            })
+    return JSONResponse({"matches": candidates[:20]})
+
+
 @router.get("/property-3d", response_class=HTMLResponse)
 async def web_property_3d(request: Request, user=Depends(_require_auth)):
-    """Show the future property-specific 3D reconstruction page."""
+    """Open the Blender and Unreal Engine configuration step."""
     return _property_3d_page(request, user)
 
 
 @router.post("/property-3d", response_class=HTMLResponse)
 async def web_property_3d_submit(request: Request, user=Depends(_require_auth)):
-    """Accept the reconstruction form and explain when the model generator is unavailable."""
+    """Package the selected source and reference material for 3D review."""
     from starlette.datastructures import UploadFile
 
     try:
-        form = await request.form(max_files=2, max_fields=12, max_part_size=_PROPERTY_3D_UPLOAD_LIMIT)
+        if int(request.headers.get("content-length", "0")) > _PROPERTY_3D_UPLOAD_LIMIT + 128 * 1024:
+            raise ValueError("Il materiale supera il limite complessivo di 30 MB.")
+        form = await request.form(max_files=33, max_fields=64, max_part_size=_PROPERTY_3D_UPLOAD_LIMIT)
         source_type = str(form.get("source_type", "floor_plan"))
         address = str(form.get("address", "")).strip()[:250]
         floor_count = int(form.get("floor_count", 1))
@@ -7842,6 +7886,17 @@ async def web_property_3d_submit(request: Request, user=Depends(_require_auth)):
             raise ValueError("Il file supera il limite di 30 MB.")
         if not data:
             raise ValueError("Il file caricato è vuoto.")
+        if form.get("action") == "download_inputs":
+            from .property_visualisation import build_input_archive
+
+            archive = await build_input_archive(
+                form, source_type, suffix, data, _PROPERTY_3D_UPLOAD_LIMIT,
+                address=address, floor_count=floor_count, floor_height_m=floor_height_m, roof_type=roof_type,
+            )
+            return Response(archive, media_type="application/zip", headers={
+                "Content-Disposition": 'attachment; filename="immobile-3d.zip"',
+                "Cache-Control": "private, no-store",
+            })
     except (TypeError, ValueError) as exc:
         return _property_3d_page(
             request,
@@ -13870,7 +13925,7 @@ async def web_document_purchased(request: Request, session_id: str | None = None
     if not session_id or not re.fullmatch(r"cs_(?:test|live)_[A-Za-z0-9]+", session_id):
         return RedirectResponse("/documents", status_code=303)
     try:
-        import stripe
+        from aecs4u_billing import StripeClient
         from aecs4u_billing.config import get_billing_config
 
         from . import purchases_billing
@@ -13880,10 +13935,7 @@ async def web_document_purchased(request: Request, session_id: str | None = None
             return RedirectResponse("/documents", status_code=303)
 
         def retrieve_checkout_session():
-            stripe.api_key = billing_config.stripe_api_key
-            if billing_config.stripe_api_version:
-                stripe.api_version = billing_config.stripe_api_version
-            return stripe.checkout.Session.retrieve(session_id)
+            return StripeClient(api_key=billing_config.stripe_api_key).retrieve_checkout_session(session_id)
 
         session = await run_in_threadpool(retrieve_checkout_session)
         metadata = session.get("metadata") or {}

@@ -1,0 +1,205 @@
+{% macro choice(key, title, options) %}
+  <div class="col-12 col-md-6">
+    <label class="form-label" for="{{ key }}">{{ title }}</label>
+    <select class="form-select" name="{{ key }}" id="{{ key }}">
+      {% for value, label in options %}<option value="{{ value }}">{{ label }}</option>{% endfor %}
+    </select>
+  </div>
+{% endmacro %}
+{% macro number(key, title, value, low, high, step=1) %}
+  <div class="col-12 col-md-6">
+    <label class="form-label" for="{{ key }}">{{ title }}</label>
+    <input class="form-control" type="number" id="{{ key }}" name="{{ key }}" value="{{ value }}"
+           min="{{ low }}" max="{{ high }}" step="{{ step }}" required>
+  </div>
+{% endmacro %}
+<div id="details-panel"{% if not start_details %} hidden{% endif %}>
+  <h1 class="h2">Configurazione 3D dell’immobile</h1>
+  <p>Prepara le impostazioni per la scena in Blender e la visita interattiva in Unreal Engine 5.</p>
+  <div class="alert alert-info d-flex align-items-center gap-2 flex-wrap">
+    <strong id="selected-source">Seleziona la sorgente al primo passaggio prima di scaricare i dati.</strong>
+    <span id="area-summary"></span>
+    <button class="btn btn-sm btn-outline-primary ms-auto" id="back-source" type="button">Vai alla planimetria</button>
+  </div>
+  <form method="post" action="{{ property_3d_url }}" enctype="multipart/form-data">
+    {{ csrf_input() }}
+  <div class="row g-4 align-items-start">
+    <div class="col-12 col-xl-5">
+      <section class="card border-0 shadow-sm" aria-labelledby="property-3d-input-title">
+        <div class="card-header bg-body">
+          <h2 class="h5 mb-0" id="property-3d-input-title">Foto e dettagli 3D</h2>
+        </div>
+        <div class="card-body">
+          <div class="row g-3">
+
+            <div class="col-12">
+              <label class="form-label" for="photos">Fotografie degli ambienti</label>
+              <input class="form-control" type="file" id="photos" name="photos" accept="image/jpeg,image/png" multiple>
+              <div class="form-text">Fino a 20 foto JPG o PNG. Limite complessivo di 30 MB per sorgente, foto e dati.</div>
+              <div id="photo-labels"></div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="cadastral-documents">Documenti catastali originali (.p7m)</label>
+              <input class="form-control" type="file" id="cadastral-documents" name="cadastral_documents" accept=".p7m,application/pkcs7-mime" multiple>
+              <div class="form-text">Aggiungi le visure o planimetrie firmate disponibili. SISTER le conserva nel pacchetto come fonti, senza estrarre o verificare la firma in questo passaggio.</div>
+            </div>
+            <fieldset class="col-12">
+              <legend class="fs-6">Riferimenti catastali dell’immobile</legend>
+              <div class="row g-3">
+                <div class="col-12 col-md-4">
+                  <label class="form-label" for="cadastral-province">Provincia</label>
+                  <input class="form-control" id="cadastral-province" name="cadastral_province" maxlength="80">
+                </div>
+                <div class="col-12 col-md-4">
+                  <label class="form-label" for="cadastral-municipality">Comune catastale</label>
+                  <input class="form-control" id="cadastral-municipality" name="cadastral_municipality" maxlength="120">
+                </div>
+                <div class="col-12 col-md-4">
+                  <label class="form-label" for="cadastral-type">Catasto</label>
+                  <select class="form-select" id="cadastral-type" name="cadastral_type">
+                    <option value="">Non specificato</option><option value="F">Fabbricati</option><option value="T">Terreni</option>
+                  </select>
+                </div>
+                <div class="col-12">
+                  <label class="form-label" for="cadastral-parcels">Foglio, particella e subalterno</label>
+                  <textarea class="form-control" id="cadastral-parcels" name="cadastral_parcels" rows="3" maxlength="2000"
+                    placeholder="Foglio 12, particella 345, subalterno 7&#10;Foglio 12, particella 345, subalterno 8"></textarea>
+                  <div class="form-text">Inserisci una unità per riga. Puoi riportare più particelle e subalterni.</div>
+                </div>
+                <div class="col-12">
+                  <button type="button" class="btn btn-outline-secondary" id="lookup-stored-visura">Cerca visure già archiviate in SISTER</button>
+                  <span id="stored-visura-status" class="small ms-2" role="status"></span>
+                  <input type="hidden" name="stored_visura_request_id" id="stored-visura-request-id">
+                  <input type="hidden" name="stored_visura_area_m2" id="stored-visura-area">
+                </div>
+              </div>
+            </fieldset>
+            <div class="col-12">
+              <label class="form-label" for="brief">Misure note e indicazioni per la ricostruzione</label>
+              <textarea class="form-control" id="brief" name="brief" rows="3" maxlength="4000" placeholder="Parete nord del soggiorno 4,25 m. Mantieni gli arredi delle foto."></textarea>
+            </div>
+            <div class="col-12">
+              <label for="property-address" class="form-label">Indirizzo o identificativo (facoltativo)</label>
+              <input class="form-control" type="text" id="property-address" name="address" maxlength="250" value="{{ address|default('') }}"
+                     placeholder="Indirizzo, comune e riferimenti catastali">
+              <div class="form-text">Aiuta a identificare il modello e a collocare il contesto, quando disponibile.</div>
+            </div>
+
+            <div class="col-12"><hr class="my-1"></div>
+
+            <div class="col-12 col-sm-6">
+              <label for="floor-count" class="form-label">Numero di piani</label>
+              <input class="form-control" type="number" id="floor-count" name="floor_count" min="1" max="100" step="1" value="{{ floor_count|default(1) }}">
+            </div>
+            <div class="col-12 col-sm-6">
+              <label for="floor-height" class="form-label">Altezza indicativa di piano (m)</label>
+              <input class="form-control" type="number" id="floor-height" name="floor_height_m" min="1" max="20" step="0.1" value="{{ floor_height_m|default(3) }}">
+            </div>
+            <div class="col-12">
+              <label for="roof-type" class="form-label">Copertura</label>
+              <select class="form-select" id="roof-type" name="roof_type">
+                <option value="flat" {% if roof_type|default('flat') == 'flat' %}selected{% endif %}>Piana (ipotesi)</option>
+                <option value="pitched" {% if roof_type|default('flat') == 'pitched' %}selected{% endif %}>A falde (ipotesi)</option>
+                <option value="unknown" {% if roof_type|default('flat') == 'unknown' %}selected{% endif %}>Non specificata</option>
+              </select>
+            </div>
+
+          </div>
+        </div>
+      </section>
+
+      <div id="map-warning" hidden class="alert alert-warning mt-3 mb-0" role="note">
+        <strong>Ricostruzione indicativa.</strong> La mappa catastale può fornire un perimetro, ma non basta a ricavare forma interna, numero di piani o altezze. Verifica e completa i dati prima di usare il modello.
+      </div>
+    </div>
+
+    <div class="col-12 col-xl-7">
+      <section class="card border-0 shadow-sm mb-4">
+        <h2 class="h5 card-header bg-body">Blender · Scena e rendering</h2>
+        <div class="card-body row g-3">
+          {{ number('wall_thickness_m', 'Spessore pareti (m)', 0.15, 0.01, 2, 0.01) }}
+          {{ choice('furnishing', 'Arredi', [('reference','Come nelle foto'), ('empty','Ambienti vuoti'), ('staged','Arredo proposto')]) }}
+          {{ choice('lighting', 'Illuminazione', [('daylight','Luce naturale'), ('warm','Interni caldi'), ('evening','Tramonto')]) }}
+          {{ choice('renderer', 'Motore di rendering', [('CYCLES','Cycles'), ('EEVEE','Eevee')]) }}
+          {{ choice('resolution', 'Risoluzione', [('1920x1080','Full HD'), ('3840x2160','4K UHD')]) }}
+          {{ number('samples', 'Campioni per pixel', 128, 1, 4096) }}
+          {{ number('lens_mm', 'Focale (mm)', 26, 10, 200) }}
+          {{ number('tour_seconds', 'Durata video (s, 0 per escluderlo)', 30, 0, 600) }}
+          <div class="col-12">
+            <label class="form-label" for="materials">Materiali, finiture e punti di ripresa</label>
+            <textarea class="form-control" name="materials" id="materials" maxlength="2000" placeholder="Parquet in rovere. Ripresa dal corridoio verso il soggiorno."></textarea>
+          </div>
+        </div>
+      </section>
+      <section class="card border-0 shadow-sm mb-4">
+        <h2 class="h5 card-header bg-body">Unreal Engine 5 · Visita interattiva</h2>
+        <div class="card-body row g-3">
+          {{ choice('platform', 'Piattaforma', [('Windows','Windows'), ('Mac','macOS'), ('Linux','Linux')]) }}
+          {{ choice('quality', 'Qualità grafica', [('High','Alta'), ('Medium','Media'), ('Epic','Epica')]) }}
+          {{ choice('gi', 'Illuminazione indiretta', [('Lumen','Lumen'), ('Baked','Precalcolata')]) }}
+          {{ choice('controls', 'Controlli', [('keyboard_mouse','Tastiera e mouse'), ('gamepad','Gamepad')]) }}
+          {{ number('eye_height_m', 'Altezza occhi e camera Blender (m)', 1.65, 0.5, 2.5, 0.01) }}
+          {{ number('speed_m_s', 'Velocità (m/s)', 1.4, 0.1, 5, 0.1) }}
+          <div class="col-12">
+            <label for="spawn" class="form-label">Punto di partenza e direzione dello sguardo</label>
+            <input id="spawn" name="spawn" class="form-control" maxlength="250" placeholder="Ingresso, verso il soggiorno">
+          </div>
+          <fieldset class="col-12">
+            <legend class="fs-6">Collisioni e interazioni</legend>
+            {% for key, label in [('collision','Collisioni con gli arredi'), ('doors','Apri porte'), ('lights','Accendi luci')] %}
+            <label class="form-check form-check-inline"><input type="checkbox" class="form-check-input" name="{{ key }}" checked>{{ label }}</label>
+            {% endfor %}
+          </fieldset>
+        </div>
+      </section>
+      {% if model %}
+      <section class="card border-0 shadow-sm" aria-labelledby="property-3d-model-title">
+        <div class="card-header bg-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <h2 class="h5 mb-0" id="property-3d-model-title">Anteprima del modello</h2>
+          {% if model.download_url %}
+          <a class="btn btn-sm btn-outline-primary" href="{{ model.download_url }}" download>
+            <i class="fas fa-download me-1" aria-hidden="true"></i>Scarica modello
+          </a>
+          {% endif %}
+        </div>
+        {% if model.viewer_url %}
+        <div class="ratio ratio-4x3 bg-dark">
+          <iframe src="{{ model.viewer_url }}" title="Anteprima 3D dell’immobile" loading="lazy" allow="fullscreen" referrerpolicy="same-origin"></iframe>
+        </div>
+        {% elif model.preview_image_url %}
+        <div class="card-body text-center bg-body-tertiary">
+          <img class="img-fluid rounded" src="{{ model.preview_image_url }}" alt="Anteprima del modello 3D dell’immobile">
+          <p class="small text-muted mt-2 mb-0">Anteprima statica; il modello interattivo non è disponibile.</p>
+        </div>
+        {% else %}
+        <div class="card-body">
+          <div class="border rounded bg-body-tertiary text-center p-5" role="status">
+            <i class="fas fa-cube fa-2x text-secondary mb-3" aria-hidden="true"></i>
+            <p class="mb-0">Modello generato, ma l’anteprima interattiva non è disponibile.</p>
+          </div>
+        </div>
+        {% endif %}
+
+        <div class="card-body border-top">
+          {% if model.assumptions %}
+          <h3 class="h6">Ipotesi usate</h3>
+          <ul class="small">{% for assumption in model.assumptions %}<li>{{ assumption }}</li>{% endfor %}</ul>
+          {% endif %}
+          {% if model.warnings %}
+          <div class="alert alert-warning mb-0" role="note">
+            <strong>Da verificare</strong>
+            <ul class="mb-0">{% for warning in model.warnings %}<li>{{ warning }}</li>{% endfor %}</ul>
+          </div>
+          {% endif %}
+        </div>
+      </section>
+      {% endif %}
+    </div>
+  </div>
+  <div class="mt-4 border-top pt-3">
+    <noscript>Attiva JavaScript per collegare la planimetria e scaricare i dati.</noscript>
+    <button class="btn btn-primary" type="submit" disabled>Scarica dati e configurazioni (.zip)</button>
+    <p class="form-text">Include sorgente, foto e specifiche JSON per Blender e Unreal Engine 5. La creazione della scena e della visita richiede ancora la modellazione. Ricaricando la pagina si perde la bozza.</p>
+  </div>
+  </form>
+</div>

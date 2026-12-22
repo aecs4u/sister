@@ -50,8 +50,8 @@
         <ul class="dropdown-menu">
             <li><a class="dropdown-item{% if request.url.path == '/omi/valuation' %} active{% endif %}" href="/omi/valuation"{% if request.url.path == '/omi/valuation' %} aria-current="page"{% endif %}>Quotazioni OMI</a></li>
             <li><a class="dropdown-item{% if request.url.path == '/3d' %} active{% endif %}" href="/3d"{% if request.url.path == '/3d' %} aria-current="page"{% endif %}>Edifici in 3D</a></li>
-            <li><a class="dropdown-item{% if request.url.path == '/floor-plan' %} active{% endif %}" href="/floor-plan"{% if request.url.path == '/floor-plan' %} aria-current="page"{% endif %}>Analisi planimetria</a></li>
-            <li><a class="dropdown-item{% if request.url.path == '/property-3d' %} active{% endif %}" href="/property-3d"{% if request.url.path == '/property-3d' %} aria-current="page"{% endif %}>Modello immobile 3D</a></li>
+            {% set plan_active = request.url.path in ['/floor-plan', '/property-3d'] %}
+            <li><a class="dropdown-item{% if plan_active %} active{% endif %}" href="/floor-plan"{% if plan_active %} aria-current="page"{% endif %}>Planimetria e modello 3D</a></li>
         </ul>
     </div>
 </nav>
