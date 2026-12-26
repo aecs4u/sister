@@ -76,7 +76,7 @@ jobs:
 
       - name: Configure private package access
         run: |
-          GH_PAT=$(gcloud secrets versions access latest --secret=GITHUB_TOKEN --project=apps-aecs4u)
+          GH_PAT=$(gcloud secrets versions access latest --secret=AECS4U_GITHUB_ACTIONS_SECRETS_JSON --project=apps-aecs4u | jq -er .GH_PACKAGES_TOKEN)
           echo "::add-mask::${GH_PAT}"
           git config --global url."https://${GH_PAT}@github.com/".insteadOf "https://github.com/"
 
