@@ -28,6 +28,8 @@ env:
   GOOGLE_DRIVE_REDIRECT_URI: https://sister.aecs4u.com/auth/google/drive/callback
   OPENDATA_API_URL: https://opendata.aecs4u.com
   AECS4U_SITE_ID: sister
+  # One name per database in the bundle; the app still reads the old variable.
+  AECS4U_BUNDLE_ALIASES: "DATABASE_DSN=SISTER_POSTGRES_DSN"
 
 secrets:
   # One Secret Manager JSON bundle, expanded at interpreter start by aecs4u_secrets_bundle
